@@ -4,8 +4,10 @@ import Fab from '@mui/material/Fab'
 import IconButton from '@mui/material/IconButton'
 import Avatar from '@mui/material/Avatar'
 import Tooltip from '@mui/material/Tooltip'
-import HelpOutlineIcon from '@mui/icons-material/HelpOutline'
+import HelpOutlineIcon from '@mui/icons-material/HelpOutlined'
 import ShareIcon from '@mui/icons-material/Share'
+import LinkIcon from '@mui/icons-material/Link'
+import CheckIcon from '@mui/icons-material/Check'
 import LightModeIcon from '@mui/icons-material/LightMode'
 import DarkModeIcon from '@mui/icons-material/DarkMode'
 import CloseIcon from '@mui/icons-material/Close'
@@ -107,13 +109,23 @@ const StyledFab = styled(Fab)<{ target?: string }>`
 export default function HelperButtonGroup() {
   const [showControlGuide, setShowControlGuide] = useState(false)
   const [showRoomInfo, setShowRoomInfo] = useState(false)
+  const [linkCopied, setLinkCopied] = useState(false)
   const showJoystick = useAppSelector((state) => state.user.showJoystick)
   const backgroundMode = useAppSelector((state) => state.user.backgroundMode)
   const roomJoined = useAppSelector((state) => state.room.roomJoined)
   const roomId = useAppSelector((state) => state.room.roomId)
   const roomName = useAppSelector((state) => state.room.roomName)
   const roomDescription = useAppSelector((state) => state.room.roomDescription)
+  const loggedIn = useAppSelector((state) => state.user.loggedIn)
   const dispatch = useAppDispatch()
+
+  const handleInvite = () => {
+    const url = `${window.location.origin}${window.location.pathname}?room=${roomId}`
+    navigator.clipboard.writeText(url).then(() => {
+      setLinkCopied(true)
+      setTimeout(() => setLinkCopied(false), 2000)
+    })
+  }
 
   return (
     <Backdrop>
@@ -203,6 +215,13 @@ export default function HelperButtonGroup() {
                 <HelpOutlineIcon />
               </StyledFab>
             </Tooltip>
+            {loggedIn && (
+              <Tooltip title={linkCopied ? 'Link copied!' : 'Copy invite link'}>
+                <StyledFab size="small" onClick={handleInvite}>
+                  {linkCopied ? <CheckIcon /> : <LinkIcon />}
+                </StyledFab>
+              </Tooltip>
+            )}
           </>
         )}
         <Tooltip title="Visit Our GitHub">

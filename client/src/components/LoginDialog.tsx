@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
 import styled from 'styled-components'
 import TextField from '@mui/material/TextField'
 import Button from '@mui/material/Button'
@@ -8,7 +8,7 @@ import AlertTitle from '@mui/material/AlertTitle'
 import ArrowRightIcon from '@mui/icons-material/ArrowRight'
 
 import { Swiper, SwiperSlide } from 'swiper/react'
-import { Navigation } from 'swiper'
+import { Navigation } from 'swiper/modules'
 import 'swiper/css'
 import 'swiper/css/navigation'
 
@@ -17,7 +17,7 @@ import Ash from '../images/login/Ash_login.png'
 import Lucy from '../images/login/Lucy_login.png'
 import Nancy from '../images/login/Nancy_login.png'
 import { useAppSelector, useAppDispatch } from '../hooks'
-import { setLoggedIn } from '../stores/UserStore'
+import { setLoggedIn, setMyJobTitle } from '../stores/UserStore'
 import { getAvatarString, getColorByString } from '../util'
 
 import phaserGame from '../PhaserGame'
@@ -111,6 +111,9 @@ const Left = styled.div`
 
 const Right = styled.div`
   width: 300px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
 `
 
 const Bottom = styled.div`
@@ -120,8 +123,6 @@ const Bottom = styled.div`
 `
 
 const Warning = styled.div`
-  margin-top: 30px;
-  position: relative;
   display: flex;
   flex-direction: column;
   gap: 3px;
@@ -134,7 +135,6 @@ const avatars = [
   { name: 'nancy', img: Nancy },
 ]
 
-// shuffle the avatars array
 for (let i = avatars.length - 1; i > 0; i--) {
   const j = Math.floor(Math.random() * (i + 1))
   ;[avatars[i], avatars[j]] = [avatars[j], avatars[i]]
@@ -142,6 +142,7 @@ for (let i = avatars.length - 1; i > 0; i--) {
 
 export default function LoginDialog() {
   const [name, setName] = useState<string>('')
+  const [jobTitle, setJobTitle] = useState<string>('')
   const [avatarIndex, setAvatarIndex] = useState<number>(0)
   const [nameFieldEmpty, setNameFieldEmpty] = useState<boolean>(false)
   const dispatch = useAppDispatch()
@@ -149,18 +150,32 @@ export default function LoginDialog() {
   const roomJoined = useAppSelector((state) => state.room.roomJoined)
   const roomName = useAppSelector((state) => state.room.roomName)
   const roomDescription = useAppSelector((state) => state.room.roomDescription)
+  const savedProfile = useAppSelector((state) => state.user.savedProfile)
   const game = phaserGame.scene.keys.game as Game
+
+  // Auto-fill from saved profile
+  useEffect(() => {
+    if (savedProfile?.name && !name) setName(savedProfile.name)
+    if (savedProfile?.jobTitle && !jobTitle) setJobTitle(savedProfile.jobTitle)
+  }, [savedProfile])
 
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (name === '') {
       setNameFieldEmpty(true)
     } else if (roomJoined) {
-      console.log('Join! Name:', name, 'Avatar:', avatars[avatarIndex].name)
+      const avatarKey = avatars[avatarIndex].name
       game.registerKeys()
       game.myPlayer.setPlayerName(name)
-      game.myPlayer.setPlayerTexture(avatars[avatarIndex].name)
+      game.myPlayer.setPlayerTexture(avatarKey)
+      if (jobTitle) {
+        game.myPlayer.setPlayerJobTitle(jobTitle)
+        game.network.updateJobTitle(jobTitle)
+        dispatch(setMyJobTitle(jobTitle))
+      }
       game.network.readyToConnect()
+      // Save profile to Nakama storage
+      game.network.saveProfile(name, jobTitle, avatarKey)
       dispatch(setLoggedIn(true))
     }
   }
@@ -185,9 +200,7 @@ export default function LoginDialog() {
             navigation
             spaceBetween={0}
             slidesPerView={1}
-            onSlideChange={(swiper) => {
-              setAvatarIndex(swiper.activeIndex)
-            }}
+            onSlideChange={(swiper) => setAvatarIndex(swiper.activeIndex)}
           >
             {avatars.map((avatar) => (
               <SwiperSlide key={avatar.name}>
@@ -203,11 +216,19 @@ export default function LoginDialog() {
             label="Name"
             variant="outlined"
             color="secondary"
+            value={name}
             error={nameFieldEmpty}
             helperText={nameFieldEmpty && 'Name is required'}
-            onInput={(e) => {
-              setName((e.target as HTMLInputElement).value)
-            }}
+            onInput={(e) => setName((e.target as HTMLInputElement).value)}
+          />
+          <TextField
+            fullWidth
+            label="Job Title (optional)"
+            variant="outlined"
+            color="secondary"
+            value={jobTitle}
+            placeholder="e.g. Frontend Engineer"
+            onInput={(e) => setJobTitle((e.target as HTMLInputElement).value)}
           />
           {!videoConnected && (
             <Warning>
@@ -215,18 +236,11 @@ export default function LoginDialog() {
                 <AlertTitle>Warning</AlertTitle>
                 No webcam/mic connected - <strong>connect one for best experience!</strong>
               </Alert>
-              <Button
-                variant="outlined"
-                color="secondary"
-                onClick={() => {
-                  game.network.webRTC?.getUserMedia()
-                }}
-              >
+              <Button variant="outlined" color="secondary" onClick={() => game.network.webRTC?.getUserMedia()}>
                 Connect Webcam
               </Button>
             </Warning>
           )}
-
           {videoConnected && (
             <Warning>
               <Alert variant="outlined">Webcam connected!</Alert>

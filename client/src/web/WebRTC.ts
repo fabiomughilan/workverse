@@ -1,12 +1,12 @@
-import Peer from 'peerjs'
+import Peer, { MediaConnection } from 'peerjs'
 import Network from '../services/Network'
 import store from '../stores'
 import { setVideoConnected } from '../stores/UserStore'
 
 export default class WebRTC {
   private myPeer: Peer
-  private peers = new Map<string, { call: Peer.MediaConnection; video: HTMLVideoElement }>()
-  private onCalledPeers = new Map<string, { call: Peer.MediaConnection; video: HTMLVideoElement }>()
+  private peers = new Map<string, { call: MediaConnection; video: HTMLVideoElement }>()
+  private onCalledPeers = new Map<string, { call: MediaConnection; video: HTMLVideoElement }>()
   private videoGrid = document.querySelector('.video-grid')
   private buttonGrid = document.querySelector('.button-grid')
   private myVideo = document.createElement('video')
@@ -130,36 +130,113 @@ export default class WebRTC {
     }
   }
 
+  private injectStyles() {
+    if (document.getElementById('webrtc-styles')) return
+    const style = document.createElement('style')
+    style.id = 'webrtc-styles'
+    style.textContent = `
+      .button-grid {
+        position: fixed !important;
+        bottom: 16px !important;
+        left: 50% !important;
+        transform: translateX(-50%) !important;
+        top: auto !important;
+        display: flex;
+        flex-direction: row;
+        gap: 12px;
+        z-index: 50;
+      }
+      .video-grid {
+        position: fixed !important;
+        top: 62px !important;
+        right: 16px !important;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        z-index: 50;
+      }
+      .video-grid video {
+        width: 128px;
+        height: 96px;
+        border-radius: 10px;
+        object-fit: cover;
+        border: 2px solid #2e3058;
+        background: #0a0b14;
+        display: block;
+      }
+      .webrtc-btn {
+        width: 52px;
+        height: 52px;
+        border-radius: 50%;
+        border: none;
+        background: #3c4043;
+        color: #fff;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        transition: background 0.15s, transform 0.1s;
+        box-shadow: 0 2px 10px rgba(0,0,0,0.5);
+        outline: none;
+      }
+      .webrtc-btn .material-icons {
+        font-size: 22px;
+        line-height: 1;
+        user-select: none;
+      }
+      .webrtc-btn:hover { background: #5f6368; transform: scale(1.08); }
+      .webrtc-btn--off { background: #ea4335; }
+      .webrtc-btn--off:hover { background: #d33426; }
+    `
+    document.head.appendChild(style)
+  }
+
   // method to set up mute/unmute and video on/off buttons
   setUpButtons() {
+    this.injectStyles()
+
     const audioButton = document.createElement('button')
-    audioButton.innerText = 'Mute'
+    audioButton.className = 'webrtc-btn'
+    audioButton.innerHTML = '<span class="material-icons">mic</span>'
+    audioButton.title = 'Mute microphone'
     audioButton.addEventListener('click', () => {
       if (this.myStream) {
-        const audioTrack = this.myStream.getAudioTracks()[0]
-        if (audioTrack.enabled) {
-          audioTrack.enabled = false
-          audioButton.innerText = 'Unmute'
+        const track = this.myStream.getAudioTracks()[0]
+        if (track.enabled) {
+          track.enabled = false
+          audioButton.innerHTML = '<span class="material-icons">mic_off</span>'
+          audioButton.title = 'Unmute microphone'
+          audioButton.classList.add('webrtc-btn--off')
         } else {
-          audioTrack.enabled = true
-          audioButton.innerText = 'Mute'
+          track.enabled = true
+          audioButton.innerHTML = '<span class="material-icons">mic</span>'
+          audioButton.title = 'Mute microphone'
+          audioButton.classList.remove('webrtc-btn--off')
         }
       }
     })
+
     const videoButton = document.createElement('button')
-    videoButton.innerText = 'Video off'
+    videoButton.className = 'webrtc-btn'
+    videoButton.innerHTML = '<span class="material-icons">videocam</span>'
+    videoButton.title = 'Turn off camera'
     videoButton.addEventListener('click', () => {
       if (this.myStream) {
-        const audioTrack = this.myStream.getVideoTracks()[0]
-        if (audioTrack.enabled) {
-          audioTrack.enabled = false
-          videoButton.innerText = 'Video on'
+        const track = this.myStream.getVideoTracks()[0]
+        if (track.enabled) {
+          track.enabled = false
+          videoButton.innerHTML = '<span class="material-icons">videocam_off</span>'
+          videoButton.title = 'Turn on camera'
+          videoButton.classList.add('webrtc-btn--off')
         } else {
-          audioTrack.enabled = true
-          videoButton.innerText = 'Video off'
+          track.enabled = true
+          videoButton.innerHTML = '<span class="material-icons">videocam</span>'
+          videoButton.title = 'Turn off camera'
+          videoButton.classList.remove('webrtc-btn--off')
         }
       }
     })
+
     this.buttonGrid?.append(audioButton)
     this.buttonGrid?.append(videoButton)
   }

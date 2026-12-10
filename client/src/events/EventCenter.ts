@@ -11,7 +11,11 @@ export enum Event {
   MY_PLAYER_NAME_CHANGE = 'my-player-name-change',
   MY_PLAYER_TEXTURE_CHANGE = 'my-player-texture-change',
   MY_PLAYER_VIDEO_CONNECTED = 'my-player-video-connected',
+  MY_PLAYER_STATUS_CHANGE = 'my-player-status-change',
+  MY_PLAYER_JOB_TITLE_CHANGE = 'my-player-job-title-change',
   ITEM_USER_ADDED = 'item-user-added',
   ITEM_USER_REMOVED = 'item-user-removed',
   UPDATE_DIALOG_BUBBLE = 'update-dialog-bubble',
+  SHOW_PLAYER_CARD = 'show-player-card',
+  HIDE_PLAYER_CARD = 'hide-player-card',
 }

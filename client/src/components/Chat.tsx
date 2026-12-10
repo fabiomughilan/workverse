@@ -1,164 +1,249 @@
 import React, { useRef, useState, useEffect } from 'react'
 import styled from 'styled-components'
-import Box from '@mui/material/Box'
 import Fab from '@mui/material/Fab'
 import Tooltip from '@mui/material/Tooltip'
 import IconButton from '@mui/material/IconButton'
 import InputBase from '@mui/material/InputBase'
+import Badge from '@mui/material/Badge'
 import InsertEmoticonIcon from '@mui/icons-material/InsertEmoticon'
-import ChatBubbleOutlineIcon from '@mui/icons-material/ChatBubbleOutline'
+import ChatBubbleOutlineIcon from '@mui/icons-material/ChatBubbleOutlined'
 import CloseIcon from '@mui/icons-material/Close'
-import 'emoji-mart/css/emoji-mart.css'
-import { Picker } from 'emoji-mart'
+import data from '@emoji-mart/data'
+import Picker from '@emoji-mart/react'
 
 import phaserGame from '../PhaserGame'
 import Game from '../scenes/Game'
-
 import { getColorByString } from '../util'
 import { useAppDispatch, useAppSelector } from '../hooks'
-import { MessageType, setFocused, setShowChat } from '../stores/ChatStore'
+import { MessageType, setFocused, setShowChat, clearUnread } from '../stores/ChatStore'
+
+// ─── Styled ────────────────────────────────────────────────────────────────
 
 const Backdrop = styled.div`
   position: fixed;
   bottom: 60px;
   left: 0;
-  height: 400px;
-  width: 500px;
-  max-height: 50%;
+  height: 420px;
+  width: 360px;
+  max-height: 55vh;
   max-width: 100%;
-`
-
-const Wrapper = styled.div`
-  position: relative;
-  height: 100%;
-  padding: 16px;
   display: flex;
   flex-direction: column;
 `
 
-const FabWrapper = styled.div`
-  margin-top: auto;
+const Panel = styled.div`
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  margin: 0 12px;
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+  background: #1a1b2e;
+  border: 1px solid #2e3058;
 `
 
 const ChatHeader = styled.div`
-  position: relative;
-  height: 35px;
-  background: #000000a7;
-  border-radius: 10px 10px 0px 0px;
-
-  h3 {
-    color: #fff;
-    margin: 7px;
-    font-size: 17px;
-    text-align: center;
-  }
-
-  .close {
-    position: absolute;
-    top: 0;
-    right: 0;
-  }
-`
-
-const ChatBox = styled(Box)`
-  height: 100%;
-  width: 100%;
-  overflow: auto;
-  background: #2c2c2c;
-  border: 1px solid #00000029;
-`
-
-const MessageWrapper = styled.div`
   display: flex;
-  flex-wrap: wrap;
-  padding: 0px 2px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  background: #12132099;
+  backdrop-filter: blur(4px);
+  border-bottom: 1px solid #2e3058;
 
-  p {
-    margin: 3px;
-    text-shadow: 0.3px 0.3px black;
-    font-size: 15px;
-    font-weight: bold;
-    line-height: 1.4;
-    overflow-wrap: anywhere;
+  .title {
+    color: #c8d0ff;
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 0.3px;
   }
+`
 
-  span {
-    color: white;
-    font-weight: normal;
-  }
+const MessagesArea = styled.div`
+  flex: 1;
+  overflow-y: auto;
+  padding: 10px 0 4px;
+  scroll-behavior: smooth;
 
-  .notification {
-    color: grey;
-    font-weight: normal;
-  }
+  &::-webkit-scrollbar { width: 4px; }
+  &::-webkit-scrollbar-thumb { background: #3a3d6a; border-radius: 4px; }
+`
 
-  :hover {
-    background: #3a3a3a;
-  }
+const MessageGroup = styled.div`
+  display: flex;
+  gap: 8px;
+  padding: 4px 12px;
+  margin: 2px 0;
+  border-radius: 8px;
+  transition: background 0.15s;
+
+  &:hover { background: #ffffff08; }
+`
+
+const AuthorDot = styled.div<{ color: string }>`
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: ${(p) => p.color};
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: #fff;
+  margin-top: 2px;
+`
+
+const EmptyDot = styled.div`
+  width: 28px;
+  flex-shrink: 0;
+`
+
+const MessageBody = styled.div`
+  flex: 1;
+  min-width: 0;
+`
+
+const AuthorRow = styled.div`
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-bottom: 1px;
+`
+
+const AuthorName = styled.span<{ color: string }>`
+  font-size: 12px;
+  font-weight: 700;
+  color: ${(p) => p.color};
+`
+
+const Timestamp = styled.span`
+  font-size: 10px;
+  color: #555975;
+`
+
+const MessageText = styled.p`
+  margin: 0;
+  font-size: 13px;
+  color: #d4d8f0;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+`
+
+const NoticeText = styled.p`
+  margin: 0;
+  font-size: 11px;
+  color: #555975;
+  font-style: italic;
+  line-height: 1.4;
+  text-align: center;
+  padding: 2px 0;
 `
 
 const InputWrapper = styled.form`
-  box-shadow: 10px 10px 10px #00000018;
-  border: 1px solid #42eacb;
-  border-radius: 0px 0px 10px 10px;
   display: flex;
-  flex-direction: row;
-  background: linear-gradient(180deg, #000000c1, #242424c0);
+  align-items: center;
+  padding: 8px 10px;
+  border-top: 1px solid #2e3058;
+  gap: 4px;
 `
 
-const InputTextField = styled(InputBase)`
-  border-radius: 0px 0px 10px 10px;
+const StyledInput = styled(InputBase)`
+  flex: 1;
+  font-size: 13px;
+
   input {
-    padding: 5px;
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: #12132070;
+    color: #d4d8f0;
+    border: 1px solid #2e3058;
+
+    &::placeholder { color: #555975; }
+    &:focus { border-color: #5b6fcc; }
   }
 `
 
 const EmojiPickerWrapper = styled.div`
   position: absolute;
-  bottom: 54px;
-  right: 16px;
+  bottom: 56px;
+  left: 12px;
+  z-index: 999;
 `
 
-const dateFormatter = new Intl.DateTimeFormat('en', {
-  timeStyle: 'short',
-  dateStyle: 'short',
-})
+const FabWrapper = styled.div`
+  position: absolute;
+  bottom: 0;
+  left: 16px;
+`
 
-const Message = ({ chatMessage, messageType }) => {
-  const [tooltipOpen, setTooltipOpen] = useState(false)
+// ─── Helpers ────────────────────────────────────────────────────────────────
 
-  return (
-    <MessageWrapper
-      onMouseEnter={() => {
-        setTooltipOpen(true)
-      }}
-      onMouseLeave={() => {
-        setTooltipOpen(false)
-      }}
-    >
-      <Tooltip
-        open={tooltipOpen}
-        title={dateFormatter.format(chatMessage.createdAt)}
-        placement="right"
-        arrow
-      >
-        {messageType === MessageType.REGULAR_MESSAGE ? (
-          <p
-            style={{
-              color: getColorByString(chatMessage.author),
-            }}
-          >
-            {chatMessage.author}: <span>{chatMessage.content}</span>
-          </p>
-        ) : (
-          <p className="notification">
-            {chatMessage.author} {chatMessage.content}
-          </p>
-        )}
-      </Tooltip>
-    </MessageWrapper>
-  )
+function initials(name: string) {
+  return name.slice(0, 2).toUpperCase()
 }
+
+function formatTime(ts: number) {
+  return new Intl.DateTimeFormat('en', { hour: '2-digit', minute: '2-digit', hour12: true }).format(ts)
+}
+
+// ─── Message rendering ───────────────────────────────────────────────────────
+
+type MsgEntry = { messageType: MessageType; chatMessage: { author: string; content: string; createdAt: number } }
+
+function renderMessages(entries: MsgEntry[]) {
+  const els: React.ReactNode[] = []
+  let prevAuthor = ''
+
+  for (let i = 0; i < entries.length; i++) {
+    const { messageType, chatMessage } = entries[i]
+    const { author, content, createdAt } = chatMessage
+
+    if (messageType !== MessageType.REGULAR_MESSAGE) {
+      prevAuthor = ''
+      els.push(
+        <MessageGroup key={i}>
+          <EmptyDot />
+          <MessageBody>
+            <NoticeText>{author} {content}</NoticeText>
+          </MessageBody>
+        </MessageGroup>
+      )
+      continue
+    }
+
+    const isFirst = author !== prevAuthor
+    prevAuthor = author
+    const color = getColorByString(author)
+
+    els.push(
+      <MessageGroup key={i}>
+        {isFirst ? (
+          <Tooltip title={author} placement="right">
+            <AuthorDot color={color}>{initials(author)}</AuthorDot>
+          </Tooltip>
+        ) : (
+          <EmptyDot />
+        )}
+        <MessageBody>
+          {isFirst && (
+            <AuthorRow>
+              <AuthorName color={color}>{author}</AuthorName>
+              <Timestamp>{formatTime(createdAt)}</Timestamp>
+            </AuthorRow>
+          )}
+          <MessageText>{content}</MessageText>
+        </MessageBody>
+      </MessageGroup>
+    )
+  }
+  return els
+}
+
+// ─── Component ───────────────────────────────────────────────────────────────
 
 export default function Chat() {
   const [inputValue, setInputValue] = useState('')
@@ -169,16 +254,12 @@ export default function Chat() {
   const chatMessages = useAppSelector((state) => state.chat.chatMessages)
   const focused = useAppSelector((state) => state.chat.focused)
   const showChat = useAppSelector((state) => state.chat.showChat)
+  const unreadCount = useAppSelector((state) => state.chat.unreadCount)
   const dispatch = useAppDispatch()
   const game = phaserGame.scene.keys.game as Game
 
-  const handleChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    setInputValue(event.target.value)
-  }
-
   const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
     if (event.key === 'Escape') {
-      // move focus back to the game
       inputRef.current?.blur()
       dispatch(setShowChat(false))
     }
@@ -186,18 +267,8 @@ export default function Chat() {
 
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-
-    // this is added because without this, 2 things happen at the same
-    // time when Enter is pressed, (1) the inputRef gets focus (from
-    // useEffect) and (2) the form gets submitted (right after the input
-    // gets focused)
-    if (!readyToSubmit) {
-      setReadyToSubmit(true)
-      return
-    }
-    // move focus back to the game
+    if (!readyToSubmit) { setReadyToSubmit(true); return }
     inputRef.current?.blur()
-
     const val = inputValue.trim()
     setInputValue('')
     if (val) {
@@ -206,97 +277,88 @@ export default function Chat() {
     }
   }
 
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }
-
   useEffect(() => {
-    if (focused) {
-      inputRef.current?.focus()
-    }
+    if (focused) inputRef.current?.focus()
   }, [focused])
 
   useEffect(() => {
-    scrollToBottom()
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [chatMessages, showChat])
+
+  if (!showChat) {
+    return (
+      <Backdrop>
+        <FabWrapper>
+          <Tooltip title="Open chat (Enter)" placement="right">
+            <Badge badgeContent={unreadCount} color="error" max={99}>
+              <Fab
+                color="secondary"
+                size="medium"
+                onClick={() => {
+                  dispatch(setShowChat(true))
+                  dispatch(setFocused(true))
+                  dispatch(clearUnread())
+                }}
+              >
+                <ChatBubbleOutlineIcon />
+              </Fab>
+            </Badge>
+          </Tooltip>
+        </FabWrapper>
+      </Backdrop>
+    )
+  }
 
   return (
     <Backdrop>
-      <Wrapper>
-        {showChat ? (
-          <>
-            <ChatHeader>
-              <h3>Chat</h3>
-              <IconButton
-                aria-label="close dialog"
-                className="close"
-                onClick={() => dispatch(setShowChat(false))}
-                size="small"
-              >
-                <CloseIcon />
-              </IconButton>
-            </ChatHeader>
-            <ChatBox>
-              {chatMessages.map(({ messageType, chatMessage }, index) => (
-                <Message chatMessage={chatMessage} messageType={messageType} key={index} />
-              ))}
-              <div ref={messagesEndRef} />
-              {showEmojiPicker && (
-                <EmojiPickerWrapper>
-                  <Picker
-                    theme="dark"
-                    showSkinTones={false}
-                    showPreview={false}
-                    onSelect={(emoji) => {
-                      setInputValue(inputValue + emoji.native)
-                      setShowEmojiPicker(!showEmojiPicker)
-                      dispatch(setFocused(true))
-                    }}
-                    exclude={['recent', 'flags']}
-                  />
-                </EmojiPickerWrapper>
-              )}
-            </ChatBox>
-            <InputWrapper onSubmit={handleSubmit}>
-              <InputTextField
-                inputRef={inputRef}
-                autoFocus={focused}
-                fullWidth
-                placeholder="Press Enter to chat"
-                value={inputValue}
-                onKeyDown={handleKeyDown}
-                onChange={handleChange}
-                onFocus={() => {
-                  if (!focused) {
-                    dispatch(setFocused(true))
-                    setReadyToSubmit(true)
-                  }
-                }}
-                onBlur={() => {
-                  dispatch(setFocused(false))
-                  setReadyToSubmit(false)
+      <Panel>
+        <ChatHeader>
+          <span className="title">💬 Office Chat</span>
+          <IconButton size="small" onClick={() => dispatch(setShowChat(false))}>
+            <CloseIcon sx={{ fontSize: 16, color: '#888' }} />
+          </IconButton>
+        </ChatHeader>
+
+        <MessagesArea>
+          {renderMessages(chatMessages as any)}
+          <div ref={messagesEndRef} />
+          {showEmojiPicker && (
+            <EmojiPickerWrapper>
+              <Picker
+                data={data}
+                theme="dark"
+                onEmojiSelect={(emoji: { native: string }) => {
+                  setInputValue((v) => v + emoji.native)
+                  setShowEmojiPicker(false)
+                  dispatch(setFocused(true))
                 }}
               />
-              <IconButton aria-label="emoji" onClick={() => setShowEmojiPicker(!showEmojiPicker)}>
-                <InsertEmoticonIcon />
-              </IconButton>
-            </InputWrapper>
-          </>
-        ) : (
-          <FabWrapper>
-            <Fab
-              color="secondary"
-              aria-label="showChat"
-              onClick={() => {
-                dispatch(setShowChat(true))
-                dispatch(setFocused(true))
-              }}
-            >
-              <ChatBubbleOutlineIcon />
-            </Fab>
-          </FabWrapper>
-        )}
-      </Wrapper>
+            </EmojiPickerWrapper>
+          )}
+        </MessagesArea>
+
+        <InputWrapper onSubmit={handleSubmit}>
+          <StyledInput
+            inputRef={inputRef}
+            autoFocus={focused}
+            fullWidth
+            placeholder="Message… (Enter to send)"
+            value={inputValue}
+            onKeyDown={handleKeyDown}
+            onChange={(e) => setInputValue(e.target.value)}
+            onFocus={() => {
+              if (!focused) { dispatch(setFocused(true)); setReadyToSubmit(true) }
+            }}
+            onBlur={() => {
+              dispatch(setFocused(false))
+              setReadyToSubmit(false)
+            }}
+          />
+          <IconButton size="small" onClick={() => setShowEmojiPicker((v) => !v)}>
+            <InsertEmoticonIcon sx={{ fontSize: 18, color: showEmojiPicker ? '#5b6fcc' : '#888' }} />
+          </IconButton>
+        </InputWrapper>
+      </Panel>
     </Backdrop>
   )
 }
