@@ -8,11 +8,14 @@ export interface MeetingZone {
   color: number
 }
 
-// Zones are in Phaser world-space (pixels). Adjust if the map layout differs.
+// Zones mapped to actual floor tile areas (map is 1280x960, 32px tiles)
+// Upper-left rooms: rows 4-7, cols 5-18  → x=160-607, y=128-256
+// Upper-right rooms: rows 1-7, cols 19-33 → x=608-1056, y=32-256
+// Lower-right area: rows 25-29, cols 19-39 → x=608-1248, y=800-928
 export const MEETING_ZONES: MeetingZone[] = [
-  { id: 'zone-a', label: 'Meeting Room A', x: 100, y: 120, w: 240, h: 180, color: 0x3498db },
-  { id: 'zone-b', label: 'Meeting Room B', x: 1060, y: 120, w: 240, h: 180, color: 0x9b59b6 },
-  { id: 'break',  label: 'Break Room',     x: 580, y: 820, w: 260, h: 160, color: 0x27ae60 },
+  { id: 'zone-a', label: 'Meeting Room A', x: 180, y: 135, w: 380, h: 110, color: 0x3498db },
+  { id: 'zone-b', label: 'Meeting Room B', x: 630, y: 42,  w: 380, h: 210, color: 0x9b59b6 },
+  { id: 'break',  label: 'Break Room',     x: 645, y: 818, w: 560, h: 100, color: 0x27ae60 },
 ]
 
 export function createZoneOverlays(scene: Phaser.Scene) {

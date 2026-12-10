@@ -23,7 +23,7 @@ const rpcFindOrCreatePublic: nkruntime.RpcFunction = (_ctx, logger, nk, _payload
     isPublic: 'true',
   })
   logger.info(`Created public match: ${matchId}`)
-  return JSON.stringify({ matchId })
+  return JSON.stringify({ matchId: matchId })
 }
 
 const rpcCreateCustomMatch: nkruntime.RpcFunction = (_ctx, logger, nk, payload) => {
@@ -33,7 +33,7 @@ const rpcCreateCustomMatch: nkruntime.RpcFunction = (_ctx, logger, nk, payload) 
   if (data.password) params.password = nk.bcryptHash(data.password)
   const matchId = nk.matchCreate('workverse', params)
   logger.info(`Created custom match: ${matchId}`)
-  return JSON.stringify({ matchId })
+  return JSON.stringify({ matchId: matchId })
 }
 
 const rpcListCustomMatches: nkruntime.RpcFunction = (_ctx, _logger, nk, _payload) => {
@@ -82,8 +82,13 @@ function InitModule(
   initializer: nkruntime.Initializer
 ): Error | void {
   initializer.registerMatch<MatchState>('workverse', {
-    matchInit, matchJoinAttempt, matchJoin, matchLeave,
-    matchLoop, matchTerminate, matchSignal,
+    matchInit: matchInit,
+    matchJoinAttempt: matchJoinAttempt,
+    matchJoin: matchJoin,
+    matchLeave: matchLeave,
+    matchLoop: matchLoop,
+    matchTerminate: matchTerminate,
+    matchSignal: matchSignal,
   })
 
   initializer.registerRpc('find_or_create_public', rpcFindOrCreatePublic)

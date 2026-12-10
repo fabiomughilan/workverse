@@ -12,7 +12,6 @@ import Chat from './components/Chat'
 import HelperButtonGroup from './components/HelperButtonGroup'
 import MobileVirtualJoystick from './components/MobileVirtualJoystick'
 import StatusBar from './components/StatusBar'
-import InviteButton from './components/InviteButton'
 import ZoneBanner from './components/ZoneBanner'
 import ToastNotifications from './components/ToastNotifications'
 import PlayerCard from './components/PlayerCard'
@@ -61,7 +60,6 @@ function App() {
         <>
           <HelperButtonGroup />
           <StatusBar />
-          <InviteButton />
           <ZoneBanner />
           <TeamSidebar />
         </>

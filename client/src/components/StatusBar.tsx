@@ -22,12 +22,12 @@ const Container = styled.div`
   z-index: 100;
 `
 
-const StatusChip = styled.div<{ borderColor: string }>`
+const StatusChip = styled.div<{ $borderColor: string }>`
   display: flex;
   align-items: center;
   gap: 8px;
   background: #222639;
-  border: 2px solid ${(p) => p.borderColor};
+  border: 2px solid ${(p) => p.$borderColor};
   border-radius: 20px;
   padding: 5px 12px;
   cursor: pointer;
@@ -108,7 +108,7 @@ export default function StatusBar() {
         </JobTitleBadge>
       )}
       <Tooltip title="Click to change status" placement="right">
-        <StatusChip borderColor={cfg.color} onClick={handleClick}>
+        <StatusChip $borderColor={cfg.color} onClick={handleClick}>
           <Dot color={cfg.color} />
           {cfg.label}
         </StatusChip>

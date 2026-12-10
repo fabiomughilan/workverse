@@ -50,7 +50,8 @@ function generateRoomId() {
   for (let i = 0; i < 12; i++) r += chars[Math.floor(Math.random() * chars.length)];
   return r;
 }
-function send(dispatcher, opCode, data, presences = null) {
+function send(dispatcher, opCode, data, presences) {
+  if (presences === void 0) presences = null;
   dispatcher.broadcastMessage(opCode, JSON.stringify(data), presences);
 }
 var matchInit = (_ctx, _logger, _nk, params) => {
@@ -63,17 +64,17 @@ var matchInit = (_ctx, _logger, _nk, params) => {
   for (let i = 0; i < 5; i++) computers[String(i)] = { connectedUser: [] };
   const whiteboards = {};
   for (let i = 0; i < 3; i++) whiteboards[String(i)] = { roomId: generateRoomId(), connectedUser: [] };
-  const state = { players: {}, computers, whiteboards, chatMessages: [], name, description, password, isPublic };
-  const label = JSON.stringify({ name, description, hasPassword: !!password, public: isPublic });
-  return { state, tickRate: 5, label };
+  const state = { players: {}, computers: computers, whiteboards: whiteboards, chatMessages: [], name: name, description: description, password: password, isPublic: isPublic };
+  const label = JSON.stringify({ name: name, description: description, hasPassword: !!password, public: isPublic });
+  return { state: state, tickRate: 5, label: label };
 };
 var matchJoinAttempt = (_ctx, _logger, nk, _dispatcher, _tick, state, _presence, metadata) => {
   if (state.password) {
     const incoming = metadata["password"];
-    if (!incoming) return { state, accept: false, rejectMessage: "Password is required" };
-    if (!nk.bcryptCompare(incoming, state.password)) return { state, accept: false, rejectMessage: "Password is incorrect" };
+    if (!incoming) return { state: state, accept: false, rejectMessage: "Password is required" };
+    if (!nk.bcryptCompare(incoming, state.password)) return { state: state, accept: false, rejectMessage: "Password is incorrect" };
   }
-  return { state, accept: true };
+  return { state: state, accept: true };
 };
 var matchJoin = (_ctx, _logger, _nk, dispatcher, _tick, state, presences) => {
   for (const p of presences) {
@@ -97,7 +98,7 @@ var matchJoin = (_ctx, _logger, _nk, dispatcher, _tick, state, presences) => {
     }, [p]);
     send(dispatcher, OpCode.PLAYER_ADDED, { sessionId: p.sessionId, player: state.players[p.sessionId] });
   }
-  return { state };
+  return { state: state };
 };
 var matchLeave = (_ctx, _logger, _nk, dispatcher, _tick, state, presences) => {
   for (const p of presences) {
@@ -106,7 +107,7 @@ var matchLeave = (_ctx, _logger, _nk, dispatcher, _tick, state, presences) => {
     for (const wb of Object.values(state.whiteboards)) wb.connectedUser = wb.connectedUser.filter((id) => id !== p.sessionId);
     send(dispatcher, OpCode.PLAYER_REMOVED, { sessionId: p.sessionId });
   }
-  return { state };
+  return { state: state };
 };
 var matchLoop = (_ctx, _logger, _nk, dispatcher, _tick, state, messages) => {
   var _a;
@@ -219,10 +220,10 @@ var matchLoop = (_ctx, _logger, _nk, dispatcher, _tick, state, messages) => {
         break;
     }
   }
-  return { state };
+  return { state: state };
 };
-var matchTerminate = (_ctx, _l, _nk, _d, _t, state) => ({ state });
-var matchSignal = (_ctx, _l, _nk, _d, _t, state) => ({ state });
+var matchTerminate = (_ctx, _l, _nk, _d, _t, state) => ({ state: state });
+var matchSignal = (_ctx, _l, _nk, _d, _t, state) => ({ state: state });
 
 // src/index.ts
 var PROFILE_COLLECTION = "player_profiles";
@@ -247,7 +248,7 @@ var rpcFindOrCreatePublic = (_ctx, logger, nk, _payload) => {
     isPublic: "true"
   });
   logger.info(`Created public match: ${matchId}`);
-  return JSON.stringify({ matchId });
+  return JSON.stringify({ matchId: matchId });
 };
 var rpcCreateCustomMatch = (_ctx, logger, nk, payload) => {
   if (!payload) throw new Error("Missing payload");
@@ -256,7 +257,7 @@ var rpcCreateCustomMatch = (_ctx, logger, nk, payload) => {
   if (data.password) params.password = nk.bcryptHash(data.password);
   const matchId = nk.matchCreate("workverse", params);
   logger.info(`Created custom match: ${matchId}`);
-  return JSON.stringify({ matchId });
+  return JSON.stringify({ matchId: matchId });
 };
 var rpcListCustomMatches = (_ctx, _logger, nk, _payload) => {
   const matches = nk.matchList(10, true, void 0, 0, 100, "*");
@@ -280,16 +281,20 @@ var rpcListCustomMatches = (_ctx, _logger, nk, _payload) => {
 };
 var rpcSaveProfile = (ctx, logger, nk, payload) => {
   if (!payload) throw new Error("Missing payload");
-  const profile = JSON.parse(payload);
+  var data = JSON.parse(payload);
+  var val = {};
+  val.name = data.name;
+  val.jobTitle = data.jobTitle;
+  val.avatarKey = data.avatarKey;
   nk.storageWrite([{
     collection: PROFILE_COLLECTION,
     key: PROFILE_KEY,
     userId: ctx.userId,
-    value: profile,
+    value: val,
     permissionRead: 1,
     permissionWrite: 1
   }]);
-  logger.info(`Saved profile for user ${ctx.userId}`);
+  logger.info("Saved profile for user " + ctx.userId);
   return JSON.stringify({ success: true });
 };
 var rpcLoadProfile = (ctx, _logger, nk, _payload) => {
@@ -303,13 +308,13 @@ var rpcLoadProfile = (ctx, _logger, nk, _payload) => {
 };
 function InitModule(_ctx, logger, _nk, initializer) {
   initializer.registerMatch("workverse", {
-    matchInit,
-    matchJoinAttempt,
-    matchJoin,
-    matchLeave,
-    matchLoop,
-    matchTerminate,
-    matchSignal
+    matchInit: matchInit,
+    matchJoinAttempt: matchJoinAttempt,
+    matchJoin: matchJoin,
+    matchLeave: matchLeave,
+    matchLoop: matchLoop,
+    matchTerminate: matchTerminate,
+    matchSignal: matchSignal
   });
   initializer.registerRpc("find_or_create_public", rpcFindOrCreatePublic);
   initializer.registerRpc("create_custom_match", rpcCreateCustomMatch);
