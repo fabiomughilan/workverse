@@ -4,19 +4,33 @@ import { Provider } from 'react-redux'
 import { ThemeProvider } from '@mui/material/styles'
 
 import './index.scss'
-import './PhaserGame'
 import muiTheme from './MuiTheme'
 import App from './App'
+import Landing from './Landing'
 import store from './stores'
 
 const container = document.getElementById('root')
 const root = createRoot(container!)
-root.render(
-  <React.StrictMode>
-    <Provider store={store}>
-      <ThemeProvider theme={muiTheme}>
-        <App />
-      </ThemeProvider>
-    </Provider>
-  </React.StrictMode>
-)
+
+const showLanding =
+  window.location.pathname === '/' && !new URLSearchParams(window.location.search).has('room')
+
+if (showLanding) {
+  root.render(
+    <React.StrictMode>
+      <Landing />
+    </React.StrictMode>
+  )
+} else {
+  import('./PhaserGame').then(() => {
+    root.render(
+      <React.StrictMode>
+        <Provider store={store}>
+          <ThemeProvider theme={muiTheme}>
+            <App />
+          </ThemeProvider>
+        </Provider>
+      </React.StrictMode>
+    )
+  })
+}
