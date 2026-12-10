@@ -77,18 +77,18 @@ export const matchInit: nkruntime.MatchInitFunction<MatchState> = (_ctx, _logger
   const whiteboards: Record<string, WhiteboardState> = {}
   for (let i = 0; i < 3; i++) whiteboards[String(i)] = { roomId: generateRoomId(), connectedUser: [] }
 
-  const state: MatchState = { players: {}, computers, whiteboards, chatMessages: [], name, description, password, isPublic }
-  const label = JSON.stringify({ name, description, hasPassword: !!password, public: isPublic })
-  return { state, tickRate: 5, label }
+  const state: MatchState = { players: {}, computers: computers, whiteboards: whiteboards, chatMessages: [], name: name, description: description, password: password, isPublic: isPublic }
+  const label = JSON.stringify({ name: name, description: description, hasPassword: !!password, public: isPublic })
+  return { state: state, tickRate: 5, label: label }
 }
 
 export const matchJoinAttempt: nkruntime.MatchJoinAttemptFunction<MatchState> = (_ctx, _logger, nk, _dispatcher, _tick, state, _presence, metadata) => {
   if (state.password) {
     const incoming = metadata['password'] as string | undefined
-    if (!incoming) return { state, accept: false, rejectMessage: 'Password is required' }
-    if (!nk.bcryptCompare(incoming, state.password)) return { state, accept: false, rejectMessage: 'Password is incorrect' }
+    if (!incoming) return { state: state, accept: false, rejectMessage: 'Password is required' }
+    if (!nk.bcryptCompare(incoming, state.password)) return { state: state, accept: false, rejectMessage: 'Password is incorrect' }
   }
-  return { state, accept: true }
+  return { state: state, accept: true }
 }
 
 export const matchJoin: nkruntime.MatchJoinFunction<MatchState> = (_ctx, _logger, _nk, dispatcher, _tick, state, presences) => {
@@ -106,7 +106,7 @@ export const matchJoin: nkruntime.MatchJoinFunction<MatchState> = (_ctx, _logger
     }, [p])
     send(dispatcher, OpCode.PLAYER_ADDED, { sessionId: p.sessionId, player: state.players[p.sessionId] })
   }
-  return { state }
+  return { state: state }
 }
 
 export const matchLeave: nkruntime.MatchLeaveFunction<MatchState> = (_ctx, _logger, _nk, dispatcher, _tick, state, presences) => {
@@ -116,7 +116,7 @@ export const matchLeave: nkruntime.MatchLeaveFunction<MatchState> = (_ctx, _logg
     for (const wb of Object.values(state.whiteboards)) wb.connectedUser = wb.connectedUser.filter(id => id !== p.sessionId)
     send(dispatcher, OpCode.PLAYER_REMOVED, { sessionId: p.sessionId })
   }
-  return { state }
+  return { state: state }
 }
 
 export const matchLoop: nkruntime.MatchLoopFunction<MatchState> = (_ctx, _logger, _nk, dispatcher, _tick, state, messages) => {
@@ -217,8 +217,8 @@ export const matchLoop: nkruntime.MatchLoopFunction<MatchState> = (_ctx, _logger
         break
     }
   }
-  return { state }
+  return { state: state }
 }
 
-export const matchTerminate: nkruntime.MatchTerminateFunction<MatchState> = (_ctx, _l, _nk, _d, _t, state) => ({ state })
-export const matchSignal: nkruntime.MatchSignalFunction<MatchState> = (_ctx, _l, _nk, _d, _t, state) => ({ state })
+export const matchTerminate: nkruntime.MatchTerminateFunction<MatchState> = (_ctx, _l, _nk, _d, _t, state) => ({ state: state })
+export const matchSignal: nkruntime.MatchSignalFunction<MatchState> = (_ctx, _l, _nk, _d, _t, state) => ({ state: state })

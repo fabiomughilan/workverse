@@ -1,4 +1,10 @@
 import { Client, Session, Socket } from '@heroiclabs/nakama-js'
+
+function parsePayload<T>(payload: unknown, fallback: T): T {
+  if (payload === null || payload === undefined) return fallback
+  if (typeof payload === 'object') return payload as T
+  try { return JSON.parse(payload as string) } catch { return fallback }
+}
 import { IComputer, IOfficeState, IPlayer, IWhiteboard } from '../../../types/IOfficeState'
 import { IRoomData } from '../../../types/Rooms'
 import { ItemType } from '../../../types/Items'
@@ -104,7 +110,7 @@ export default class Network {
   private async loadProfileFromServer() {
     try {
       const result = await this.nakamaClient.rpc(this.session, 'load_profile', null)
-      const profile = JSON.parse(result.payload ?? '{}') as Partial<SavedProfile>
+      const profile = parsePayload<Partial<SavedProfile>>(result.payload, {})
       if (profile.name) {
         store.dispatch(setSavedProfile({
           name: profile.name,
@@ -129,7 +135,7 @@ export default class Network {
   private async refreshRoomList() {
     try {
       const result = await this.nakamaClient.rpc(this.session, 'list_custom_matches', null)
-      const rooms: Array<{ roomId: string; clients: number; metadata: any }> = JSON.parse(result.payload ?? '[]')
+      const rooms: Array<{ roomId: string; clients: number; metadata: any }> = parsePayload(result.payload, [])
       store.dispatch(
         setAvailableRooms(
           rooms.map((r) => ({
@@ -142,7 +148,7 @@ export default class Network {
 
   async joinOrCreatePublic() {
     const result = await this.nakamaClient.rpc(this.session, 'find_or_create_public', null)
-    const { matchId } = JSON.parse(result.payload ?? '{}')
+    const { matchId } = parsePayload<{ matchId: string }>(result.payload, { matchId: '' })
     await this.joinMatch(matchId)
   }
 
@@ -152,8 +158,8 @@ export default class Network {
 
   async createCustom(roomData: IRoomData) {
     const { name, description, password } = roomData
-    const result = await this.nakamaClient.rpc(this.session, 'create_custom_match', JSON.stringify({ name, description, password }))
-    const { matchId } = JSON.parse(result.payload ?? '{}')
+    const result = await this.nakamaClient.rpc(this.session, 'create_custom_match', JSON.stringify({ name: name, description: description, password: password }))
+    const { matchId } = parsePayload<{ matchId: string }>(result.payload, { matchId: '' })
     await this.joinMatch(matchId)
   }
 
