@@ -1,0 +1,8 @@
+node_modules
+src
+esbuild.mjs
+tsconfig.json
+package.json
+yarn.lock
+data/config
+data/.cookie
