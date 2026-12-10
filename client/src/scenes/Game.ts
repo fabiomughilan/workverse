@@ -44,30 +44,31 @@ export default class Game extends Phaser.Scene {
   }
 
   registerKeys() {
+    const keyboard = this.input.keyboard!
     this.cursors = {
-      ...this.input.keyboard.createCursorKeys(),
-      ...(this.input.keyboard.addKeys('W,S,A,D') as Keyboard),
+      ...keyboard.createCursorKeys(),
+      ...(keyboard.addKeys('W,S,A,D') as Keyboard),
     }
 
     // maybe we can have a dedicated method for adding keys if more keys are needed in the future
-    this.keyE = this.input.keyboard.addKey('E')
-    this.keyR = this.input.keyboard.addKey('R')
-    this.input.keyboard.disableGlobalCapture()
-    this.input.keyboard.on('keydown-ENTER', (event) => {
+    this.keyE = keyboard.addKey('E')
+    this.keyR = keyboard.addKey('R')
+    keyboard.disableGlobalCapture()
+    keyboard.on('keydown-ENTER', () => {
       store.dispatch(setShowChat(true))
       store.dispatch(setFocused(true))
     })
-    this.input.keyboard.on('keydown-ESC', (event) => {
+    keyboard.on('keydown-ESC', () => {
       store.dispatch(setShowChat(false))
     })
   }
 
   disableKeys() {
-    this.input.keyboard.enabled = false
+    this.input.keyboard!.enabled = false
   }
 
   enableKeys() {
-    this.input.keyboard.enabled = true
+    this.input.keyboard!.enabled = true
   }
 
   create(data: { network: Network }) {
@@ -80,9 +81,9 @@ export default class Game extends Phaser.Scene {
     createCharacterAnims(this.anims)
 
     this.map = this.make.tilemap({ key: 'tilemap' })
-    const FloorAndGround = this.map.addTilesetImage('FloorAndGround', 'tiles_wall')
+    const FloorAndGround = this.map.addTilesetImage('FloorAndGround', 'tiles_wall')!
 
-    const groundLayer = this.map.createLayer('Ground', FloorAndGround)
+    const groundLayer = this.map.createLayer('Ground', FloorAndGround)!
     groundLayer.setCollisionByProperty({ collides: true })
 
     // debugDraw(groundLayer, this)
@@ -92,7 +93,7 @@ export default class Game extends Phaser.Scene {
 
     // import chair objects from Tiled map to Phaser
     const chairs = this.physics.add.staticGroup({ classType: Chair })
-    const chairLayer = this.map.getObjectLayer('Chair')
+    const chairLayer = this.map.getObjectLayer('Chair')!
     chairLayer.objects.forEach((chairObj) => {
       const item = this.addObjectFromTiled(chairs, chairObj, 'chairs', 'chair') as Chair
       // custom properties[0] is the object direction specified in Tiled
@@ -101,7 +102,7 @@ export default class Game extends Phaser.Scene {
 
     // import computers objects from Tiled map to Phaser
     const computers = this.physics.add.staticGroup({ classType: Computer })
-    const computerLayer = this.map.getObjectLayer('Computer')
+    const computerLayer = this.map.getObjectLayer('Computer')!
     computerLayer.objects.forEach((obj, i) => {
       const item = this.addObjectFromTiled(computers, obj, 'computers', 'computer') as Computer
       item.setDepth(item.y + item.height * 0.27)
@@ -112,7 +113,7 @@ export default class Game extends Phaser.Scene {
 
     // import whiteboards objects from Tiled map to Phaser
     const whiteboards = this.physics.add.staticGroup({ classType: Whiteboard })
-    const whiteboardLayer = this.map.getObjectLayer('Whiteboard')
+    const whiteboardLayer = this.map.getObjectLayer('Whiteboard')!
     whiteboardLayer.objects.forEach((obj, i) => {
       const item = this.addObjectFromTiled(
         whiteboards,
@@ -127,7 +128,7 @@ export default class Game extends Phaser.Scene {
 
     // import vending machine objects from Tiled map to Phaser
     const vendingMachines = this.physics.add.staticGroup({ classType: VendingMachine })
-    const vendingMachineLayer = this.map.getObjectLayer('VendingMachine')
+    const vendingMachineLayer = this.map.getObjectLayer('VendingMachine')!
     vendingMachineLayer.objects.forEach((obj, i) => {
       this.addObjectFromTiled(vendingMachines, obj, 'vendingmachines', 'vendingmachine')
     })
@@ -204,7 +205,7 @@ export default class Game extends Phaser.Scene {
     const actualX = object.x! + object.width! * 0.5
     const actualY = object.y! - object.height! * 0.5
     const obj = group
-      .get(actualX, actualY, key, object.gid! - this.map.getTileset(tilesetName).firstgid)
+      .get(actualX, actualY, key, object.gid! - this.map.getTileset(tilesetName)!.firstgid)
       .setDepth(actualY)
     return obj
   }
@@ -216,12 +217,12 @@ export default class Game extends Phaser.Scene {
     collidable: boolean
   ) {
     const group = this.physics.add.staticGroup()
-    const objectLayer = this.map.getObjectLayer(objectLayerName)
+    const objectLayer = this.map.getObjectLayer(objectLayerName)!
     objectLayer.objects.forEach((object) => {
       const actualX = object.x! + object.width! * 0.5
       const actualY = object.y! - object.height! * 0.5
       group
-        .get(actualX, actualY, key, object.gid! - this.map.getTileset(tilesetName).firstgid)
+        .get(actualX, actualY, key, object.gid! - this.map.getTileset(tilesetName)!.firstgid)
         .setDepth(actualY)
     })
     if (this.myPlayer && collidable)

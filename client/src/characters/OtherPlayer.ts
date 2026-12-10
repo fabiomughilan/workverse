@@ -93,7 +93,7 @@ export default class OtherPlayer extends Player {
 
     this.lastUpdateTimestamp = t
     this.setDepth(this.y)
-    const animParts = this.anims.currentAnim.key.split('_')
+    const animParts = this.anims.currentAnim!.key.split('_')
     const animState = animParts[1]
     if (animState === 'sit') {
       const animDir = animParts[2]
@@ -117,15 +117,15 @@ export default class OtherPlayer extends Player {
     else if (dy < 0) vy -= speed
 
     this.setVelocity(vx, vy)
-    this.body.velocity.setLength(speed)
+    this.body!.velocity.setLength(speed)
     this.playContainerBody.setVelocity(vx, vy)
     this.playContainerBody.velocity.setLength(speed)
 
     this.connectionBufferTime += dt
     if (
       this.connected &&
-      !this.body.embedded &&
-      this.body.touching.none &&
+      !this.body!.embedded &&
+      this.body!.touching.none &&
       this.connectionBufferTime >= 750
     ) {
       if (this.x < 610 && this.y > 515 && this.myPlayer!.x < 610 && this.myPlayer!.y > 515) return
@@ -160,7 +160,7 @@ Phaser.GameObjects.GameObjectFactory.register(
     this.updateList.add(sprite)
     this.scene.physics.world.enableBody(sprite, Phaser.Physics.Arcade.DYNAMIC_BODY)
     const collisionScale = [6, 4]
-    sprite.body
+    sprite.body!
       .setSize(sprite.width * collisionScale[0], sprite.height * collisionScale[1])
       .setOffset(sprite.width * (1 - collisionScale[0]) * 0.5, sprite.height * (1 - collisionScale[1]) * 0.5 + 17)
     return sprite

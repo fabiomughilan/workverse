@@ -30,7 +30,7 @@ function App() {
   const videoConnected = useAppSelector((state) => state.user.videoConnected)
   const roomJoined = useAppSelector((state) => state.room.roomJoined)
 
-  let ui: JSX.Element
+  let ui: React.ReactElement
   if (loggedIn) {
     if (computerDialogOpen) {
       ui = <ComputerDialog />

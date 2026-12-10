@@ -48,7 +48,7 @@ export default class MyPlayer extends Player {
   setPlayerTexture(texture: string) {
     this.playerTexture = texture
     this.anims.play(`${this.playerTexture}_idle_down`, true)
-    phaserEvents.emit(Event.MY_PLAYER_TEXTURE_CHANGE, this.x, this.y, this.anims.currentAnim.key)
+    phaserEvents.emit(Event.MY_PLAYER_TEXTURE_CHANGE, this.x, this.y, this.anims.currentAnim!.key)
   }
 
   setPlayerStatus(status: PlayerStatus) {
@@ -136,7 +136,7 @@ export default class MyPlayer extends Player {
               } else {
                 playerSelector.setPosition(0, 0)
               }
-              network.updatePlayer(this.x, this.y, this.anims.currentAnim.key)
+              network.updatePlayer(this.x, this.y, this.anims.currentAnim!.key)
             },
             loop: false,
           })
@@ -168,12 +168,12 @@ export default class MyPlayer extends Player {
         if (cursors.down?.isDown || cursors.S?.isDown || joystickDown) { vy += speed; this.setDepth(this.y) }
 
         this.setVelocity(vx, vy)
-        this.body.velocity.setLength(speed)
+        this.body!.velocity.setLength(speed)
         this.playContainerBody.setVelocity(vx, vy)
         this.playContainerBody.velocity.setLength(speed)
 
         if (vx !== 0 || vy !== 0) {
-          network.updatePlayer(this.x, this.y, this.anims.currentAnim.key)
+          network.updatePlayer(this.x, this.y, this.anims.currentAnim!.key)
           this.resetIdleTimer(network)
         } else {
           this.checkIdleStatus(network)
@@ -184,12 +184,12 @@ export default class MyPlayer extends Player {
         else if (vy > 0) this.play(`${this.playerTexture}_run_down`, true)
         else if (vy < 0) this.play(`${this.playerTexture}_run_up`, true)
         else {
-          const parts = this.anims.currentAnim.key.split('_')
+          const parts = this.anims.currentAnim!.key.split('_')
           parts[1] = 'idle'
           const newAnim = parts.join('_')
-          if (this.anims.currentAnim.key !== newAnim) {
+          if (this.anims.currentAnim!.key !== newAnim) {
             this.play(parts.join('_'), true)
-            network.updatePlayer(this.x, this.y, this.anims.currentAnim.key)
+            network.updatePlayer(this.x, this.y, this.anims.currentAnim!.key)
           }
         }
         break
@@ -197,14 +197,14 @@ export default class MyPlayer extends Player {
 
       case PlayerBehavior.SITTING:
         if (Phaser.Input.Keyboard.JustDown(keyE)) {
-          const parts = this.anims.currentAnim.key.split('_')
+          const parts = this.anims.currentAnim!.key.split('_')
           parts[1] = 'idle'
           this.play(parts.join('_'), true)
           this.playerBehavior = PlayerBehavior.IDLE
           this.chairOnSit?.clearDialogBox()
           playerSelector.setPosition(this.x, this.y)
           playerSelector.update(this, cursors)
-          network.updatePlayer(this.x, this.y, this.anims.currentAnim.key)
+          network.updatePlayer(this.x, this.y, this.anims.currentAnim!.key)
         }
         break
     }
@@ -234,7 +234,7 @@ Phaser.GameObjects.GameObjectFactory.register(
     this.updateList.add(sprite)
     this.scene.physics.world.enableBody(sprite, Phaser.Physics.Arcade.DYNAMIC_BODY)
     const collisionScale = [0.5, 0.2]
-    sprite.body
+    sprite.body!
       .setSize(sprite.width * collisionScale[0], sprite.height * collisionScale[1])
       .setOffset(sprite.width * (1 - collisionScale[0]) * 0.5, sprite.height * (1 - collisionScale[1]))
     return sprite
