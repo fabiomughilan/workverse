@@ -1,97 +1,150 @@
+# Workverse
 
-- Come try it out - [Official Website](https://sky-office.co/)
-- Why we built this - [Concept Video](https://www.youtube.com/watch?v=BpDqGTPh8pc)
-- 🙌 Get latest updates? Follow our [Twitter](https://twitter.com/WorkverseApp).
-- 💕 Love this project? Consider [buy me a coffee](https://www.buymeacoffee.com/Workverse).
+A 2D virtual office for remote teams — walk around, chat, share screens, and collaborate in real-time.
 
-Workverse works on all PC browsers (mobile browsers are currently not supported)
+- 🌐 [Official Website](https://sky-office.co/)
+- 🎥 [Concept Video](https://www.youtube.com/watch?v=BpDqGTPh8pc)
+- 🐦 Follow us on [Twitter](https://twitter.com/WorkverseApp) for updates
+- ☕ Love this project? [Buy me a coffee](https://www.buymeacoffee.com/Workverse)
 
-## Built with
+> Workverse works on all PC browsers. Mobile browsers are currently not supported.
 
-- [Phaser3](https://github.com/photonstorm/phaser) - Game engine
-- [Colyseus](https://github.com/colyseus/colyseus) - WebSocket-based server framework
-- [React/Redux](https://github.com/facebook/react) - Front-end framework
-- [PeerJS](https://github.com/peers/peerjs) - WebRTC for video/screen sharing
-- [TypeScript](https://github.com/microsoft/TypeScript) and [ES6](https://github.com/eslint/eslint) - for both client and server sides
+---
+
+## Built With
+
+| Technology | Purpose |
+|---|---|
+| [Phaser 3](https://github.com/photonstorm/phaser) | 2D game engine |
+| [Nakama](https://heroiclabs.com/nakama/) | Multiplayer backend (match state, storage, RPC) |
+| [React / Redux Toolkit](https://github.com/facebook/react) | UI & global state |
+| [PeerJS](https://github.com/peers/peerjs) | WebRTC video/screen sharing |
+| [TypeScript](https://github.com/microsoft/TypeScript) | Client + server |
+| [Docker](https://www.docker.com/) | Nakama server container |
+
+---
 
 ## Features
 
-- [Proximity Chat](#proximity-chat-distance-based-interactive-system)
-- [Flexible Screen Sharing](#flexible--immediate-screen-sharing)
-- [Multifunctional Rooms](#multifunctional-rooms)
-- [Text Message Chat](#text-message-chat-with-real-time-dialog-bubbles)
-- [Custom/Private Rooms](#customprivate-rooms)
-- [Embedded Whiteboards](#embedded-whiteboards) (iframe embed of [WBO](https://github.com/lovasoa/whitebophir))
+### Player Status System
+Set your availability — **Available**, **Busy**, **In Meeting**, **Away**, or **Do Not Disturb** — shown as a colored badge on your character and visible to everyone in the room. Status changes automatically when you enter a Meeting Zone or go idle for 5 minutes.
 
-### Proximity Chat (distance-based interactive system)
+### Persistent Profiles
+Your name and job title are saved to Nakama's storage engine and restored automatically on every login.
 
-![image](https://user-images.githubusercontent.com/11501902/139960852-cf0e0883-8fbe-459d-bb11-3707d0ae1360.png)
+### Meeting Zones
+Three named zones on the map (Meeting Room A, Meeting Room B, Break Room). Entering a zone automatically sets your status to **In Meeting** and shows a banner notification.
 
-### Multifunctional Rooms
+### Invite Links
+Share a direct link to your current room via the invite button. Recipients auto-join on page load — no room-browsing required.
 
-![image](https://user-images.githubusercontent.com/11501902/139961091-1801bd4d-fbd6-4400-8503-85ece744e979.png)
+### Redesigned Chat
+- Message grouping by author with colored avatar initials
+- Timestamps on each message group
+- Unread count badge on the chat FAB
+- Inline emoji picker
 
-### Flexible & Immediate Screen Sharing
+### Toast Notifications
+Slide-in notifications (top-right) for player join, player leave, and zone entry events — auto-dismiss after 3.5 seconds.
 
-![image](https://user-images.githubusercontent.com/11501902/139961155-44a85cd9-ac25-4563-9d82-6537ed7435f6.png)
+### Player Card
+Hover any player on the map to see a floating card with their name, job title, and current status.
 
-### Text Message Chat (with real time dialog bubbles)
+### Team Roster Sidebar
+A slide-in panel listing all online players grouped by status, with their name and job title. Toggle with the team button (top-right).
 
-![image](https://user-images.githubusercontent.com/11501902/145925423-3b5b9026-d3b9-429d-920b-98b0bcd6300a.png)
+### Proximity Chat
+Video chat starts automatically when you get close to another player.
 
-### Embedded Whiteboards
+### Screen Sharing & Whiteboards
+Share your screen or collaborate on an embedded whiteboard from any computer object on the map.
 
-![image](https://user-images.githubusercontent.com/11501902/147785323-19dbf0e6-056d-44c5-8efe-e969297bbe52.png)
-
-### Custom/Private Rooms
-
-![image](https://user-images.githubusercontent.com/11501902/147784118-15ef50bf-0f67-4704-89d7-81b2fa7f8ceb.png)
+---
 
 ## Controls
 
-- `W, A, S, D, or arrow keys` to move (video chat will start if you are close to someone else)
-- `E` to sit down
-- `R` to use computer (for screen sharing)
-- `Enter` to open chat
-- `ESC` to close chat
+| Key | Action |
+|---|---|
+| `W A S D` or Arrow keys | Move |
+| `E` | Sit down |
+| `R` | Use computer (screen sharing) |
+| `Enter` | Open chat |
+| `ESC` | Close chat |
+
+---
 
 ## Prerequisites
 
-You'll need [Node.js](https://nodejs.org/en/), [npm](https://www.npmjs.com/) installed.
+- [Node.js](https://nodejs.org/en/) + [Yarn](https://yarnpkg.com/)
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/) (for the Nakama server)
+
+---
 
 ## Getting Started
 
-Clone this repository to your local machine:
+**1. Clone the repo**
 
 ```bash
 git clone https://github.com/fabiomughilan/Workverse.git
+cd Workverse
 ```
 
-This will create a folder named `Workverse`. You can specify a different folder name like this:
+**2. Start the Nakama server**
 
 ```bash
-git clone https://github.com/fabiomughilan/Workverse.git my-folder-name
+docker compose up -d
 ```
 
-To start a server, go into the project folder and install dependencies/run start command:
+Nakama runs at `http://localhost:7350`. The admin console is at `http://localhost:7351`.
+
+**3. Start the client**
 
 ```bash
-cd Workverse or 'my-folder-name'
-yarn && yarn start
+cd client
+yarn
+yarn dev
 ```
 
-To start a client, go into the client folder and install dependencies/run start command:
+Open [http://localhost:5173](http://localhost:5173) in your browser.
+
+**4. (Optional) Build the Nakama server module**
 
 ```bash
-cd Workverse/client or 'my-folder-name/client'
-yarn && yarn dev
+cd server/nakama
+yarn
+yarn build
 ```
 
+Then restart the Docker container to pick up the new module.
+
+---
+
+## Project Structure
+
+```
+workverse/
+├── client/          # Vite + React + Phaser frontend
+│   └── src/
+│       ├── characters/   # MyPlayer, OtherPlayer sprites
+│       ├── components/   # React UI components
+│       ├── scenes/       # Phaser scenes + meeting zones
+│       ├── services/     # Network (Nakama client)
+│       └── stores/       # Redux slices
+├── server/
+│   └── nakama/      # Nakama TypeScript server module
+│       └── src/
+│           ├── index.ts  # RPC functions + match handler registration
+│           └── match.ts  # Match loop logic
+├── types/           # Shared TypeScript types
+└── docker-compose.yml
+```
+
+---
 
 ## License
 
-This project is licensed under MIT.
+This project is licensed under the [MIT License](LICENSE).
 
-If you're using Workverse to power your virtual office or using our code in other projects, please consider [buy me a coffee](https://www.buymeacoffee.com/Workverse). Thank you :)
+If you're using Workverse to power your virtual office, consider [buying me a coffee](https://www.buymeacoffee.com/Workverse) ☕
+
 <img width="259" height="171" alt="image" src="https://github.com/user-attachments/assets/89af8ce2-b743-4945-92f4-fe63e7df9a19" />
-
