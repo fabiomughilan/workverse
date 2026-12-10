@@ -1,9 +1,7 @@
 import Phaser from 'phaser'
 import { PlayerBehavior } from '../../../types/PlayerBehavior'
-/**
- * shifting distance for sitting animation
- * format: direction: [xShift, yShift, depthShift]
- */
+import { PlayerStatus, STATUS_CONFIG } from '../../../types/PlayerStatus'
+
 export const sittingShiftData = {
   up: [0, 3, -10],
   down: [0, 3, 1],
@@ -20,6 +18,8 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
   playerName: Phaser.GameObjects.Text
   playerContainer: Phaser.GameObjects.Container
   private playerDialogBubble: Phaser.GameObjects.Container
+  private statusDot: Phaser.GameObjects.Arc
+  private jobTitleText: Phaser.GameObjects.Text
   private timeoutID?: number
 
   constructor(
@@ -40,11 +40,11 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
 
     this.playerContainer = this.scene.add.container(this.x, this.y - 30).setDepth(5000)
 
-    // add dialogBubble to playerContainer
+    // Dialog bubble (above name)
     this.playerDialogBubble = this.scene.add.container(0, 0).setDepth(5000)
     this.playerContainer.add(this.playerDialogBubble)
 
-    // add playerName to playerContainer
+    // Player name
     this.playerName = this.scene.add
       .text(0, 0, '')
       .setFontFamily('Arial')
@@ -52,6 +52,19 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
       .setColor('#000000')
       .setOrigin(0.5)
     this.playerContainer.add(this.playerName)
+
+    // Job title (below name, smaller gray text)
+    this.jobTitleText = this.scene.add
+      .text(0, 14, '')
+      .setFontFamily('Arial')
+      .setFontSize(9)
+      .setColor('#555555')
+      .setOrigin(0.5)
+    this.playerContainer.add(this.jobTitleText)
+
+    // Status dot (small circle above name)
+    this.statusDot = this.scene.add.arc(0, -14, 5, 0, 360, false, 0x2ecc71)
+    this.playerContainer.add(this.statusDot)
 
     this.scene.physics.world.enable(this.playerContainer)
     const playContainerBody = this.playerContainer.body as Phaser.Physics.Arcade.Body
@@ -61,10 +74,18 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
       .setOffset(-8, this.height * (1 - collisionScale[1]) + 6)
   }
 
+  setStatusBadge(status: string) {
+    const cfg = STATUS_CONFIG[status as PlayerStatus]
+    if (cfg) this.statusDot.setFillStyle(cfg.phaserColor)
+  }
+
+  setJobTitleText(jobTitle: string) {
+    this.jobTitleText.setText(jobTitle)
+  }
+
   updateDialogBubble(content: string) {
     this.clearDialogBubble()
 
-    // preprocessing for dialog bubble text (maximum 70 characters)
     const dialogBubbleText = content.length <= 70 ? content : content.substring(0, 70).concat('...')
 
     const innerText = this.scene.add
@@ -74,7 +95,6 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
       .setColor('#000000')
       .setOrigin(0.5)
 
-    // set dialogBox slightly larger than the text in it
     const innerTextHeight = innerText.height
     const innerTextWidth = innerText.width
 
@@ -94,7 +114,6 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
     )
     this.playerDialogBubble.add(innerText)
 
-    // After 6 seconds, clear the dialog bubble
     this.timeoutID = window.setTimeout(() => {
       this.clearDialogBubble()
     }, 6000)

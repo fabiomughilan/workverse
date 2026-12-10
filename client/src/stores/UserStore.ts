@@ -1,6 +1,7 @@
 import { createSlice, PayloadAction } from '@reduxjs/toolkit'
 import { sanitizeId } from '../util'
 import { BackgroundMode } from '../../../types/BackgroundMode'
+import { PlayerStatus } from '../../../types/PlayerStatus'
 
 import phaserGame from '../PhaserGame'
 import Bootstrap from '../scenes/Bootstrap'
@@ -8,6 +9,12 @@ import Bootstrap from '../scenes/Bootstrap'
 export function getInitialBackgroundMode() {
   const currentHour = new Date().getHours()
   return currentHour > 6 && currentHour <= 18 ? BackgroundMode.DAY : BackgroundMode.NIGHT
+}
+
+export interface SavedProfile {
+  name: string
+  jobTitle: string
+  avatarKey: string
 }
 
 export const userSlice = createSlice({
@@ -19,12 +26,17 @@ export const userSlice = createSlice({
     loggedIn: false,
     playerNameMap: new Map<string, string>(),
     showJoystick: window.innerWidth < 650,
+    myStatus: PlayerStatus.AVAILABLE,
+    myJobTitle: '',
+    savedProfile: null as SavedProfile | null,
+    currentZone: null as { id: string; label: string } | null,
+    playerStatusMap: {} as Record<string, string>,
+    playerJobTitleMap: {} as Record<string, string>,
   },
   reducers: {
     toggleBackgroundMode: (state) => {
       const newMode =
         state.backgroundMode === BackgroundMode.DAY ? BackgroundMode.NIGHT : BackgroundMode.DAY
-
       state.backgroundMode = newMode
       const bootstrap = phaserGame.scene.keys.bootstrap as Bootstrap
       bootstrap.changeBackgroundMode(newMode)
@@ -47,6 +59,28 @@ export const userSlice = createSlice({
     setShowJoystick: (state, action: PayloadAction<boolean>) => {
       state.showJoystick = action.payload
     },
+    setMyStatus: (state, action: PayloadAction<PlayerStatus>) => {
+      state.myStatus = action.payload
+    },
+    setMyJobTitle: (state, action: PayloadAction<string>) => {
+      state.myJobTitle = action.payload
+    },
+    setSavedProfile: (state, action: PayloadAction<SavedProfile | null>) => {
+      state.savedProfile = action.payload
+    },
+    setCurrentZone: (state, action: PayloadAction<{ id: string; label: string } | null>) => {
+      state.currentZone = action.payload
+    },
+    setPlayerStatus: (state, action: PayloadAction<{ id: string; status: string }>) => {
+      state.playerStatusMap[action.payload.id] = action.payload.status
+    },
+    setPlayerJobTitle: (state, action: PayloadAction<{ id: string; jobTitle: string }>) => {
+      state.playerJobTitleMap[action.payload.id] = action.payload.jobTitle
+    },
+    removePlayerData: (state, action: PayloadAction<string>) => {
+      delete state.playerStatusMap[action.payload]
+      delete state.playerJobTitleMap[action.payload]
+    },
   },
 })
 
@@ -58,6 +92,13 @@ export const {
   setPlayerNameMap,
   removePlayerNameMap,
   setShowJoystick,
+  setMyStatus,
+  setMyJobTitle,
+  setSavedProfile,
+  setCurrentZone,
+  setPlayerStatus,
+  setPlayerJobTitle,
+  removePlayerData,
 } = userSlice.actions
 
 export default userSlice.reducer

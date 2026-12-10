@@ -1,0 +1,12 @@
+name: nakama-workverse
+data_dir: "/nakama/data"
+logger:
+  level: "INFO"
+runtime:
+  js_entrypoint: "modules/index.js"
+socket:
+  server_key: "workverse-server-key"
+  max_message_size_bytes: 4096
+console:
+  username: admin
+  password: admin

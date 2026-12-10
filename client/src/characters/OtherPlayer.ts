@@ -24,7 +24,6 @@ export default class OtherPlayer extends Player {
   ) {
     super(scene, x, y, texture, id, frame)
     this.targetPosition = [x, y]
-
     this.playerName.setText(name)
     this.playContainerBody = this.playerContainer.body as Phaser.Physics.Arcade.Body
   }
@@ -49,55 +48,40 @@ export default class OtherPlayer extends Player {
   updateOtherPlayer(field: string, value: number | string | boolean) {
     switch (field) {
       case 'name':
-        if (typeof value === 'string') {
-          this.playerName.setText(value)
-        }
+        if (typeof value === 'string') this.playerName.setText(value)
         break
-
       case 'x':
-        if (typeof value === 'number') {
-          this.targetPosition[0] = value
-        }
+        if (typeof value === 'number') this.targetPosition[0] = value
         break
-
       case 'y':
-        if (typeof value === 'number') {
-          this.targetPosition[1] = value
-        }
+        if (typeof value === 'number') this.targetPosition[1] = value
         break
-
       case 'anim':
-        if (typeof value === 'string') {
-          this.anims.play(value, true)
-        }
+        if (typeof value === 'string') this.anims.play(value, true)
         break
-
       case 'readyToConnect':
-        if (typeof value === 'boolean') {
-          this.readyToConnect = value
-        }
+        if (typeof value === 'boolean') this.readyToConnect = value
         break
-
       case 'videoConnected':
-        if (typeof value === 'boolean') {
-          this.videoConnected = value
-        }
+        if (typeof value === 'boolean') this.videoConnected = value
+        break
+      case 'status':
+        if (typeof value === 'string') this.setStatusBadge(value)
+        break
+      case 'jobTitle':
+        if (typeof value === 'string') this.setJobTitleText(value)
         break
     }
   }
 
   destroy(fromScene?: boolean) {
     this.playerContainer.destroy()
-
     super.destroy(fromScene)
   }
 
-  /** preUpdate is called every frame for every game object. */
   preUpdate(t: number, dt: number) {
     super.preUpdate(t, dt)
 
-    // if Phaser has not updated the canvas (when the game tab is not active) for more than 1 sec
-    // directly snap player to their current locations
     if (this.lastUpdateTimestamp && t - this.lastUpdateTimestamp > 750) {
       this.lastUpdateTimestamp = t
       this.x = this.targetPosition[0]
@@ -108,36 +92,23 @@ export default class OtherPlayer extends Player {
     }
 
     this.lastUpdateTimestamp = t
-    this.setDepth(this.y) // change player.depth based on player.y
+    this.setDepth(this.y)
     const animParts = this.anims.currentAnim.key.split('_')
     const animState = animParts[1]
     if (animState === 'sit') {
       const animDir = animParts[2]
       const sittingShift = sittingShiftData[animDir]
-      if (sittingShift) {
-        // set hardcoded depth (differs between directions) if player sits down
-        this.setDepth(this.depth + sittingShiftData[animDir][2])
-      }
+      if (sittingShift) this.setDepth(this.depth + sittingShiftData[animDir][2])
     }
 
-    const speed = 200 // speed is in unit of pixels per second
-    const delta = (speed / 1000) * dt // minimum distance that a player can move in a frame (dt is in unit of ms)
+    const speed = 200
+    const delta = (speed / 1000) * dt
     let dx = this.targetPosition[0] - this.x
     let dy = this.targetPosition[1] - this.y
 
-    // if the player is close enough to the target position, directly snap the player to that position
-    if (Math.abs(dx) < delta) {
-      this.x = this.targetPosition[0]
-      this.playerContainer.x = this.targetPosition[0]
-      dx = 0
-    }
-    if (Math.abs(dy) < delta) {
-      this.y = this.targetPosition[1]
-      this.playerContainer.y = this.targetPosition[1] - 30
-      dy = 0
-    }
+    if (Math.abs(dx) < delta) { this.x = this.targetPosition[0]; this.playerContainer.x = this.targetPosition[0]; dx = 0 }
+    if (Math.abs(dy) < delta) { this.y = this.targetPosition[1]; this.playerContainer.y = this.targetPosition[1] - 30; dy = 0 }
 
-    // if the player is still far from target position, impose a constant velocity towards it
     let vx = 0
     let vy = 0
     if (dx > 0) vx += speed
@@ -145,15 +116,11 @@ export default class OtherPlayer extends Player {
     if (dy > 0) vy += speed
     else if (dy < 0) vy -= speed
 
-    // update character velocity
     this.setVelocity(vx, vy)
     this.body.velocity.setLength(speed)
-    // also update playerNameContainer velocity
     this.playContainerBody.setVelocity(vx, vy)
     this.playContainerBody.velocity.setLength(speed)
 
-    // while currently connected with myPlayer
-    // if myPlayer and the otherPlayer stop overlapping, delete video stream
     this.connectionBufferTime += dt
     if (
       this.connected &&
@@ -172,14 +139,7 @@ export default class OtherPlayer extends Player {
 declare global {
   namespace Phaser.GameObjects {
     interface GameObjectFactory {
-      otherPlayer(
-        x: number,
-        y: number,
-        texture: string,
-        id: string,
-        name: string,
-        frame?: string | number
-      ): OtherPlayer
+      otherPlayer(x: number, y: number, texture: string, id: string, name: string, frame?: string | number): OtherPlayer
     }
   }
 }
@@ -196,20 +156,13 @@ Phaser.GameObjects.GameObjectFactory.register(
     frame?: string | number
   ) {
     const sprite = new OtherPlayer(this.scene, x, y, texture, id, name, frame)
-
     this.displayList.add(sprite)
     this.updateList.add(sprite)
-
     this.scene.physics.world.enableBody(sprite, Phaser.Physics.Arcade.DYNAMIC_BODY)
-
     const collisionScale = [6, 4]
     sprite.body
       .setSize(sprite.width * collisionScale[0], sprite.height * collisionScale[1])
-      .setOffset(
-        sprite.width * (1 - collisionScale[0]) * 0.5,
-        sprite.height * (1 - collisionScale[1]) * 0.5 + 17
-      )
-
+      .setOffset(sprite.width * (1 - collisionScale[0]) * 0.5, sprite.height * (1 - collisionScale[1]) * 0.5 + 17)
     return sprite
   }
 )

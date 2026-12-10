@@ -15,6 +15,7 @@ export const chatSlice = createSlice({
     chatMessages: new Array<{ messageType: MessageType; chatMessage: IChatMessage }>(),
     focused: false,
     showChat: true,
+    unreadCount: 0,
   },
   reducers: {
     pushChatMessage: (state, action: PayloadAction<IChatMessage>) => {
@@ -22,6 +23,7 @@ export const chatSlice = createSlice({
         messageType: MessageType.REGULAR_MESSAGE,
         chatMessage: action.payload,
       })
+      if (!state.showChat) state.unreadCount += 1
     },
     pushPlayerJoinedMessage: (state, action: PayloadAction<string>) => {
       state.chatMessages.push({
@@ -50,6 +52,13 @@ export const chatSlice = createSlice({
     },
     setShowChat: (state, action: PayloadAction<boolean>) => {
       state.showChat = action.payload
+      if (action.payload) state.unreadCount = 0
+    },
+    incrementUnread: (state) => {
+      if (!state.showChat) state.unreadCount += 1
+    },
+    clearUnread: (state) => {
+      state.unreadCount = 0
     },
   },
 })
@@ -60,6 +69,8 @@ export const {
   pushPlayerLeftMessage,
   setFocused,
   setShowChat,
+  incrementUnread,
+  clearUnread,
 } = chatSlice.actions
 
 export default chatSlice.reducer

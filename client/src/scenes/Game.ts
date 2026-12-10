@@ -20,7 +20,9 @@ import { ItemType } from '../../../types/Items'
 
 import store from '../stores'
 import { setFocused, setShowChat } from '../stores/ChatStore'
+import { phaserEvents, Event } from '../events/EventCenter'
 import { NavKeys, Keyboard } from '../../../types/KeyboardState'
+import { createZoneOverlays, getZoneAt, MeetingZone } from './MeetingZones'
 
 export default class Game extends Phaser.Scene {
   network!: Network
@@ -34,6 +36,8 @@ export default class Game extends Phaser.Scene {
   private otherPlayerMap = new Map<string, OtherPlayer>()
   computerMap = new Map<string, Computer>()
   private whiteboardMap = new Map<string, Whiteboard>()
+  private currentZone: MeetingZone | null = null
+  private hoveredPlayerId: string | null = null
 
   constructor() {
     super('game')
@@ -160,6 +164,9 @@ export default class Game extends Phaser.Scene {
       this
     )
 
+    // Draw meeting zone overlays
+    createZoneOverlays(this)
+
     // register network event listeners
     this.network.onPlayerJoined(this.handlePlayerJoined, this)
     this.network.onPlayerLeft(this.handlePlayerLeft, this)
@@ -285,6 +292,42 @@ export default class Game extends Phaser.Scene {
     if (this.myPlayer && this.network) {
       this.playerSelector.update(this.myPlayer, this.cursors)
       this.myPlayer.update(this.playerSelector, this.cursors, this.keyE, this.keyR, this.network)
+      this.updateZoneDetection()
+      this.updateHoverDetection()
+    }
+  }
+
+  private updateHoverDetection() {
+    const pointer = this.input.activePointer
+    let found: OtherPlayer | null = null
+    for (const player of this.otherPlayerMap.values()) {
+      if (Phaser.Math.Distance.Between(pointer.worldX, pointer.worldY, player.x, player.y) < 24) {
+        found = player
+        break
+      }
+    }
+    const newId = found?.playerId ?? null
+    if (newId !== this.hoveredPlayerId) {
+      this.hoveredPlayerId = newId
+      if (newId) {
+        phaserEvents.emit(Event.SHOW_PLAYER_CARD, newId, pointer.x, pointer.y)
+      } else {
+        phaserEvents.emit(Event.HIDE_PLAYER_CARD)
+      }
+    } else if (newId && found) {
+      // update position while hovering
+      phaserEvents.emit(Event.SHOW_PLAYER_CARD, newId, pointer.x, pointer.y)
+    }
+  }
+
+  private updateZoneDetection() {
+    const zone = getZoneAt(this.myPlayer.x, this.myPlayer.y)
+    const newId = zone?.id ?? null
+    const oldId = this.currentZone?.id ?? null
+    if (newId !== oldId) {
+      if (this.currentZone) this.network.leaveZone()
+      if (zone) this.network.enterZone(zone)
+      this.currentZone = zone
     }
   }
 }

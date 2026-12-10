@@ -10,3 +10,16 @@ export interface IRoomData {
   password: string | null
   autoDispose: boolean
 }
+
+/** Replaces colyseus.js RoomAvailable — shape the UI expects */
+export interface RoomAvailable {
+  roomId: string
+  clients: number
+  maxClients: number
+  metadata: {
+    name: string
+    description: string
+    hasPassword: boolean
+  }
+  name?: string
+}

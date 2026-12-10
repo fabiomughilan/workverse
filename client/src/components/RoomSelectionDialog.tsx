@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
 import logo from '../images/logo.png'
 import styled from 'styled-components'
 import Button from '@mui/material/Button'
@@ -7,7 +7,7 @@ import Tooltip from '@mui/material/Tooltip'
 import LinearProgress from '@mui/material/LinearProgress'
 import Alert from '@mui/material/Alert'
 import Snackbar from '@mui/material/Snackbar'
-import HelpOutlineIcon from '@mui/icons-material/HelpOutline'
+import HelpOutlineIcon from '@mui/icons-material/HelpOutlined'
 import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 
 import { CustomRoomTable } from './CustomRoomTable'
@@ -105,7 +105,31 @@ export default function RoomSelectionDialog() {
   const [showCustomRoom, setShowCustomRoom] = useState(false)
   const [showCreateRoomForm, setShowCreateRoomForm] = useState(false)
   const [showSnackbar, setShowSnackbar] = useState(false)
+  const [autoJoining, setAutoJoining] = useState(false)
   const lobbyJoined = useAppSelector((state) => state.room.lobbyJoined)
+
+  // Auto-join from ?room=<matchId> invite link
+  useEffect(() => {
+    if (!lobbyJoined) return
+    const params = new URLSearchParams(window.location.search)
+    const roomId = params.get('room')
+    if (!roomId) return
+    setAutoJoining(true)
+    const bootstrap = phaserGame.scene.keys.bootstrap as Bootstrap
+    bootstrap.network
+      .joinById(roomId)
+      .then(() => {
+        // remove ?room= from URL without reload
+        const url = new URL(window.location.href)
+        url.searchParams.delete('room')
+        window.history.replaceState({}, '', url.toString())
+        bootstrap.launchGame()
+      })
+      .catch(() => {
+        setAutoJoining(false)
+        setShowSnackbar(true)
+      })
+  }, [lobbyJoined])
 
   const handleConnect = () => {
     if (lobbyJoined) {
@@ -177,6 +201,11 @@ export default function RoomSelectionDialog() {
                 Create new room
               </Button>
             </CustomRoomWrapper>
+          ) : autoJoining ? (
+            <ProgressBarWrapper>
+              <h3>Joining room via invite link…</h3>
+              <ProgressBar color="secondary" />
+            </ProgressBarWrapper>
           ) : (
             <>
               <Title>Welcome to Workverse</Title>

@@ -1,285 +1,371 @@
-import { Client, Room } from 'colyseus.js'
+import { Client, Session, Socket } from '@heroiclabs/nakama-js'
 import { IComputer, IOfficeState, IPlayer, IWhiteboard } from '../../../types/IOfficeState'
-import { Message } from '../../../types/Messages'
-import { IRoomData, RoomType } from '../../../types/Rooms'
+import { IRoomData } from '../../../types/Rooms'
 import { ItemType } from '../../../types/Items'
+import { PlayerStatus } from '../../../types/PlayerStatus'
 import WebRTC from '../web/WebRTC'
 import { phaserEvents, Event } from '../events/EventCenter'
+import type { MeetingZone } from '../scenes/MeetingZones'
 import store from '../stores'
-import { setSessionId, setPlayerNameMap, removePlayerNameMap } from '../stores/UserStore'
-import {
-  setLobbyJoined,
-  setJoinedRoomData,
-  setAvailableRooms,
-  addAvailableRooms,
-  removeAvailableRooms,
-} from '../stores/RoomStore'
-import {
-  pushChatMessage,
-  pushPlayerJoinedMessage,
-  pushPlayerLeftMessage,
-} from '../stores/ChatStore'
+import { setSessionId, setPlayerNameMap, removePlayerNameMap, setMyStatus, setMyJobTitle, setSavedProfile, setCurrentZone, setPlayerStatus, setPlayerJobTitle, removePlayerData, SavedProfile } from '../stores/UserStore'
+import { setLobbyJoined, setJoinedRoomData, setAvailableRooms } from '../stores/RoomStore'
+import { pushChatMessage, pushPlayerJoinedMessage, pushPlayerLeftMessage } from '../stores/ChatStore'
+import { addToast } from '../stores/ToastStore'
 import { setWhiteboardUrls } from '../stores/WhiteboardStore'
 
-export default class Network {
-  private client: Client
-  private room?: Room<IOfficeState>
-  private lobby!: Room
-  webRTC?: WebRTC
+const OpCode = {
+  UPDATE_PLAYER: 0,
+  UPDATE_PLAYER_NAME: 1,
+  READY_TO_CONNECT: 2,
+  DISCONNECT_STREAM: 3,
+  CONNECT_TO_COMPUTER: 4,
+  DISCONNECT_FROM_COMPUTER: 5,
+  STOP_SCREEN_SHARE: 6,
+  CONNECT_TO_WHITEBOARD: 7,
+  DISCONNECT_FROM_WHITEBOARD: 8,
+  VIDEO_CONNECTED: 9,
+  ADD_CHAT_MESSAGE: 10,
+  SEND_ROOM_DATA: 11,
+  UPDATE_STATUS: 12,
+  UPDATE_JOB_TITLE: 13,
+  FULL_STATE: 50,
+  PLAYER_ADDED: 51,
+  PLAYER_REMOVED: 52,
+  PLAYER_UPDATED: 53,
+  COMPUTER_USER_ADDED: 54,
+  COMPUTER_USER_REMOVED: 55,
+  WHITEBOARD_USER_ADDED: 56,
+  WHITEBOARD_USER_REMOVED: 57,
+  CHAT_MESSAGE_ADDED: 58,
+} as const
 
+const SERVER_HOST = import.meta.env.VITE_NAKAMA_HOST ?? 'localhost'
+const SERVER_PORT = import.meta.env.VITE_NAKAMA_PORT ?? '7350'
+const SERVER_KEY  = import.meta.env.VITE_NAKAMA_KEY  ?? 'workverse-server-key'
+const USE_SSL = window.location.protocol === 'https:'
+
+function getDeviceId(): string {
+  let id = localStorage.getItem('nakama_device_id')
+  if (!id) {
+    id = crypto.randomUUID()
+    localStorage.setItem('nakama_device_id', id)
+  }
+  return id
+}
+
+function decode(data: string | Uint8Array): any {
+  if (typeof data === 'string') return JSON.parse(data)
+  return JSON.parse(new TextDecoder().decode(data))
+}
+
+export default class Network {
+  private nakamaClient: Client
+  private session!: Session
+  private socket!: Socket
+  private matchId?: string
+  private listPollTimer?: ReturnType<typeof setInterval>
+  private joinedPlayerIds = new Set<string>()
+
+  webRTC?: WebRTC
   mySessionId!: string
 
   constructor() {
-    const protocol = window.location.protocol.replace('http', 'ws')
-    const endpoint =
-      process.env.NODE_ENV === 'production'
-        ? import.meta.env.VITE_SERVER_URL
-        : `${protocol}//${window.location.hostname}:2567`
-    this.client = new Client(endpoint)
-    this.joinLobbyRoom().then(() => {
-      store.dispatch(setLobbyJoined(true))
-    })
-
+    this.nakamaClient = new Client(SERVER_KEY, SERVER_HOST, SERVER_PORT, USE_SSL)
+    this.connect()
     phaserEvents.on(Event.MY_PLAYER_NAME_CHANGE, this.updatePlayerName, this)
     phaserEvents.on(Event.MY_PLAYER_TEXTURE_CHANGE, this.updatePlayer, this)
     phaserEvents.on(Event.PLAYER_DISCONNECTED, this.playerStreamDisconnect, this)
+    phaserEvents.on(Event.MY_PLAYER_STATUS_CHANGE, this.updateStatus, this)
+    phaserEvents.on(Event.MY_PLAYER_JOB_TITLE_CHANGE, this.updateJobTitle, this)
   }
 
-  /**
-   * method to join Colyseus' built-in LobbyRoom, which automatically notifies
-   * connected clients whenever rooms with "realtime listing" have updates
-   */
-  async joinLobbyRoom() {
-    this.lobby = await this.client.joinOrCreate(RoomType.LOBBY)
+  private async connect() {
+    this.session = await this.nakamaClient.authenticateDevice(getDeviceId(), true)
+    this.socket = this.nakamaClient.createSocket(USE_SSL)
 
-    this.lobby.onMessage('rooms', (rooms) => {
-      store.dispatch(setAvailableRooms(rooms))
-    })
-
-    this.lobby.onMessage('+', ([roomId, room]) => {
-      store.dispatch(addAvailableRooms({ roomId, room }))
-    })
-
-    this.lobby.onMessage('-', (roomId) => {
-      store.dispatch(removeAvailableRooms(roomId))
-    })
-  }
-
-  // method to join the public lobby
-  async joinOrCreatePublic() {
-    this.room = await this.client.joinOrCreate(RoomType.PUBLIC)
-    this.initialize()
-  }
-
-  // method to join a custom room
-  async joinCustomById(roomId: string, password: string | null) {
-    this.room = await this.client.joinById(roomId, { password })
-    this.initialize()
-  }
-
-  // method to create a custom room
-  async createCustom(roomData: IRoomData) {
-    const { name, description, password, autoDispose } = roomData
-    this.room = await this.client.create(RoomType.CUSTOM, {
-      name,
-      description,
-      password,
-      autoDispose,
-    })
-    this.initialize()
-  }
-
-  // set up all network listeners before the game starts
-  initialize() {
-    if (!this.room) return
-
-    this.lobby.leave()
-    this.mySessionId = this.room.sessionId
-    store.dispatch(setSessionId(this.room.sessionId))
-    this.webRTC = new WebRTC(this.mySessionId, this)
-
-    // new instance added to the players MapSchema
-    this.room.state.players.onAdd = (player: IPlayer, key: string) => {
-      if (key === this.mySessionId) return
-
-      // track changes on every child object inside the players MapSchema
-      player.onChange = (changes) => {
-        changes.forEach((change) => {
-          const { field, value } = change
-          phaserEvents.emit(Event.PLAYER_UPDATED, field, value, key)
-
-          // when a new player finished setting up player name
-          if (field === 'name' && value !== '') {
-            phaserEvents.emit(Event.PLAYER_JOINED, player, key)
-            store.dispatch(setPlayerNameMap({ id: key, name: value }))
-            store.dispatch(pushPlayerJoinedMessage(value))
-          }
-        })
-      }
+    this.socket.onmatchdata = (matchData) => {
+      const data = matchData.data ? decode(matchData.data) : {}
+      this.handleMatchData(matchData.op_code, data)
     }
 
-    // an instance removed from the players MapSchema
-    this.room.state.players.onRemove = (player: IPlayer, key: string) => {
-      phaserEvents.emit(Event.PLAYER_LEFT, key)
-      this.webRTC?.deleteVideoStream(key)
-      this.webRTC?.deleteOnCalledVideoStream(key)
-      store.dispatch(pushPlayerLeftMessage(player.name))
-      store.dispatch(removePlayerNameMap(key))
-    }
+    await this.socket.connect(this.session)
+    this.mySessionId = this.session.user_id!
+    store.dispatch(setSessionId(this.mySessionId))
 
-    // new instance added to the computers MapSchema
-    this.room.state.computers.onAdd = (computer: IComputer, key: string) => {
-      // track changes on every child object's connectedUser
-      computer.connectedUser.onAdd = (item, index) => {
-        phaserEvents.emit(Event.ITEM_USER_ADDED, item, key, ItemType.COMPUTER)
-      }
-      computer.connectedUser.onRemove = (item, index) => {
-        phaserEvents.emit(Event.ITEM_USER_REMOVED, item, key, ItemType.COMPUTER)
-      }
-    }
+    // Load saved profile and populate store for LoginDialog auto-fill
+    await this.loadProfileFromServer()
 
-    // new instance added to the whiteboards MapSchema
-    this.room.state.whiteboards.onAdd = (whiteboard: IWhiteboard, key: string) => {
+    await this.refreshRoomList()
+    this.listPollTimer = setInterval(() => this.refreshRoomList(), 3000)
+
+    store.dispatch(setLobbyJoined(true))
+  }
+
+  private async loadProfileFromServer() {
+    try {
+      const result = await this.nakamaClient.rpc(this.session, 'load_profile', null)
+      const profile = JSON.parse(result.payload ?? '{}') as Partial<SavedProfile>
+      if (profile.name) {
+        store.dispatch(setSavedProfile({
+          name: profile.name,
+          jobTitle: profile.jobTitle ?? '',
+          avatarKey: profile.avatarKey ?? '',
+        }))
+      }
+    } catch {
+      // no saved profile yet
+    }
+  }
+
+  async saveProfile(name: string, jobTitle: string, avatarKey: string) {
+    try {
+      await this.nakamaClient.rpc(this.session, 'save_profile', JSON.stringify({ name, jobTitle, avatarKey }))
+      store.dispatch(setSavedProfile({ name, jobTitle, avatarKey }))
+    } catch (e) {
+      console.warn('Failed to save profile', e)
+    }
+  }
+
+  private async refreshRoomList() {
+    try {
+      const result = await this.nakamaClient.rpc(this.session, 'list_custom_matches', null)
+      const rooms: Array<{ roomId: string; clients: number; metadata: any }> = JSON.parse(result.payload ?? '[]')
       store.dispatch(
-        setWhiteboardUrls({
-          whiteboardId: key,
-          roomId: whiteboard.roomId,
-        })
+        setAvailableRooms(
+          rooms.map((r) => ({
+            roomId: r.roomId, clients: r.clients, maxClients: 50, metadata: r.metadata,
+          }))
+        )
       )
-      // track changes on every child object's connectedUser
-      whiteboard.connectedUser.onAdd = (item, index) => {
-        phaserEvents.emit(Event.ITEM_USER_ADDED, item, key, ItemType.WHITEBOARD)
+    } catch {}
+  }
+
+  async joinOrCreatePublic() {
+    const result = await this.nakamaClient.rpc(this.session, 'find_or_create_public', null)
+    const { matchId } = JSON.parse(result.payload ?? '{}')
+    await this.joinMatch(matchId)
+  }
+
+  async joinCustomById(roomId: string, password: string | null) {
+    await this.joinMatch(roomId, password ? { password } : undefined)
+  }
+
+  async createCustom(roomData: IRoomData) {
+    const { name, description, password } = roomData
+    const result = await this.nakamaClient.rpc(this.session, 'create_custom_match', JSON.stringify({ name, description, password }))
+    const { matchId } = JSON.parse(result.payload ?? '{}')
+    await this.joinMatch(matchId)
+  }
+
+  private async joinMatch(matchId: string, metadata?: Record<string, string>) {
+    if (this.listPollTimer) {
+      clearInterval(this.listPollTimer)
+      this.listPollTimer = undefined
+    }
+    this.matchId = matchId
+    this.webRTC = new WebRTC(this.mySessionId, this)
+    await this.socket.joinMatch(matchId, undefined, metadata)
+  }
+
+  private handleMatchData(opCode: number, data: any) {
+    switch (opCode) {
+      case OpCode.SEND_ROOM_DATA:
+        store.dispatch(setJoinedRoomData({ id: data.id, name: data.name, description: data.description }))
+        break
+
+      case OpCode.FULL_STATE: {
+        const state: IOfficeState = data
+        const myId: string = data.mySessionId
+
+        for (const [sid, player] of Object.entries(state.players) as [string, IPlayer][]) {
+          if (sid === myId) continue
+          if (player.name) {
+            phaserEvents.emit(Event.PLAYER_JOINED, player, sid)
+            store.dispatch(setPlayerNameMap({ id: sid, name: player.name }))
+            store.dispatch(pushPlayerJoinedMessage(player.name))
+            this.joinedPlayerIds.add(sid)
+            store.dispatch(addToast({ type: 'join', message: `${player.name} is here` }))
+          }
+          phaserEvents.emit(Event.PLAYER_UPDATED, 'x', player.x, sid)
+          phaserEvents.emit(Event.PLAYER_UPDATED, 'y', player.y, sid)
+          phaserEvents.emit(Event.PLAYER_UPDATED, 'anim', player.anim, sid)
+          if (player.status) {
+            phaserEvents.emit(Event.PLAYER_UPDATED, 'status', player.status, sid)
+            store.dispatch(setPlayerStatus({ id: sid, status: player.status }))
+          }
+          if (player.jobTitle) {
+            phaserEvents.emit(Event.PLAYER_UPDATED, 'jobTitle', player.jobTitle, sid)
+            store.dispatch(setPlayerJobTitle({ id: sid, jobTitle: player.jobTitle }))
+          }
+        }
+
+        for (const [wbId, wb] of Object.entries(state.whiteboards) as [string, IWhiteboard][]) {
+          store.dispatch(setWhiteboardUrls({ whiteboardId: wbId, roomId: wb.roomId }))
+          for (const userId of wb.connectedUser) phaserEvents.emit(Event.ITEM_USER_ADDED, userId, wbId, ItemType.WHITEBOARD)
+        }
+
+        for (const [compId, comp] of Object.entries(state.computers) as [string, any][]) {
+          for (const userId of comp.connectedUser) phaserEvents.emit(Event.ITEM_USER_ADDED, userId, compId, ItemType.COMPUTER)
+        }
+
+        for (const msg of state.chatMessages) store.dispatch(pushChatMessage(msg))
+        break
       }
-      whiteboard.connectedUser.onRemove = (item, index) => {
-        phaserEvents.emit(Event.ITEM_USER_REMOVED, item, key, ItemType.WHITEBOARD)
+
+      case OpCode.PLAYER_ADDED: {
+        const { sessionId, player } = data as { sessionId: string; player: IPlayer }
+        if (sessionId === this.mySessionId) break
+        phaserEvents.emit(Event.PLAYER_UPDATED, 'x', player.x, sessionId)
+        phaserEvents.emit(Event.PLAYER_UPDATED, 'y', player.y, sessionId)
+        phaserEvents.emit(Event.PLAYER_UPDATED, 'anim', player.anim, sessionId)
+        break
+      }
+
+      case OpCode.PLAYER_REMOVED: {
+        const { sessionId } = data as { sessionId: string }
+        this.joinedPlayerIds.delete(sessionId)
+        const nameMap = store.getState().user.playerNameMap
+        const playerName = nameMap[sessionId] ?? ''
+        phaserEvents.emit(Event.PLAYER_LEFT, sessionId)
+        this.webRTC?.deleteVideoStream(sessionId)
+        this.webRTC?.deleteOnCalledVideoStream(sessionId)
+        store.dispatch(pushPlayerLeftMessage(playerName))
+        store.dispatch(removePlayerNameMap(sessionId))
+        store.dispatch(removePlayerData(sessionId))
+        if (playerName) store.dispatch(addToast({ type: 'leave', message: `${playerName} left the office` }))
+        break
+      }
+
+      case OpCode.PLAYER_UPDATED: {
+        const { sessionId, field, value } = data as { sessionId: string; field: string; value: any }
+        if (sessionId === this.mySessionId) break
+        phaserEvents.emit(Event.PLAYER_UPDATED, field, value, sessionId)
+
+        if (field === 'name' && value !== '' && !this.joinedPlayerIds.has(sessionId)) {
+          this.joinedPlayerIds.add(sessionId)
+          const player: Partial<IPlayer> = { name: value as string }
+          phaserEvents.emit(Event.PLAYER_JOINED, player, sessionId)
+          store.dispatch(setPlayerNameMap({ id: sessionId, name: value as string }))
+          store.dispatch(pushPlayerJoinedMessage(value as string))
+          store.dispatch(addToast({ type: 'join', message: `${value} joined the office` }))
+        }
+        if (field === 'status') store.dispatch(setPlayerStatus({ id: sessionId, status: value as string }))
+        if (field === 'jobTitle') store.dispatch(setPlayerJobTitle({ id: sessionId, jobTitle: value as string }))
+        break
+      }
+
+      case OpCode.COMPUTER_USER_ADDED:
+        phaserEvents.emit(Event.ITEM_USER_ADDED, data.sessionId, data.computerId, ItemType.COMPUTER)
+        break
+      case OpCode.COMPUTER_USER_REMOVED:
+        phaserEvents.emit(Event.ITEM_USER_REMOVED, data.sessionId, data.computerId, ItemType.COMPUTER)
+        break
+      case OpCode.WHITEBOARD_USER_ADDED:
+        phaserEvents.emit(Event.ITEM_USER_ADDED, data.sessionId, data.whiteboardId, ItemType.WHITEBOARD)
+        break
+      case OpCode.WHITEBOARD_USER_REMOVED:
+        phaserEvents.emit(Event.ITEM_USER_REMOVED, data.sessionId, data.whiteboardId, ItemType.WHITEBOARD)
+        break
+      case OpCode.CHAT_MESSAGE_ADDED:
+        store.dispatch(pushChatMessage(data))
+        break
+      case OpCode.ADD_CHAT_MESSAGE:
+        phaserEvents.emit(Event.UPDATE_DIALOG_BUBBLE, data.clientId, data.content)
+        break
+      case OpCode.DISCONNECT_STREAM:
+        this.webRTC?.deleteOnCalledVideoStream(data.clientId)
+        break
+      case OpCode.STOP_SCREEN_SHARE: {
+        const computerState = store.getState().computer
+        computerState.shareScreenManager?.onUserLeft(data.clientId)
+        break
       }
     }
-
-    // new instance added to the chatMessages ArraySchema
-    this.room.state.chatMessages.onAdd = (item, index) => {
-      store.dispatch(pushChatMessage(item))
-    }
-
-    // when the server sends room data
-    this.room.onMessage(Message.SEND_ROOM_DATA, (content) => {
-      store.dispatch(setJoinedRoomData(content))
-    })
-
-    // when a user sends a message
-    this.room.onMessage(Message.ADD_CHAT_MESSAGE, ({ clientId, content }) => {
-      phaserEvents.emit(Event.UPDATE_DIALOG_BUBBLE, clientId, content)
-    })
-
-    // when a peer disconnects with myPeer
-    this.room.onMessage(Message.DISCONNECT_STREAM, (clientId: string) => {
-      this.webRTC?.deleteOnCalledVideoStream(clientId)
-    })
-
-    // when a computer user stops sharing screen
-    this.room.onMessage(Message.STOP_SCREEN_SHARE, (clientId: string) => {
-      const computerState = store.getState().computer
-      computerState.shareScreenManager?.onUserLeft(clientId)
-    })
   }
 
-  // method to register event listener and call back function when a item user added
-  onChatMessageAdded(callback: (playerId: string, content: string) => void, context?: any) {
-    phaserEvents.on(Event.UPDATE_DIALOG_BUBBLE, callback, context)
+  private send(opCode: number, data: unknown = {}) {
+    if (!this.matchId) return
+    this.socket.sendMatchState(this.matchId, opCode, JSON.stringify(data))
   }
 
-  // method to register event listener and call back function when a item user added
-  onItemUserAdded(
-    callback: (playerId: string, key: string, itemType: ItemType) => void,
-    context?: any
-  ) {
-    phaserEvents.on(Event.ITEM_USER_ADDED, callback, context)
-  }
-
-  // method to register event listener and call back function when a item user removed
-  onItemUserRemoved(
-    callback: (playerId: string, key: string, itemType: ItemType) => void,
-    context?: any
-  ) {
-    phaserEvents.on(Event.ITEM_USER_REMOVED, callback, context)
-  }
-
-  // method to register event listener and call back function when a player joined
-  onPlayerJoined(callback: (Player: IPlayer, key: string) => void, context?: any) {
-    phaserEvents.on(Event.PLAYER_JOINED, callback, context)
-  }
-
-  // method to register event listener and call back function when a player left
-  onPlayerLeft(callback: (key: string) => void, context?: any) {
-    phaserEvents.on(Event.PLAYER_LEFT, callback, context)
-  }
-
-  // method to register event listener and call back function when myPlayer is ready to connect
-  onMyPlayerReady(callback: (key: string) => void, context?: any) {
-    phaserEvents.on(Event.MY_PLAYER_READY, callback, context)
-  }
-
-  // method to register event listener and call back function when my video is connected
-  onMyPlayerVideoConnected(callback: (key: string) => void, context?: any) {
-    phaserEvents.on(Event.MY_PLAYER_VIDEO_CONNECTED, callback, context)
-  }
-
-  // method to register event listener and call back function when a player updated
-  onPlayerUpdated(
-    callback: (field: string, value: number | string, key: string) => void,
-    context?: any
-  ) {
-    phaserEvents.on(Event.PLAYER_UPDATED, callback, context)
-  }
-
-  // method to send player updates to Colyseus server
   updatePlayer(currentX: number, currentY: number, currentAnim: string) {
-    this.room?.send(Message.UPDATE_PLAYER, { x: currentX, y: currentY, anim: currentAnim })
+    this.send(OpCode.UPDATE_PLAYER, { x: currentX, y: currentY, anim: currentAnim })
   }
 
-  // method to send player name to Colyseus server
   updatePlayerName(currentName: string) {
-    this.room?.send(Message.UPDATE_PLAYER_NAME, { name: currentName })
+    this.send(OpCode.UPDATE_PLAYER_NAME, { name: currentName })
   }
 
-  // method to send ready-to-connect signal to Colyseus server
+  updateStatus(status: PlayerStatus) {
+    this.send(OpCode.UPDATE_STATUS, { status })
+    store.dispatch(setMyStatus(status))
+  }
+
+  updateJobTitle(jobTitle: string) {
+    this.send(OpCode.UPDATE_JOB_TITLE, { jobTitle })
+    store.dispatch(setMyJobTitle(jobTitle))
+  }
+
   readyToConnect() {
-    this.room?.send(Message.READY_TO_CONNECT)
+    this.send(OpCode.READY_TO_CONNECT)
     phaserEvents.emit(Event.MY_PLAYER_READY)
   }
 
-  // method to send ready-to-connect signal to Colyseus server
   videoConnected() {
-    this.room?.send(Message.VIDEO_CONNECTED)
+    this.send(OpCode.VIDEO_CONNECTED)
     phaserEvents.emit(Event.MY_PLAYER_VIDEO_CONNECTED)
   }
 
-  // method to send stream-disconnection signal to Colyseus server
   playerStreamDisconnect(id: string) {
-    this.room?.send(Message.DISCONNECT_STREAM, { clientId: id })
+    this.send(OpCode.DISCONNECT_STREAM, { clientId: id })
     this.webRTC?.deleteVideoStream(id)
   }
 
-  connectToComputer(id: string) {
-    this.room?.send(Message.CONNECT_TO_COMPUTER, { computerId: id })
+  enterZone(zone: MeetingZone) {
+    store.dispatch(setCurrentZone({ id: zone.id, label: zone.label }))
+    store.dispatch(setMyStatus(PlayerStatus.IN_MEETING))
+    this.send(OpCode.UPDATE_STATUS, { status: PlayerStatus.IN_MEETING })
   }
 
-  disconnectFromComputer(id: string) {
-    this.room?.send(Message.DISCONNECT_FROM_COMPUTER, { computerId: id })
+  leaveZone() {
+    store.dispatch(setCurrentZone(null))
+    store.dispatch(setMyStatus(PlayerStatus.AVAILABLE))
+    this.send(OpCode.UPDATE_STATUS, { status: PlayerStatus.AVAILABLE })
   }
 
-  connectToWhiteboard(id: string) {
-    this.room?.send(Message.CONNECT_TO_WHITEBOARD, { whiteboardId: id })
+  async joinById(matchId: string) {
+    await this.joinMatch(matchId)
   }
 
-  disconnectFromWhiteboard(id: string) {
-    this.room?.send(Message.DISCONNECT_FROM_WHITEBOARD, { whiteboardId: id })
-  }
+  connectToComputer(id: string) { this.send(OpCode.CONNECT_TO_COMPUTER, { computerId: id }) }
+  disconnectFromComputer(id: string) { this.send(OpCode.DISCONNECT_FROM_COMPUTER, { computerId: id }) }
+  connectToWhiteboard(id: string) { this.send(OpCode.CONNECT_TO_WHITEBOARD, { whiteboardId: id }) }
+  disconnectFromWhiteboard(id: string) { this.send(OpCode.DISCONNECT_FROM_WHITEBOARD, { whiteboardId: id }) }
+  onStopScreenShare(id: string) { this.send(OpCode.STOP_SCREEN_SHARE, { computerId: id }) }
+  addChatMessage(content: string) { this.send(OpCode.ADD_CHAT_MESSAGE, { content }) }
 
-  onStopScreenShare(id: string) {
-    this.room?.send(Message.STOP_SCREEN_SHARE, { computerId: id })
+  onChatMessageAdded(callback: (playerId: string, content: string) => void, context?: any) {
+    phaserEvents.on(Event.UPDATE_DIALOG_BUBBLE, callback, context)
   }
-
-  addChatMessage(content: string) {
-    this.room?.send(Message.ADD_CHAT_MESSAGE, { content: content })
+  onItemUserAdded(callback: (playerId: string, key: string, itemType: ItemType) => void, context?: any) {
+    phaserEvents.on(Event.ITEM_USER_ADDED, callback, context)
+  }
+  onItemUserRemoved(callback: (playerId: string, key: string, itemType: ItemType) => void, context?: any) {
+    phaserEvents.on(Event.ITEM_USER_REMOVED, callback, context)
+  }
+  onPlayerJoined(callback: (player: IPlayer, key: string) => void, context?: any) {
+    phaserEvents.on(Event.PLAYER_JOINED, callback, context)
+  }
+  onPlayerLeft(callback: (key: string) => void, context?: any) {
+    phaserEvents.on(Event.PLAYER_LEFT, callback, context)
+  }
+  onMyPlayerReady(callback: (key: string) => void, context?: any) {
+    phaserEvents.on(Event.MY_PLAYER_READY, callback, context)
+  }
+  onMyPlayerVideoConnected(callback: (key: string) => void, context?: any) {
+    phaserEvents.on(Event.MY_PLAYER_VIDEO_CONNECTED, callback, context)
+  }
+  onPlayerUpdated(callback: (field: string, value: number | string, key: string) => void, context?: any) {
+    phaserEvents.on(Event.PLAYER_UPDATED, callback, context)
   }
 }
