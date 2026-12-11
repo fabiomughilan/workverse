@@ -8,7 +8,6 @@ import CalendarMonthOutlinedIcon from '@mui/icons-material/CalendarMonthOutlined
 import MeetingRoomOutlinedIcon from '@mui/icons-material/MeetingRoomOutlined'
 import SwapHorizIcon from '@mui/icons-material/SwapHoriz'
 import LogoutIcon from '@mui/icons-material/Logout'
-import logo from '../images/logo.png'
 import { quiver } from '../theme/quiver'
 
 export type ShellSection = 'chat' | 'team' | 'meetings' | 'office'
@@ -28,6 +27,11 @@ const Root = styled.div`
   background: ${quiver.background};
   color: ${quiver.foreground};
   font-family: ${quiver.font};
+
+  /* Narrow screens: the sections move to a bottom bar, and the chrome gets out of the way. */
+  @media (max-width: 760px) {
+    flex-direction: column;
+  }
 `
 
 const Rail = styled.nav`
@@ -47,6 +51,26 @@ const Rail = styled.nav`
     border-radius: ${quiver.radius.md};
     margin-bottom: 0.75rem;
     object-fit: cover;
+  }
+
+  @media (max-width: 760px) {
+    order: 2;
+    width: 100%;
+    height: 4.25rem;
+    flex-direction: row;
+    justify-content: space-around;
+    padding: 0.25rem 0.5rem;
+    border-right: none;
+    border-top: 1px solid ${quiver.border};
+
+    .brand {
+      display: none;
+    }
+
+    .MuiIconButton-root {
+      width: 2.75rem;
+      height: 2.75rem;
+    }
   }
 `
 
@@ -79,6 +103,10 @@ const RailButton = styled.button<{ $active: boolean }>`
 
 const RailSpacer = styled.div`
   flex: 1;
+
+  @media (max-width: 760px) {
+    display: none;
+  }
 `
 
 const ListPane = styled.aside`
@@ -194,7 +222,7 @@ export default function TeamShell({ section, onSectionChange, teamName, role, li
   return (
     <Root>
       <Rail aria-label="Workspace">
-        <img className="brand" src={logo} alt="Workverse" />
+        <img className="brand" src="/logo-mark.svg" alt="Workverse" />
         {SECTIONS.map((s) => (
           <RailButton
             key={s.id}

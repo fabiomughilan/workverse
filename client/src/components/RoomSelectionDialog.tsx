@@ -19,6 +19,7 @@ import SignInPanel from './SignInPanel'
 import TeamSettingsDialog from './TeamSettingsDialog'
 import TeamPickerPanel from './TeamPickerPanel'
 import TeamShell, { ShellSection, ShellEmptyState } from './TeamShell'
+import OfficeHost from './OfficeHost'
 import MessagesPanel from './MessagesPanel'
 import { useAppSelector, useAppDispatch } from '../hooks'
 import {
@@ -126,7 +127,7 @@ const BackRow = styled.div`
 
 const noop = () => {}
 
-function RoomSelectionInner() {
+function RoomSelectionInner({ officeContent }: { officeContent?: ReactNode }) {
   const [section, setSection] = useState<ShellSection>('chat')
   const [showCustomRoom, setShowCustomRoom] = useState(false)
   const [showCreateRoomForm, setShowCreateRoomForm] = useState(false)
@@ -134,6 +135,7 @@ function RoomSelectionInner() {
   const [joinError, setJoinError] = useState<string | null>(null)
   const [autoJoining, setAutoJoining] = useState(false)
   const lobbyJoined = useAppSelector((state) => state.room.lobbyJoined)
+  const roomJoined = useAppSelector((state) => state.room.roomJoined)
   const authStatus = useAppSelector((state) => state.account.authStatus)
   const currentTeam = useAppSelector((state) => state.account.currentTeam)
   const currentTeamId = currentTeam?.id ?? null
@@ -291,6 +293,9 @@ function RoomSelectionInner() {
       body = <TeamSettingsDialog embedded onClose={noop} />
     } else if (section === 'meetings') {
       body = <MeetingsDialog embedded onClose={noop} />
+    } else if (roomJoined && officeContent) {
+      // In the room: the game runs inside the pane, with the workspace still on the left.
+      body = <OfficeHost>{officeContent}</OfficeHost>
     } else if (autoJoining) {
       body = <OfficePane>{progress}</OfficePane>
     } else if (showCreateRoomForm) {
@@ -344,7 +349,7 @@ function RoomSelectionInner() {
               Find or create a room
             </Button>
             <Button variant="text" color="inherit" onClick={() => setSection('meetings')}>
-              Scheduled meetings
+              See scheduled meetings
             </Button>
           </Actions>
         </ShellEmptyState>
@@ -369,6 +374,11 @@ function RoomSelectionInner() {
     )
   }
 
+  // Joined a room without the shell (should not normally happen): show the game full-window.
+  if (roomJoined && officeContent) {
+    return <>{officeContent}</>
+  }
+
   // Sign-in, team picking, and connecting keep the centred card.
   return (
     <>
@@ -390,10 +400,10 @@ function RoomSelectionInner() {
 }
 
 // The signed-in workspace and the sign-in cards use the QuiverAI theme.
-export default function RoomSelectionDialog() {
+export default function RoomSelectionDialog({ officeContent }: { officeContent?: ReactNode }) {
   return (
     <ThemeProvider theme={quiverMuiTheme}>
-      <RoomSelectionInner />
+      <RoomSelectionInner officeContent={officeContent} />
     </ThemeProvider>
   )
 }

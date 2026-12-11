@@ -2,7 +2,8 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" href="/favicon.ico" />
+    <link rel="icon" type="image/svg+xml" href="/logo-mark.svg" />
+    <link rel="alternate icon" href="/favicon.ico" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#000000" />
     <meta name="description" content="An immersive virtual office" />
@@ -67,7 +68,7 @@
         justify-content: center;
         cursor: pointer;
         transition: background 0.15s, transform 0.1s;
-        box-shadow: 0 2px 10px rgba(0,0,0,0.5);
+        box-shadow: 0 1px 2px rgba(0,0,0,0.06);
         outline: none;
       }
       .webrtc-btn:hover {
@@ -79,6 +80,25 @@
       }
       .webrtc-btn--off:hover {
         background: #d33426;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .webrtc-btn {
+          transition: background 0.15s;
+        }
+        .webrtc-btn:hover {
+          transform: none;
+        }
+      }
+      /* Layering: React UI sits above the game canvas, which fills the page or the office pane. */
+      #root {
+        position: fixed;
+        inset: 0;
+        z-index: 1;
+      }
+      #phaser-container {
+        position: fixed;
+        inset: 0;
+        z-index: 0;
       }
     </style>
   </head>

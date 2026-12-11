@@ -83,7 +83,7 @@ const Panel = styled.div`
   background: var(--mp-panel);
   border: 1px solid var(--mp-border);
   border-radius: 14px;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 24px -12px rgba(0, 0, 0, 0.07);
   color: var(--mp-text);
   font-family: Arial, sans-serif;
   overflow: hidden;
@@ -127,7 +127,7 @@ const Body = styled.div`
 const SectionTitle = styled.div`
   padding: 12px 8px 6px;
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: 0.6px;
   text-transform: uppercase;
   color: var(--mp-muted);
@@ -166,7 +166,7 @@ const Avatar = styled.span<{ $color: string }>`
   background: ${(p) => p.$color};
   color: #fff;
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -178,7 +178,7 @@ const Unread = styled.span<{ $mention?: boolean }>`
   height: 20px;
   border-radius: 10px;
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 600;
   line-height: 20px;
   text-align: center;
   color: #fff;

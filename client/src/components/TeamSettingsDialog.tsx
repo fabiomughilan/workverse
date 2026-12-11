@@ -156,8 +156,15 @@ export default function TeamSettingsDialog({ onClose, embedded = false }: Props)
 
           <Typography variant="subtitle2">Members</Typography>
           {members.length === 0 && <Typography variant="body2">Loading members…</Typography>}
-          {members.map((m) => (
-            <Stack key={m.userId} direction="row" spacing={2} sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
+          {members.length > 0 && (
+          <Stack sx={{ border: 1, borderColor: 'divider', borderRadius: 2, overflow: 'hidden' }}>
+          {members.map((m, i) => (
+            <Stack
+              key={m.userId}
+              direction="row"
+              spacing={2}
+              sx={{ alignItems: 'center', justifyContent: 'space-between', px: 2, py: 1.25, borderTop: i === 0 ? 0 : 1, borderColor: 'divider' }}
+            >
               <Typography variant="body2">
                 {m.name}
                 {m.userId === myUserId ? ' (you)' : ''}
@@ -168,6 +175,8 @@ export default function TeamSettingsDialog({ onClose, embedded = false }: Props)
               {actionsFor(m)}
             </Stack>
           ))}
+          </Stack>
+          )}
         </Stack>
     </>
   )

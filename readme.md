@@ -2,9 +2,6 @@
 
 A 2D virtual office for remote teams — walk around, chat, share screens, and collaborate in real-time.
 
-- 🌐 [Official Website](https://sky-office.co/)
-- 🐦 Follow us on [Twitter](https://twitter.com/WorkverseApp) for updates
-- ☕ Love this project? [Buy me a coffee](https://www.buymeacoffee.com/Workverse)
 
 > Workverse works on all PC browsers. Mobile browsers are currently not supported.
 
@@ -143,7 +140,5 @@ workverse/
 ## License
 
 This project is licensed under the [MIT License](LICENSE).
-
-If you're using Workverse to power your virtual office, consider [buying me a coffee](https://www.buymeacoffee.com/Workverse) ☕
 
 <img width="259" height="171" alt="image" src="https://github.com/user-attachments/assets/89af8ce2-b743-4945-92f4-fe63e7df9a19" />
