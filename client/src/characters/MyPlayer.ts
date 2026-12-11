@@ -15,7 +15,6 @@ import { pushPlayerJoinedMessage } from '../stores/ChatStore'
 import { ItemType } from '../../../types/Items'
 import { NavKeys } from '../../../types/KeyboardState'
 import { JoystickMovement } from '../components/Joystick'
-import { openURL } from '../utils/helpers'
 
 // 5 minutes of no movement → auto-away
 const IDLE_TIMEOUT_MS = 5 * 60 * 1000
@@ -103,9 +102,6 @@ export default class MyPlayer extends Player {
         case ItemType.WHITEBOARD:
           const whiteboard = item as Whiteboard
           whiteboard.openDialog(network)
-          break
-        case ItemType.VENDINGMACHINE:
-          openURL('https://www.buymeacoffee.com/Workverse')
           break
       }
     }

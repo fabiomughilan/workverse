@@ -8,11 +8,9 @@ import DrawOutlined from '@mui/icons-material/DrawOutlined'
 import KeyboardOutlined from '@mui/icons-material/KeyboardOutlined'
 import SmartphoneOutlined from '@mui/icons-material/SmartphoneOutlined'
 import GitHub from '@mui/icons-material/GitHub'
-import LocalCafeOutlined from '@mui/icons-material/LocalCafeOutlined'
 import ArrowForward from '@mui/icons-material/ArrowForward'
 
 const GITHUB_URL = 'https://github.com/fabiomughilan/Workverse'
-const COFFEE_URL = 'https://www.buymeacoffee.com/Workverse'
 
 const GlobalStyle = createGlobalStyle`
   @media (prefers-reduced-motion: reduce) {
@@ -79,10 +77,8 @@ const Header = styled.header`
   position: sticky;
   top: 0;
   z-index: 50;
-  background: rgba(250, 250, 250, 0.85);
-  backdrop-filter: blur(10px);
-  border-bottom: 1px solid transparent;
-  transition: border-color 0.15s;
+  background: #fafafa;
+  border-bottom: 1px solid var(--color-border);
 `
 
 const Nav = styled.nav`
@@ -98,7 +94,7 @@ const Brand = styled.a`
   align-items: center;
   gap: 10px;
   color: var(--color-text);
-  font-weight: 700;
+  font-weight: 600;
   font-size: 18px;
   text-decoration: none;
 
@@ -220,7 +216,7 @@ const H1 = styled.h1`
   font-size: clamp(40px, 5.6vw, 60px);
   line-height: 1.1;
   margin: 0 0 20px;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: -0.5px;
   color: var(--color-text);
 `
@@ -239,24 +235,19 @@ const Actions = styled.div`
   flex-wrap: wrap;
 `
 
-const Figure = styled.figure`
+const Figure = styled.figure<{ $crop?: boolean }>`
   margin: 0;
-  position: relative;
-  aspect-ratio: 16 / 10;
   border-radius: 14px;
-  border: 1px dashed var(--color-border-strong);
-  background: var(--color-bg-deep);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  padding: 24px;
-  color: var(--color-text-subtle);
-  font-size: 14px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  overflow: hidden;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 24px -12px rgba(0, 0, 0, 0.07);
 
-  span {
+  img {
     display: block;
-    max-width: 280px;
+    width: 100%;
+    height: auto;
+    ${(p) => (p.$crop ? 'transform: scale(1.15); transform-origin: 100% 100%;' : '')}
   }
 `
 
@@ -286,30 +277,6 @@ const SectionHead = styled.div`
   }
 `
 
-const FeatureRow = styled.div<{ $reverse?: boolean }>`
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 48px;
-  align-items: center;
-  padding: 36px 0;
-
-  & + & {
-    border-top: 1px solid var(--color-border);
-  }
-
-  @media (max-width: 880px) {
-    grid-template-columns: 1fr;
-    gap: 24px;
-  }
-
-  ${(p) =>
-    p.$reverse &&
-    `
-    > figure { order: 2; }
-    @media (max-width: 880px) { > figure { order: 0; } }
-  `}
-`
-
 const IconBadge = styled.span`
   display: inline-flex;
   align-items: center;
@@ -324,20 +291,6 @@ const IconBadge = styled.span`
 
   svg {
     font-size: 24px;
-  }
-`
-
-const FeatureText = styled.div`
-  h3 {
-    font-size: 24px;
-    line-height: 1.25;
-    margin: 0 0 12px;
-    font-weight: 600;
-  }
-
-  p {
-    margin: 0;
-    color: var(--color-text-muted);
   }
 `
 
@@ -381,7 +334,7 @@ const StepNumber = styled.span`
   border-radius: 50%;
   background: var(--color-primary);
   color: #fff;
-  font-weight: 700;
+  font-weight: 600;
   font-size: 14px;
   margin-bottom: 12px;
 `
@@ -461,10 +414,10 @@ const FooterLinks = styled.nav`
   }
 `
 
-function ScreenshotPlaceholder({ label }: { label: string }) {
+function Screenshot({ src, alt, crop }: { src: string; alt: string; crop?: boolean }) {
   return (
-    <Figure role="img" aria-label={`Placeholder for screenshot: ${label}`}>
-      <span>Screenshot placeholder: {label}</span>
+    <Figure $crop={crop}>
+      <img src={src} alt={alt} loading="lazy" />
     </Figure>
   )
 }
@@ -472,21 +425,18 @@ function ScreenshotPlaceholder({ label }: { label: string }) {
 const features = [
   {
     icon: <VideocamOutlined />,
-    title: 'Conversations start when you walk up.',
-    text: 'Video connects automatically when you are near someone and ends when you move apart. No scheduling and no waiting room.',
-    shot: 'two people talking up close, with video tiles',
+    title: 'Talk when you walk up.',
+    text: 'Video connects when you stand near someone and ends when you move apart. No scheduling and no waiting room.',
   },
   {
     icon: <MeetingRoomOutlined />,
-    title: 'Your status follows where you are.',
-    text: 'Available, Away and In meeting update on their own. Step into a meeting room and your team sees it. After five minutes without moving, you switch to Away.',
-    shot: 'meeting room zone with the team roster showing status',
+    title: 'Your status follows your room.',
+    text: 'Step into a meeting room and your team sees you are in a meeting. Set Busy or Do not disturb when you need focus.',
   },
   {
     icon: <ScreenShareOutlined />,
-    title: 'Share screens and sketch together.',
-    text: 'Sit at a computer to share your screen with people nearby. Open a whiteboard at any board in the office. Chat in the room, with messages shown above your character.',
-    shot: 'screen sharing at a desk and an open whiteboard',
+    title: 'Share screens and sketch.',
+    text: 'Sit at a computer to share your screen with people nearby. Open a shared whiteboard and chat with the people in the room.',
   },
 ]
 
@@ -515,7 +465,7 @@ function Landing() {
         <Container>
           <Nav aria-label="Main">
             <Brand href="/">
-              <img src="/logo192.png" alt="" />
+              <img src="/logo-mark.svg" alt="" />
               Workverse
             </Brand>
             <NavLinks>
@@ -548,7 +498,7 @@ function Landing() {
                 <SecondaryButton href="#how-it-works">See how it works</SecondaryButton>
               </Actions>
             </div>
-            <ScreenshotPlaceholder label="hero, the office with video tiles" />
+            <Screenshot src="/shots/office.png" alt="The Workverse office, with the team chat open beside the room" crop />
           </Hero>
 
           <Section id="features" aria-labelledby="features-title">
@@ -556,16 +506,23 @@ function Landing() {
               <h2 id="features-title">Built for the way teams actually talk</h2>
               <p>Presence, focus and shared tools, in one room you can walk around.</p>
             </SectionHead>
-            {features.map((feature, index) => (
-              <FeatureRow key={feature.title} $reverse={index % 2 === 1}>
-                <FeatureText>
+            <CardGrid>
+              {features.map((feature) => (
+                <Card key={feature.title}>
                   <IconBadge aria-hidden="true">{feature.icon}</IconBadge>
                   <h3>{feature.title}</h3>
                   <p>{feature.text}</p>
-                </FeatureText>
-                <ScreenshotPlaceholder label={feature.shot} />
-              </FeatureRow>
-            ))}
+                </Card>
+              ))}
+            </CardGrid>
+          </Section>
+
+          <Section aria-labelledby="workspace-title">
+            <SectionHead>
+              <h2 id="workspace-title">Chat, team and meetings in one workspace.</h2>
+              <p>Channels, direct messages, your team roster and scheduled meetings sit next to the office, so nothing lives in a separate app.</p>
+            </SectionHead>
+            <Screenshot src="/shots/workspace.png" alt="The Workverse workspace with the General channel open" />
           </Section>
 
           <Section aria-labelledby="devices-title">
@@ -614,10 +571,6 @@ function Landing() {
                   <GitHub fontSize="small" style={{ marginRight: 8 }} />
                   View on GitHub
                 </SecondaryButton>
-                <SecondaryButton href={COFFEE_URL} target="_blank" rel="noopener noreferrer">
-                  <LocalCafeOutlined fontSize="small" style={{ marginRight: 8 }} />
-                  Buy me a coffee
-                </SecondaryButton>
               </Actions>
             </OpenSourceBand>
           </Section>
@@ -640,10 +593,6 @@ function Landing() {
               <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer">
                 <GitHub fontSize="small" />
                 GitHub
-              </a>
-              <a href={COFFEE_URL} target="_blank" rel="noopener noreferrer">
-                <LocalCafeOutlined fontSize="small" />
-                Buy me a coffee
               </a>
               <a href="/play">Open the game</a>
             </FooterLinks>
