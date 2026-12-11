@@ -18,13 +18,13 @@ const Banner = styled.div<{ $visible: boolean }>`
   align-items: center;
   gap: 8px;
   background: #ffffff;
-  border: 1.5px solid #3498db;
+  border: 1.5px solid #2563eb;
   border-radius: 24px;
   padding: 8px 20px;
-  color: #7ecef4;
+  color: #1d4ed8;
   font-size: 13px;
   font-family: Arial, sans-serif;
-  box-shadow: 0 4px 16px rgba(52,152,219,0.3);
+  box-shadow: 0 4px 16px rgba(37,99,235,0.18);
   z-index: 100;
   pointer-events: none;
   opacity: ${(p) => (p.$visible ? 1 : 0)};
@@ -41,7 +41,7 @@ export default function ZoneBanner() {
 
   return (
     <Banner $visible={!!currentZone}>
-      <VideocamIcon sx={{ fontSize: 16, color: '#3498db' }} />
+      <VideocamIcon sx={{ fontSize: 16, color: '#2563eb' }} />
       {currentZone ? `${currentZone.label} — video auto-activated` : ''}
     </Banner>
   )
