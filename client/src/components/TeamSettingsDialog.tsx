@@ -19,7 +19,6 @@ import { useAppSelector } from '../hooks'
 import type { TeamMember } from '../services/Network'
 import { MAP_TEMPLATES, templateById } from '../maps/templates'
 import { getAvatarString, getColorByString } from '../util'
-import { quiverHex } from '../theme/quiver'
 
 interface Props {
   onClose: () => void
@@ -28,29 +27,15 @@ interface Props {
 
 const ROLE_LABEL: Record<string, string> = { owner: 'Owner', admin: 'Admin', member: 'Member' }
 
-// Raised panel: hairline border, white surface, no shadow.
-function Panel({ title, description, action, children, noPad = false }: { title?: string; description?: string; action?: ReactNode; children: ReactNode; noPad?: boolean }) {
+// One setting on the page: its name and a short line on the left, the control on the right.
+function Section({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
   return (
-    <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 2, bgcolor: 'background.paper', overflow: 'hidden' }}>
-      {title && (
-        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ alignItems: { xs: 'stretch', sm: 'flex-start' }, justifyContent: 'space-between', px: 2.5, pt: 2, pb: 1.5 }}>
-          <Box sx={{ minWidth: 0 }}>
-            <Typography variant="subtitle2">{title}</Typography>
-            {description && <Typography variant="body2" color="text.secondary">{description}</Typography>}
-          </Box>
-          {action}
-        </Stack>
-      )}
-      <Box sx={{ px: noPad ? 0 : 2.5, pb: noPad ? 0 : 2.5 }}>{children}</Box>
-    </Box>
-  )
-}
-
-function StatTile({ label, value }: { label: string; value: string }) {
-  return (
-    <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 2, bgcolor: 'background.paper', px: 2, py: 1.5, minWidth: 0 }}>
-      <Typography variant="caption" color="text.secondary">{label}</Typography>
-      <Typography variant="h6" noWrap sx={{ fontSize: '1.125rem', fontWeight: 600, mt: 0.25 }}>{value}</Typography>
+    <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: { xs: '1fr', sm: 'minmax(0, 1fr) auto' }, alignItems: 'center', py: 2.5, borderTop: 1, borderColor: 'divider' }}>
+      <Box sx={{ minWidth: 0 }}>
+        <Typography variant="subtitle2">{title}</Typography>
+        {description && <Typography variant="body2" color="text.secondary">{description}</Typography>}
+      </Box>
+      <Box>{children}</Box>
     </Box>
   )
 }
@@ -143,7 +128,6 @@ export default function TeamSettingsDialog({ onClose, embedded = false }: Props)
     return null
   }
 
-  const adminCount = members.filter((m) => m.role === 'admin' || m.role === 'owner').length
   const copyCode = async () => {
     try {
       await navigator.clipboard.writeText(inviteCode)
@@ -155,19 +139,28 @@ export default function TeamSettingsDialog({ onClose, embedded = false }: Props)
   const gridCols = 'minmax(0, 1fr) 6.5rem auto'
 
   const content = (
-    <Stack spacing={3}>
-      {error && <Alert severity="error">{error}</Alert>}
-      {notice && <Alert severity="success">{notice}</Alert>}
-
-      <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', sm: 'repeat(4, minmax(0, 1fr))' } }}>
-        <StatTile label="Members" value={members.length ? String(members.length) : '–'} />
-        <StatTile label="Admins and owners" value={members.length ? String(adminCount) : '–'} />
-        <StatTile label="Office map" value={templateById(currentTeam?.mapId).name} />
-        <StatTile label="Invite code" value={inviteCode ? 'Active' : 'Not set'} />
-      </Box>
+    <Stack>
+      {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+      {notice && <Alert severity="success" sx={{ mb: 2 }}>{notice}</Alert>}
 
       {canInvite && (
-        <Panel title="Office map" description={templateById(currentTeam?.mapId).description}>
+        <Section title="Invite code" description="People join with this code. A new code replaces the old one.">
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+            <Box sx={{ fontFamily: 'monospace', fontSize: 16, letterSpacing: 2, px: 1.5, py: 0.5, border: 1, borderColor: 'divider', borderRadius: 2 }}>
+              {inviteCode || 'Not available'}
+            </Box>
+            <Button size="small" color="inherit" disabled={!inviteCode || busy} onClick={copyCode}>
+              Copy
+            </Button>
+            <Button size="small" color="inherit" disabled={busy} onClick={resetCode}>
+              New code
+            </Button>
+          </Stack>
+        </Section>
+      )}
+
+      {canInvite && (
+        <Section title="Office map" description={templateById(currentTeam?.mapId).description}>
           <TextField
             select
             size="small"
@@ -175,7 +168,7 @@ export default function TeamSettingsDialog({ onClose, embedded = false }: Props)
             onChange={(e) => changeMap(e.target.value)}
             disabled={busy}
             color="secondary"
-            sx={{ minWidth: 260 }}
+            sx={{ minWidth: 220 }}
           >
             {MAP_TEMPLATES.map((t) => (
               <MenuItem key={t.id} value={t.id}>
@@ -183,75 +176,45 @@ export default function TeamSettingsDialog({ onClose, embedded = false }: Props)
               </MenuItem>
             ))}
           </TextField>
-        </Panel>
+        </Section>
       )}
 
-      {canInvite && (
-        <Panel
-          title="Invite code"
-          description={`Share this code so people can join ${currentTeam?.name ?? 'the team'}. A new code stops the old one from working.`}
-          action={
-            <Button size="small" variant="outlined" color="secondary" disabled={busy} onClick={resetCode} sx={{ flexShrink: 0 }}>
-              Create a new code
-            </Button>
-          }
-        >
-          <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
-            <Box sx={{ fontFamily: 'monospace', fontSize: 18, letterSpacing: 2, px: 2, py: 0.75, border: 1, borderColor: 'divider', borderRadius: 2, bgcolor: quiverHex.background }}>
-              {inviteCode || 'Not available'}
-            </Box>
-            <Button size="small" color="secondary" disabled={!inviteCode || busy} onClick={copyCode}>
-              Copy
-            </Button>
-          </Stack>
-        </Panel>
-      )}
-
-      <Box>
-        <Typography variant="subtitle2" sx={{ mb: 1 }}>Members</Typography>
-        <Panel noPad>
-          <Box sx={{ display: 'grid', gridTemplateColumns: gridCols, gap: 2, px: 2, py: 1, bgcolor: quiverHex.background, borderBottom: 1, borderColor: 'divider' }}>
-            <Typography variant="caption" color="text.secondary">Name</Typography>
-            <Typography variant="caption" color="text.secondary">Role</Typography>
-            <Box />
+      <Box sx={{ pt: 2.5, borderTop: 1, borderColor: 'divider' }}>
+        <Typography variant="subtitle2" sx={{ mb: 0.5 }}>
+          Members{members.length ? ` · ${members.length}` : ''}
+        </Typography>
+        {members.length === 0 && <Typography variant="body2" color="text.secondary">Loading members…</Typography>}
+        {members.map((m) => (
+          <Box
+            key={m.userId}
+            sx={{ display: 'grid', gridTemplateColumns: gridCols, alignItems: 'center', gap: 2, py: 1.25, borderTop: 1, borderColor: 'divider' }}
+          >
+            <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', minWidth: 0 }}>
+              <Avatar sx={{ width: 28, height: 28, fontSize: 12, fontWeight: 600, bgcolor: getColorByString(m.name), color: '#fff' }}>
+                {getAvatarString(m.name || '?')}
+              </Avatar>
+              <Typography variant="body2" noWrap>
+                {m.name}
+                {m.userId === myUserId ? ' (you)' : ''}
+              </Typography>
+            </Stack>
+            <Chip
+              size="small"
+              label={ROLE_LABEL[m.role] ?? m.role}
+              color={m.role === 'owner' ? 'primary' : 'default'}
+              variant={m.role === 'member' ? 'outlined' : 'filled'}
+              sx={{ justifySelf: 'start' }}
+            />
+            {actionsFor(m) ?? <Box />}
           </Box>
-          {members.length === 0 && <Typography variant="body2" sx={{ p: 2 }}>Loading members…</Typography>}
-          {members.map((m, i) => (
-            <Box
-              key={m.userId}
-              sx={{ display: 'grid', gridTemplateColumns: gridCols, alignItems: 'center', gap: 2, px: 2, py: 1.25, borderTop: i === 0 ? 0 : 1, borderColor: 'divider' }}
-            >
-              <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', minWidth: 0 }}>
-                <Avatar sx={{ width: 28, height: 28, fontSize: 12, fontWeight: 600, bgcolor: getColorByString(m.name), color: '#fff' }}>
-                  {getAvatarString(m.name || '?')}
-                </Avatar>
-                <Typography variant="body2" noWrap>
-                  {m.name}
-                  {m.userId === myUserId ? ' (you)' : ''}
-                </Typography>
-              </Stack>
-              <Chip
-                size="small"
-                label={ROLE_LABEL[m.role] ?? m.role}
-                color={m.role === 'owner' ? 'primary' : 'default'}
-                variant={m.role === 'member' ? 'outlined' : 'filled'}
-                sx={{ justifySelf: 'start' }}
-              />
-              {actionsFor(m) ?? <Box />}
-            </Box>
-          ))}
-        </Panel>
+        ))}
       </Box>
     </Stack>
   )
 
+  // In the workspace the shell's heading names the page, so no title is repeated here.
   if (embedded) {
-    return (
-      <Box sx={{ p: 2, height: '100%', overflowY: 'auto' }}>
-        <Typography variant="h6" sx={{ mb: 2 }}>{currentTeam?.name ?? 'Team'} settings</Typography>
-        {content}
-      </Box>
-    )
+    return <Box sx={{ p: 3, maxWidth: 760, height: '100%', overflowY: 'auto' }}>{content}</Box>
   }
 
   return (
