@@ -22,6 +22,7 @@ import { getAvatarString, getColorByString } from '../util'
 
 import phaserGame from '../PhaserGame'
 import Bootstrap from '../scenes/Bootstrap'
+import { OFFICE_OPEN_ELSEWHERE } from '../services/OfficeClaim'
 
 const MessageText = styled.p`
   margin: 10px;
@@ -102,6 +103,10 @@ export const CustomRoomTable = () => {
       .then(() => bootstrap.launchGame())
       .catch((error) => {
         console.error(error)
+        if (error?.message === OFFICE_OPEN_ELSEWHERE) {
+          window.alert(OFFICE_OPEN_ELSEWHERE)
+          return
+        }
         if (password) setShowPasswordError(true)
       })
   }
