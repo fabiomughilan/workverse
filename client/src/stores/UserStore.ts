@@ -6,9 +6,9 @@ import { PlayerStatus } from '../../../types/PlayerStatus'
 import phaserGame from '../PhaserGame'
 import Bootstrap from '../scenes/Bootstrap'
 
+// The workspace is always light. The clock no longer picks a dark backdrop.
 export function getInitialBackgroundMode() {
-  const currentHour = new Date().getHours()
-  return currentHour > 6 && currentHour <= 18 ? BackgroundMode.DAY : BackgroundMode.NIGHT
+  return BackgroundMode.DAY
 }
 
 export interface SavedProfile {
