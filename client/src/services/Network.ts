@@ -29,6 +29,7 @@ import { pushChatMessage, pushPlayerJoinedMessage, pushPlayerLeftMessage } from 
 import { addToast } from '../stores/ToastStore'
 import { setWhiteboardUrls } from '../stores/WhiteboardStore'
 import type { MeetingItem } from '../utils/meetings'
+import { claimOffice, OFFICE_OPEN_ELSEWHERE } from './OfficeClaim'
 import { setAuthStatus, setMyTeams, setCurrentTeam, MyTeam, TeamRole, TeamSummary } from '../stores/AccountStore'
 import { ChatItem, ConversationInfo, ensureConversation, receiveMessage, setChannelId, setHistory, STARTER_CHANNELS, readChannelList, roomKey, roomTarget } from '../stores/MessagesStore'
 
@@ -362,12 +363,15 @@ export default class Network {
   }
 
   private async joinMatch(matchId: string, metadata?: Record<string, string>) {
+    // Another tab of this account holds the office, and its peer ID would clash with ours.
+    if (!(await claimOffice(this.mySessionId))) throw new Error(OFFICE_OPEN_ELSEWHERE)
     if (this.listPollTimer) {
       clearInterval(this.listPollTimer)
       this.listPollTimer = undefined
     }
     this.matchId = matchId
-    this.webRTC = new WebRTC(this.mySessionId, this)
+    // One peer per tab: a second peer with the same ID would be rejected.
+    if (!this.webRTC) this.webRTC = new WebRTC(this.mySessionId, this)
     const match = await this.socket.joinMatch(matchId, undefined, metadata)
     this.roomMapId = mapIdFromLabel(match.label)
   }

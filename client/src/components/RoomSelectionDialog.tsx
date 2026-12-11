@@ -143,9 +143,9 @@ function RoomSelectionInner({ officeContent }: { officeContent?: ReactNode }) {
         window.history.replaceState({}, '', url.toString())
         bootstrap.launchGame()
       })
-      .catch(() => {
+      .catch((e: Error) => {
         setAutoJoining(false)
-        setShowSnackbar(true)
+        setJoinError(e?.message ?? 'Could not join the office.')
       })
   }, [lobbyJoined, currentTeamId])
 
@@ -176,7 +176,7 @@ function RoomSelectionInner({ officeContent }: { officeContent?: ReactNode }) {
       bootstrap.network
         .joinOrCreatePublic()
         .then(() => bootstrap.launchGame())
-        .catch((error) => console.error(error))
+        .catch((error: Error) => setJoinError(error?.message ?? 'Could not join the office.'))
     } else {
       setShowSnackbar(true)
     }
