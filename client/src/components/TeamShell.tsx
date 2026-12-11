@@ -9,6 +9,7 @@ import MeetingRoomOutlinedIcon from '@mui/icons-material/MeetingRoomOutlined'
 import SwapHorizIcon from '@mui/icons-material/SwapHoriz'
 import LogoutIcon from '@mui/icons-material/Logout'
 import { quiver } from '../theme/quiver'
+import { AuraBackdrop } from '../theme/aura'
 
 export type ShellSection = 'chat' | 'team' | 'meetings' | 'office'
 
@@ -19,12 +20,12 @@ const SECTIONS: { id: ShellSection; label: string; icon: ReactNode; heading: str
   { id: 'office', label: 'Office', icon: <MeetingRoomOutlinedIcon />, heading: 'Office' },
 ]
 
-const Root = styled.div`
+const Root = styled.div<{ $backdrop: boolean }>`
   position: absolute;
   inset: 0;
   z-index: 10;
   display: flex;
-  background: ${quiver.background};
+  background: ${(p) => (p.$backdrop ? 'transparent' : quiver.background)};
   color: ${quiver.foreground};
   font-family: ${quiver.font};
 
@@ -42,7 +43,8 @@ const Rail = styled.nav`
   align-items: center;
   gap: 0.25rem;
   padding: 0.75rem 0;
-  background: ${quiver.sidebar};
+  background: rgba(12, 12, 12, 0.62);
+  backdrop-filter: blur(18px) saturate(1.2);
   border-right: 1px solid ${quiver.border};
 
   .brand {
@@ -115,7 +117,8 @@ const ListPane = styled.aside`
   display: flex;
   flex-direction: column;
   min-height: 0;
-  background: ${quiver.sidebar};
+  background: rgba(12, 12, 12, 0.62);
+  backdrop-filter: blur(18px) saturate(1.2);
   border-right: 1px solid ${quiver.border};
 `
 
@@ -150,7 +153,8 @@ const TopBar = styled.header`
   align-items: center;
   padding: 1rem 1.5rem;
   border-bottom: 1px solid ${quiver.border};
-  background: ${quiver.card};
+  background: rgba(12, 12, 12, 0.5);
+  backdrop-filter: blur(18px);
 
   h2 {
     margin: 0;
@@ -203,6 +207,8 @@ export const ShellEmptyState = styled.div`
 `
 
 interface Props {
+  // Behind the workspace: the Aura video. Off when the game is in the pane.
+  backdrop?: boolean
   section: ShellSection
   onSectionChange: (section: ShellSection) => void
   teamName: string
@@ -214,13 +220,14 @@ interface Props {
   children: ReactNode
 }
 
-export default function TeamShell({ section, onSectionChange, teamName, role, list, onSwitchTeam, onSignOut, children }: Props) {
+export default function TeamShell({ section, onSectionChange, teamName, role, list, onSwitchTeam, onSignOut, children, backdrop = true }: Props) {
   const current = SECTIONS.find((s) => s.id === section) ?? SECTIONS[0]
   const roleLabel = role === 'member' ? '' : ` · ${role}`
   const railIcon = { color: quiver.mutedForeground }
 
   return (
-    <Root>
+    <Root $backdrop={backdrop}>
+      {backdrop && <AuraBackdrop />}
       <Rail aria-label="Workspace">
         <img className="brand" src="/logo-mark.svg" alt="Workverse" />
         {SECTIONS.map((s) => (

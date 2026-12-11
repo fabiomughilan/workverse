@@ -11,6 +11,7 @@ import { ThemeProvider } from '@mui/material/styles'
 import HelpOutlineIcon from '@mui/icons-material/HelpOutlined'
 import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 import { quiver, quiverMuiTheme } from '../theme/quiver'
+import { AuraBackdrop, AuraStage, GlassPanel, ShinyText } from '../theme/aura'
 
 import { CustomRoomTable } from './CustomRoomTable'
 import { CreateRoomForm } from './CreateRoomForm'
@@ -28,25 +29,6 @@ import {
 
 import phaserGame from '../PhaserGame'
 import Bootstrap from '../scenes/Bootstrap'
-
-const Backdrop = styled.div`
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  display: flex;
-  flex-direction: column;
-  gap: 60px;
-  align-items: center;
-`
-
-const Wrapper = styled.div`
-  background: ${quiver.card};
-  color: ${quiver.cardForeground};
-  border-radius: ${quiver.radius['2xl']};
-  padding: 2.25rem 3.75rem;
-  box-shadow: ${quiver.panelEdge};
-`
 
 const CustomRoomWrapper = styled.div`
   position: relative;
@@ -117,7 +99,7 @@ const ProgressBarWrapper = styled.div`
 `
 
 const ProgressBar = styled(LinearProgress)`
-  width: 360px;
+  width: min(360px, 70vw);
 `
 
 const BackRow = styled.div`
@@ -339,7 +321,9 @@ function RoomSelectionInner({ officeContent }: { officeContent?: ReactNode }) {
     } else {
       body = (
         <ShellEmptyState>
-          <h3>Your office</h3>
+          <h3>
+            <ShinyText>Your office</ShinyText>
+          </h3>
           <p>Walk around with your team and step up to someone to talk. Join the public office, or find a room for a private conversation.</p>
           <Button variant="contained" color="secondary" onClick={handleConnect}>
             Join the office
@@ -367,6 +351,7 @@ function RoomSelectionInner({ officeContent }: { officeContent?: ReactNode }) {
           list={list}
           onSwitchTeam={() => network().clearCurrentTeam()}
           onSignOut={() => network().signOut()}
+          backdrop={!roomJoined}
         >
           {body}
         </TeamShell>
@@ -379,22 +364,32 @@ function RoomSelectionInner({ officeContent }: { officeContent?: ReactNode }) {
     return <>{officeContent}</>
   }
 
-  // Sign-in, team picking, and connecting keep the centred card.
+  // Sign-in, team picking and connecting share the Aura backdrop and a centred glass card.
+  const card =
+    authStatus === 'signedOut' ? (
+      <GlassPanel>
+        <SignInPanel />
+      </GlassPanel>
+    ) : authStatus === 'signedIn' && !currentTeam ? (
+      <GlassPanel>
+        <TeamPickerPanel />
+      </GlassPanel>
+    ) : (
+      <GlassPanel>
+        <Title>
+          Welcome to <ShinyText>Workverse</ShinyText>
+        </Title>
+      </GlassPanel>
+    )
+
   return (
     <>
       {snackbars}
-      <Backdrop>
-        <Wrapper>
-          {authStatus === 'signedOut' ? (
-            <SignInPanel />
-          ) : authStatus === 'signedIn' && !currentTeam ? (
-            <TeamPickerPanel />
-          ) : (
-            <Title>Welcome to Workverse</Title>
-          )}
-        </Wrapper>
-        {!lobbyJoined && authStatus !== 'signedOut' && progress}
-      </Backdrop>
+      <AuraBackdrop />
+      <AuraStage>
+        {card}
+        {!lobbyJoined && authStatus !== 'signedOut' && <GlassPanel>{progress}</GlassPanel>}
+      </AuraStage>
     </>
   )
 }
