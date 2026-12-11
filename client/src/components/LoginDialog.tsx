@@ -23,21 +23,32 @@ import { getAvatarString, getColorByString } from '../util'
 import phaserGame from '../PhaserGame'
 import Game from '../scenes/Game'
 
+// The join card on the Aura glass treatment: dark, translucent, with a bright rim.
 const Wrapper = styled.form`
   position: fixed;
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
-  background: #ffffff;
-  border-radius: 16px;
-  padding: 36px 60px;
-  box-shadow: 0px 0px 5px #0000006f;
+  color: #fafafa;
+  background: rgba(12, 12, 12, 0.88);
+  backdrop-filter: blur(18px) saturate(1.2);
+  border-radius: 20px;
+  padding: 36px 48px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12), 0 24px 64px rgba(0, 0, 0, 0.55);
+  max-width: calc(100vw - 32px);
+
+  @media (max-width: 640px) {
+    padding: 24px 20px;
+    top: calc(50% - 20px);
+    max-height: calc(100vh - 260px);
+    overflow-y: auto;
+  }
 `
 
 const Title = styled.p`
   margin: 5px;
   font-size: 20px;
-  color: #525252;
+  color: #a3a3a3;
   text-align: center;
 `
 
@@ -53,7 +64,8 @@ const RoomName = styled.div`
 
   h3 {
     font-size: 24px;
-    color: #0a0a0a;
+    font-weight: 600;
+    color: #fafafa;
   }
 `
 
@@ -63,7 +75,7 @@ const RoomDescription = styled.div`
   overflow-wrap: anywhere;
   overflow-y: auto;
   font-size: 16px;
-  color: #525252;
+  color: #a3a3a3;
   display: flex;
   justify-content: center;
 `
@@ -71,19 +83,31 @@ const RoomDescription = styled.div`
 const SubTitle = styled.h3`
   width: 160px;
   font-size: 16px;
-  color: #0a0a0a;
+  font-weight: 600;
+  color: #fafafa;
   text-align: center;
 `
 
 const Content = styled.div`
   display: flex;
   margin: 36px 0;
+
+  @media (max-width: 640px) {
+    flex-direction: column;
+    align-items: center;
+    margin: 24px 0;
+  }
 `
 
 const Left = styled.div`
   margin-right: 48px;
 
   --swiper-navigation-size: 24px;
+  --swiper-navigation-color: #fafafa;
+
+  @media (max-width: 640px) {
+    margin-right: 0;
+  }
 
   .swiper {
     width: 160px;
@@ -95,7 +119,8 @@ const Left = styled.div`
   .swiper-slide {
     width: 160px;
     height: 220px;
-    background: #e5e5e5;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid #262626;
     display: flex;
     justify-content: center;
     align-items: center;
@@ -111,6 +136,7 @@ const Left = styled.div`
 
 const Right = styled.div`
   width: 300px;
+  max-width: 100%;
   display: flex;
   flex-direction: column;
   gap: 16px;
