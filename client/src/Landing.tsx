@@ -1,5 +1,5 @@
 import '@fontsource-variable/geist'
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useRef } from 'react'
 import styled, { createGlobalStyle, css, keyframes } from 'styled-components'
 import VideocamOutlined from '@mui/icons-material/VideocamOutlined'
 import MeetingRoomOutlined from '@mui/icons-material/MeetingRoomOutlined'
@@ -147,69 +147,6 @@ const NavLink = styled.a`
   &:hover {
     color: #ffffff;
   }
-`
-
-const MenuBar = styled.div`
-  position: relative;
-  z-index: 2;
-  height: 40px;
-  background: rgba(0, 0, 0, 0.4);
-  backdrop-filter: blur(12px);
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-  font-size: 0.75rem;
-`
-
-const MenuRow = styled.div`
-  height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-`
-
-const MenuLeft = styled.div`
-  display: flex;
-  align-items: center;
-  gap: 18px;
-  min-width: 0;
-  overflow: hidden;
-
-  strong {
-    font-weight: 600;
-  }
-
-  img {
-    flex-shrink: 0;
-  }
-`
-
-const MenuItem = styled.span<{ $hide?: 'sm' | 'md' }>`
-  color: rgba(255, 255, 255, 0.7);
-  white-space: nowrap;
-
-  ${(p) =>
-    p.$hide === 'sm' &&
-    css`
-      display: none;
-      @media (min-width: 640px) {
-        display: inline;
-      }
-    `}
-
-  ${(p) =>
-    p.$hide === 'md' &&
-    css`
-      display: none;
-      @media (min-width: 768px) {
-        display: inline;
-      }
-    `}
-`
-
-const MenuClock = styled.span`
-  color: rgba(255, 255, 255, 0.6);
-  white-space: nowrap;
 `
 
 const Rise = styled.div<{ $delay?: number }>`
@@ -740,17 +677,8 @@ const steps = [
   },
 ]
 
-const MENU_ITEMS = ['File', 'Edit', 'View', 'Go', 'Window', 'Help']
-
 function Landing() {
   const frameRef = useRef<HTMLDivElement>(null)
-  const [now, setNow] = useState(() => new Date())
-
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(new Date()), 60_000)
-    return () => window.clearInterval(timer)
-  }, [])
-
   const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
   // The product screenshot tilts toward the pointer, up to about 4.5 degrees each way.
@@ -767,14 +695,6 @@ function Landing() {
     frameRef.current?.style.setProperty('--rx', '0deg')
     frameRef.current?.style.setProperty('--ry', '0deg')
   }
-
-  const clock = now.toLocaleString(undefined, {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-  })
 
   return (
     <Page>
@@ -805,23 +725,6 @@ function Landing() {
           </Nav>
         </Container>
       </Header>
-
-      <MenuBar aria-hidden="true">
-        <Container>
-          <MenuRow>
-            <MenuLeft>
-              <img src="/logo-mark.svg" alt="" width={14} height={14} />
-              <strong>Workverse</strong>
-              {MENU_ITEMS.map((item, i) => (
-                <MenuItem key={item} $hide={i > 3 ? 'md' : i > 2 ? 'sm' : undefined}>
-                  {item}
-                </MenuItem>
-              ))}
-            </MenuLeft>
-            <MenuClock>{clock}</MenuClock>
-          </MenuRow>
-        </Container>
-      </MenuBar>
 
       <main id="main">
         <Hero onPointerMove={onPointerMove} onPointerLeave={onPointerLeave}>
