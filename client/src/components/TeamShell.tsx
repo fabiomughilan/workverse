@@ -210,6 +210,8 @@ interface Props {
   // Behind the workspace: the Aura video. Off when the game is in the pane.
   backdrop?: boolean
   section: ShellSection
+  // Overrides the section name in the heading, e.g. the open channel.
+  heading?: string
   onSectionChange: (section: ShellSection) => void
   teamName: string
   role: string
@@ -220,7 +222,7 @@ interface Props {
   children: ReactNode
 }
 
-export default function TeamShell({ section, onSectionChange, teamName, role, list, onSwitchTeam, onSignOut, children, backdrop = true }: Props) {
+export default function TeamShell({ section, heading, onSectionChange, teamName, role, list, onSwitchTeam, onSignOut, children, backdrop = true }: Props) {
   const current = SECTIONS.find((s) => s.id === section) ?? SECTIONS[0]
   const roleLabel = role === 'member' ? '' : ` · ${role}`
   const railIcon = { color: quiver.mutedForeground }
@@ -268,7 +270,7 @@ export default function TeamShell({ section, onSectionChange, teamName, role, li
       <Main>
         <TopBar>
           <div>
-            <h2>{current.heading}</h2>
+            <h2>{heading ?? current.heading}</h2>
             <div className="meta">
               {teamName}
               {roleLabel}

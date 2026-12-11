@@ -405,7 +405,7 @@ export default function MessagesPanel({ embedded = false, pane }: { embedded?: b
 
   return (
     <Container role={embedded ? 'region' : 'dialog'} aria-label="Messages" onKeyDown={onKeyDown}>
-      {(!embedded || (pane === 'conversation' && !!activeConv)) && (
+      {!embedded && (
       <Header>
         {activeConv && !embedded && (
           <Tooltip title="Back to conversations">

@@ -122,6 +122,9 @@ function RoomSelectionInner({ officeContent }: { officeContent?: ReactNode }) {
   const currentTeam = useAppSelector((state) => state.account.currentTeam)
   const currentTeamId = currentTeam?.id ?? null
   const activeChatKey = useAppSelector((state) => state.messages.activeKey)
+  const activeConversation = useAppSelector((state) =>
+    state.messages.activeKey ? state.messages.conversations[state.messages.activeKey] : undefined
+  )
   const dispatch = useAppDispatch()
   // On narrow screens the channel list and the conversation take turns.
   const narrow = useMediaQuery('(max-width: 760px)')
@@ -347,6 +350,13 @@ function RoomSelectionInner({ officeContent }: { officeContent?: ReactNode }) {
           section={section}
           onSectionChange={setSection}
           teamName={currentTeam.name}
+          heading={
+            section === 'chat' && activeConversation
+              ? activeConversation.kind === 'room'
+                ? `# ${activeConversation.title}`
+                : activeConversation.title
+              : undefined
+          }
           role={currentTeam.role}
           list={list}
           onSwitchTeam={() => network().clearCurrentTeam()}
