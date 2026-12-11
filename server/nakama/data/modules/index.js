@@ -83,6 +83,40 @@ function writeTeam(nk, team) {
 function writeMembership(nk, m) {
   nk.storageWrite([{ collection: TEAM_MEMBER_COLLECTION, key: memberKey(m.teamId, m.userId), userId: SYSTEM_USER, value: m, permissionRead: 2, permissionWrite: 0 }]);
 }
+var USER_TEAMS_COLLECTION = "user_teams";
+function writeUserTeamIds(nk, userId, teamIds) {
+  nk.storageWrite([{ collection: USER_TEAMS_COLLECTION, key: userId, userId: SYSTEM_USER, value: { teamIds }, permissionRead: 0, permissionWrite: 0 }]);
+}
+function scanMembershipsOf(nk, userId) {
+  const out = [];
+  let cursor = void 0;
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const res = cursor ? nk.storageList(null, TEAM_MEMBER_COLLECTION, 100, cursor) : nk.storageList(null, TEAM_MEMBER_COLLECTION, 100);
+    for (const obj of res.objects) {
+      const m = obj.value;
+      if (m.userId === userId) out.push(m);
+    }
+    if (!res.cursor) break;
+    cursor = res.cursor;
+  }
+  return out;
+}
+function readUserTeamIds(nk, userId) {
+  var _a, _b;
+  const res = nk.storageRead([{ collection: USER_TEAMS_COLLECTION, key: userId, userId: SYSTEM_USER }]);
+  if (res && res.length > 0) return (_b = (_a = res[0].value) == null ? void 0 : _a.teamIds) != null ? _b : [];
+  const teamIds = scanMembershipsOf(nk, userId).map((m) => m.teamId);
+  writeUserTeamIds(nk, userId, teamIds);
+  return teamIds;
+}
+function addUserTeam(nk, userId, teamId) {
+  const ids = readUserTeamIds(nk, userId);
+  if (!ids.includes(teamId)) writeUserTeamIds(nk, userId, [...ids, teamId]);
+}
+function removeUserTeam(nk, userId, teamId) {
+  const ids = readUserTeamIds(nk, userId);
+  writeUserTeamIds(nk, userId, ids.filter((id) => id !== teamId));
+}
 function writeCode(nk, code, teamId) {
   nk.storageWrite([{ collection: TEAM_CODE_COLLECTION, key: code, userId: SYSTEM_USER, value: { teamId }, permissionRead: 2, permissionWrite: 0 }]);
 }
@@ -104,24 +138,16 @@ var rpcCreateTeam = (ctx, logger, nk, payload) => {
   writeTeam(nk, team);
   writeCode(nk, team.inviteCode, team.id);
   writeMembership(nk, { teamId: team.id, userId: ctx.userId, role: "owner", joinedAt: Date.now() });
+  addUserTeam(nk, ctx.userId, team.id);
   logger.info(`Created team ${team.id} for user ${ctx.userId}`);
   return JSON.stringify({ team, role: "owner" });
 };
 var rpcListMyTeams = (ctx, _logger, nk, _payload) => {
-  const mine = [];
-  let cursor = void 0;
-  for (let page = 0; page < MAX_PAGES; page++) {
-    const res = cursor ? nk.storageList(null, TEAM_MEMBER_COLLECTION, 100, cursor) : nk.storageList(null, TEAM_MEMBER_COLLECTION, 100);
-    for (const obj of res.objects) {
-      const m = obj.value;
-      if (m.userId === ctx.userId) mine.push(m);
-    }
-    if (!res.cursor) break;
-    cursor = res.cursor;
-  }
-  const teams = mine.map((m) => {
-    const team = readTeam(nk, m.teamId);
-    return team ? { team: forRole(team, m.role), role: m.role } : null;
+  const teamIds = readUserTeamIds(nk, ctx.userId);
+  const teams = teamIds.map((teamId) => {
+    const membership = readMembership(nk, teamId, ctx.userId);
+    const team = membership ? readTeam(nk, teamId) : null;
+    return team && membership ? { team: forRole(team, membership.role), role: membership.role } : null;
   }).filter((t) => t !== null).sort((a, b) => a.team.name.localeCompare(b.team.name));
   return JSON.stringify(teams);
 };
@@ -134,7 +160,10 @@ var rpcJoinTeam = (ctx, _logger, nk, payload) => {
   if (!team) throw new Error("That invite code is not valid");
   const existing = readMembership(nk, team.id, ctx.userId);
   const role = existing ? existing.role : "member";
-  if (!existing) writeMembership(nk, { teamId: team.id, userId: ctx.userId, role, joinedAt: Date.now() });
+  if (!existing) {
+    writeMembership(nk, { teamId: team.id, userId: ctx.userId, role, joinedAt: Date.now() });
+    addUserTeam(nk, ctx.userId, team.id);
+  }
   return JSON.stringify({ team: forRole(team, role), role });
 };
 var rpcListTeamMembers = (ctx, _logger, nk, payload) => {
@@ -169,6 +198,7 @@ var rpcRemoveMember = (ctx, _logger, nk, payload) => {
   if (target.role === "owner") throw new Error("The owner cannot be removed");
   if (caller.role === "admin" && target.role === "admin") throw new Error("Only the owner can remove an admin");
   nk.storageDelete([{ collection: TEAM_MEMBER_COLLECTION, key: memberKey(teamId, userId), userId: SYSTEM_USER }]);
+  removeUserTeam(nk, userId, teamId);
   return JSON.stringify({ success: true });
 };
 var rpcResetInviteCode = (ctx, _logger, nk, payload) => {

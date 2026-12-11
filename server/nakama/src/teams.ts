@@ -100,6 +100,50 @@ function writeMembership(nk: nkruntime.Nakama, m: MemberRecord) {
   nk.storageWrite([{ collection: TEAM_MEMBER_COLLECTION, key: memberKey(m.teamId, m.userId), userId: SYSTEM_USER, value: m, permissionRead: 2, permissionWrite: 0 }])
 }
 
+// Each user's team ids live in one record, so sign-in reads one key instead of
+// scanning every membership. A user with no record yet gets one built from their
+// existing memberships the first time it is needed.
+const USER_TEAMS_COLLECTION = 'user_teams'
+
+function writeUserTeamIds(nk: nkruntime.Nakama, userId: string, teamIds: string[]) {
+  nk.storageWrite([{ collection: USER_TEAMS_COLLECTION, key: userId, userId: SYSTEM_USER, value: { teamIds }, permissionRead: 0, permissionWrite: 0 }])
+}
+
+function scanMembershipsOf(nk: nkruntime.Nakama, userId: string): MemberRecord[] {
+  const out: MemberRecord[] = []
+  let cursor: string | undefined = undefined
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const res: { objects: nkruntime.StorageObject[]; cursor?: string } = cursor
+      ? nk.storageList(null as any, TEAM_MEMBER_COLLECTION, 100, cursor)
+      : nk.storageList(null as any, TEAM_MEMBER_COLLECTION, 100)
+    for (const obj of res.objects) {
+      const m = obj.value as MemberRecord
+      if (m.userId === userId) out.push(m)
+    }
+    if (!res.cursor) break
+    cursor = res.cursor
+  }
+  return out
+}
+
+function readUserTeamIds(nk: nkruntime.Nakama, userId: string): string[] {
+  const res = nk.storageRead([{ collection: USER_TEAMS_COLLECTION, key: userId, userId: SYSTEM_USER }])
+  if (res && res.length > 0) return (res[0].value?.teamIds as string[]) ?? []
+  const teamIds = scanMembershipsOf(nk, userId).map((m) => m.teamId)
+  writeUserTeamIds(nk, userId, teamIds)
+  return teamIds
+}
+
+function addUserTeam(nk: nkruntime.Nakama, userId: string, teamId: string) {
+  const ids = readUserTeamIds(nk, userId)
+  if (!ids.includes(teamId)) writeUserTeamIds(nk, userId, [...ids, teamId])
+}
+
+function removeUserTeam(nk: nkruntime.Nakama, userId: string, teamId: string) {
+  const ids = readUserTeamIds(nk, userId)
+  writeUserTeamIds(nk, userId, ids.filter((id) => id !== teamId))
+}
+
 function writeCode(nk: nkruntime.Nakama, code: string, teamId: string) {
   nk.storageWrite([{ collection: TEAM_CODE_COLLECTION, key: code, userId: SYSTEM_USER, value: { teamId }, permissionRead: 2, permissionWrite: 0 }])
 }
@@ -123,28 +167,19 @@ export const rpcCreateTeam: nkruntime.RpcFunction = (ctx, logger, nk, payload) =
   writeTeam(nk, team)
   writeCode(nk, team.inviteCode, team.id)
   writeMembership(nk, { teamId: team.id, userId: ctx.userId, role: 'owner', joinedAt: Date.now() })
+  addUserTeam(nk, ctx.userId, team.id)
   logger.info(`Created team ${team.id} for user ${ctx.userId}`)
   return JSON.stringify({ team, role: 'owner' })
 }
 
 export const rpcListMyTeams: nkruntime.RpcFunction = (ctx, _logger, nk, _payload) => {
-  const mine: MemberRecord[] = []
-  let cursor: string | undefined = undefined
-  for (let page = 0; page < MAX_PAGES; page++) {
-    const res: { objects: nkruntime.StorageObject[]; cursor?: string } = cursor
-      ? nk.storageList(null as any, TEAM_MEMBER_COLLECTION, 100, cursor)
-      : nk.storageList(null as any, TEAM_MEMBER_COLLECTION, 100)
-    for (const obj of res.objects) {
-      const m = obj.value as MemberRecord
-      if (m.userId === ctx.userId) mine.push(m)
-    }
-    if (!res.cursor) break
-    cursor = res.cursor
-  }
-  const teams = mine
-    .map((m) => {
-      const team = readTeam(nk, m.teamId)
-      return team ? { team: forRole(team, m.role), role: m.role } : null
+  const teamIds = readUserTeamIds(nk, ctx.userId)
+  const teams = teamIds
+    .map((teamId) => {
+      // The index can briefly hold a team the user has left, so check the membership.
+      const membership = readMembership(nk, teamId, ctx.userId)
+      const team = membership ? readTeam(nk, teamId) : null
+      return team && membership ? { team: forRole(team, membership.role), role: membership.role } : null
     })
     .filter((t): t is { team: TeamRecord; role: TeamRole } => t !== null)
     .sort((a, b) => a.team.name.localeCompare(b.team.name))
@@ -160,7 +195,10 @@ export const rpcJoinTeam: nkruntime.RpcFunction = (ctx, _logger, nk, payload) =>
 
   const existing = readMembership(nk, team.id, ctx.userId)
   const role: TeamRole = existing ? existing.role : 'member'
-  if (!existing) writeMembership(nk, { teamId: team.id, userId: ctx.userId, role, joinedAt: Date.now() })
+  if (!existing) {
+    writeMembership(nk, { teamId: team.id, userId: ctx.userId, role, joinedAt: Date.now() })
+    addUserTeam(nk, ctx.userId, team.id)
+  }
   return JSON.stringify({ team: forRole(team, role), role })
 }
 
@@ -199,6 +237,7 @@ export const rpcRemoveMember: nkruntime.RpcFunction = (ctx, _logger, nk, payload
   // Admins can remove members only. The owner can remove admins too.
   if (caller.role === 'admin' && target.role === 'admin') throw new Error('Only the owner can remove an admin')
   nk.storageDelete([{ collection: TEAM_MEMBER_COLLECTION, key: memberKey(teamId, userId), userId: SYSTEM_USER }])
+  removeUserTeam(nk, userId, teamId)
   return JSON.stringify({ success: true })
 }
 
