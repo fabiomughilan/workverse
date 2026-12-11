@@ -5,6 +5,8 @@
 // so every server RPC can read and update them. Only the RPCs below write them.
 
 export const SYSTEM_USER = '00000000-0000-0000-0000-000000000000'
+import { DEFAULT_MAP_ID, isMapId } from './maps'
+
 export const TEAM_COLLECTION = 'teams'
 export const TEAM_CODE_COLLECTION = 'team_codes'
 export const TEAM_MEMBER_COLLECTION = 'team_members'
@@ -20,6 +22,8 @@ export interface TeamRecord {
   inviteCode: string
   createdBy: string
   createdAt: number
+  // Map template for the team's office. Missing on teams created before templates.
+  mapId?: string
 }
 
 export interface MemberRecord {
@@ -159,11 +163,19 @@ function parse<T>(payload: string | undefined): T {
 }
 
 export const rpcCreateTeam: nkruntime.RpcFunction = (ctx, logger, nk, payload) => {
-  const data = parse<{ name?: string }>(payload)
+  const data = parse<{ name?: string; mapId?: string }>(payload)
   const name = (data.name ?? '').trim()
   if (!name || name.length > 60) throw new Error('Team name must be 1 to 60 characters')
+  if (data.mapId !== undefined && !isMapId(data.mapId)) throw new Error('Unknown map')
 
-  const team: TeamRecord = { id: nk.uuidv4(), name, inviteCode: newCode(), createdBy: ctx.userId, createdAt: Date.now() }
+  const team: TeamRecord = {
+    id: nk.uuidv4(),
+    name,
+    inviteCode: newCode(),
+    createdBy: ctx.userId,
+    createdAt: Date.now(),
+    mapId: data.mapId ?? DEFAULT_MAP_ID,
+  }
   writeTeam(nk, team)
   writeCode(nk, team.inviteCode, team.id)
   writeMembership(nk, { teamId: team.id, userId: ctx.userId, role: 'owner', joinedAt: Date.now() })
@@ -239,6 +251,24 @@ export const rpcRemoveMember: nkruntime.RpcFunction = (ctx, _logger, nk, payload
   nk.storageDelete([{ collection: TEAM_MEMBER_COLLECTION, key: memberKey(teamId, userId), userId: SYSTEM_USER }])
   removeUserTeam(nk, userId, teamId)
   return JSON.stringify({ success: true })
+}
+
+// Owners and admins can change the team's map.
+// The map a new room for this team should use.
+export function mapIdOfTeam(nk: nkruntime.Nakama, teamId: string): string {
+  const team = readTeam(nk, teamId)
+  return team && isMapId(team.mapId) ? team.mapId : DEFAULT_MAP_ID
+}
+
+export const rpcSetTeamMap: nkruntime.RpcFunction = (ctx, _logger, nk, payload) => {
+  const { teamId, mapId } = parse<{ teamId?: string; mapId?: string }>(payload)
+  requireRole(nk, teamId ?? '', ctx.userId, ['owner', 'admin'])
+  if (!isMapId(mapId)) throw new Error('Unknown map')
+  const team = readTeam(nk, teamId!)
+  if (!team) throw new Error('Team not found')
+  const updated = { ...team, mapId }
+  writeTeam(nk, updated)
+  return JSON.stringify(updated)
 }
 
 export const rpcResetInviteCode: nkruntime.RpcFunction = (ctx, _logger, nk, payload) => {

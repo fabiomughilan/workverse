@@ -19,6 +19,13 @@ var __spreadValues = (a, b) => {
 };
 var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
 
+// src/maps.ts
+var DEFAULT_MAP_ID = "office";
+var MAP_IDS = ["office", "open-floor"];
+function isMapId(id) {
+  return typeof id === "string" && MAP_IDS.indexOf(id) !== -1;
+}
+
 // src/teams.ts
 var SYSTEM_USER = "00000000-0000-0000-0000-000000000000";
 var TEAM_COLLECTION = "teams";
@@ -130,11 +137,19 @@ function parse(payload) {
   return JSON.parse(payload);
 }
 var rpcCreateTeam = (ctx, logger, nk, payload) => {
-  var _a;
+  var _a, _b;
   const data = parse(payload);
   const name = ((_a = data.name) != null ? _a : "").trim();
   if (!name || name.length > 60) throw new Error("Team name must be 1 to 60 characters");
-  const team = { id: nk.uuidv4(), name, inviteCode: newCode(), createdBy: ctx.userId, createdAt: Date.now() };
+  if (data.mapId !== void 0 && !isMapId(data.mapId)) throw new Error("Unknown map");
+  const team = {
+    id: nk.uuidv4(),
+    name,
+    inviteCode: newCode(),
+    createdBy: ctx.userId,
+    createdAt: Date.now(),
+    mapId: (_b = data.mapId) != null ? _b : DEFAULT_MAP_ID
+  };
   writeTeam(nk, team);
   writeCode(nk, team.inviteCode, team.id);
   writeMembership(nk, { teamId: team.id, userId: ctx.userId, role: "owner", joinedAt: Date.now() });
@@ -201,6 +216,20 @@ var rpcRemoveMember = (ctx, _logger, nk, payload) => {
   removeUserTeam(nk, userId, teamId);
   return JSON.stringify({ success: true });
 };
+function mapIdOfTeam(nk, teamId) {
+  const team = readTeam(nk, teamId);
+  return team && isMapId(team.mapId) ? team.mapId : DEFAULT_MAP_ID;
+}
+var rpcSetTeamMap = (ctx, _logger, nk, payload) => {
+  const { teamId, mapId } = parse(payload);
+  requireRole(nk, teamId != null ? teamId : "", ctx.userId, ["owner", "admin"]);
+  if (!isMapId(mapId)) throw new Error("Unknown map");
+  const team = readTeam(nk, teamId);
+  if (!team) throw new Error("Team not found");
+  const updated = __spreadProps(__spreadValues({}, team), { mapId });
+  writeTeam(nk, updated);
+  return JSON.stringify(updated);
+};
 var rpcResetInviteCode = (ctx, _logger, nk, payload) => {
   const { teamId } = parse(payload);
   requireRole(nk, teamId != null ? teamId : "", ctx.userId, ["owner", "admin"]);
@@ -214,6 +243,7 @@ var rpcResetInviteCode = (ctx, _logger, nk, payload) => {
 };
 
 // src/match.ts
+var PUBLIC_CLOSE_AFTER_TICKS = 150;
 var OpCode = {
   // Client → Server
   UPDATE_PLAYER: 0,
@@ -257,12 +287,13 @@ var matchInit = (_ctx, _logger, _nk, params) => {
   const password = (_c = params["password"]) != null ? _c : null;
   const isPublic = params["isPublic"] === "true";
   const teamId = (_d = params["teamId"]) != null ? _d : "";
+  const mapId = isMapId(params["mapId"]) ? params["mapId"] : DEFAULT_MAP_ID;
   const computers = {};
   for (let i = 0; i < 5; i++) computers[String(i)] = { connectedUser: [] };
   const whiteboards = {};
   for (let i = 0; i < 3; i++) whiteboards[String(i)] = { roomId: generateRoomId(), connectedUser: [] };
-  const state = { teamId, players: {}, computers, whiteboards, chatMessages: [], name, description, password, isPublic };
-  const label = JSON.stringify({ name, description, hasPassword: !!password, public: isPublic, teamId });
+  const state = { teamId, players: {}, computers, whiteboards, chatMessages: [], name, description, password, isPublic, mapId, emptyTicks: 0 };
+  const label = JSON.stringify({ name, description, hasPassword: !!password, public: isPublic, teamId, mapId });
   return { state, tickRate: 5, label };
 };
 var matchJoinAttempt = (_ctx, _logger, nk, _dispatcher, _tick, state, presence, metadata) => {
@@ -421,6 +452,10 @@ var matchLoop = (_ctx, _logger, _nk, dispatcher, _tick, state, messages) => {
         break;
     }
   }
+  if (state.isPublic) {
+    state.emptyTicks = Object.keys(state.players).length === 0 ? state.emptyTicks + 1 : 0;
+    if (state.emptyTicks >= PUBLIC_CLOSE_AFTER_TICKS) return null;
+  }
   return { state };
 };
 var matchTerminate = (_ctx, _l, _nk, _d, _t, state) => ({ state });
@@ -547,7 +582,8 @@ var rpcJoinMeeting = (ctx, logger, nk, payload) => {
     name: record.title,
     description: record.description,
     isPublic: "false",
-    teamId: record.teamId
+    teamId: record.teamId,
+    mapId: mapIdOfTeam(nk, record.teamId)
   });
   nk.storageWrite([{
     collection: MEETING_COLLECTION,
@@ -599,7 +635,8 @@ var rpcFindOrCreatePublic = (ctx, logger, nk, payload) => {
     name: "Public Lobby",
     description: "For making friends and familiarizing yourself with the controls",
     isPublic: "true",
-    teamId
+    teamId,
+    mapId: mapIdOfTeam(nk, teamId)
   });
   logger.info(`Created public match: ${matchId}`);
   return JSON.stringify({ matchId });
@@ -610,7 +647,7 @@ var rpcCreateCustomMatch = (ctx, logger, nk, payload) => {
   const data = JSON.parse(payload);
   const teamId = (_a = data.teamId) != null ? _a : "";
   requireMember(nk, teamId, ctx.userId);
-  const params = { name: data.name, description: data.description, isPublic: "false", teamId };
+  const params = { name: data.name, description: data.description, isPublic: "false", teamId, mapId: mapIdOfTeam(nk, teamId) };
   if (data.password) params.password = nk.bcryptHash(data.password);
   const matchId = nk.matchCreate("workverse", params);
   logger.info(`Created custom match: ${matchId}`);
@@ -686,6 +723,7 @@ function InitModule(_ctx, logger, _nk, initializer) {
   initializer.registerRpc("set_member_role", rpcSetMemberRole);
   initializer.registerRpc("remove_member", rpcRemoveMember);
   initializer.registerRpc("reset_invite_code", rpcResetInviteCode);
+  initializer.registerRpc("set_team_map", rpcSetTeamMap);
   logger.info("Workverse Nakama module loaded");
 }
 globalThis["InitModule"] = InitModule;

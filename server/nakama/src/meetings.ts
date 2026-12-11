@@ -1,6 +1,6 @@
 /// <reference path="./nakama-runtime.d.ts" />
 
-import { requireMember, readMembership } from './teams'
+import { requireMember, readMembership, mapIdOfTeam } from './teams'
 
 // Scheduled meetings. Each meeting belongs to one team and is stored under its
 // creator's user id. Its room (match) is created the first time someone joins.
@@ -151,6 +151,7 @@ export const rpcJoinMeeting: nkruntime.RpcFunction = (ctx, logger, nk, payload) 
     description: record.description,
     isPublic: 'false',
     teamId: record.teamId,
+    mapId: mapIdOfTeam(nk, record.teamId),
   })
   nk.storageWrite([{
     collection: MEETING_COLLECTION,

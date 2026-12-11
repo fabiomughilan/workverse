@@ -1,4 +1,5 @@
 import Phaser from 'phaser'
+import { templateById } from '../maps/templates'
 
 // import { debugDraw } from '../utils/debug'
 import { createCharacterAnims } from '../anims/CharacterAnims'
@@ -71,7 +72,7 @@ export default class Game extends Phaser.Scene {
     this.input.keyboard!.enabled = true
   }
 
-  create(data: { network: Network }) {
+  create(data: { network: Network; mapId?: string }) {
     if (!data.network) {
       throw new Error('server instance missing')
     } else {
@@ -80,7 +81,7 @@ export default class Game extends Phaser.Scene {
 
     createCharacterAnims(this.anims)
 
-    this.map = this.make.tilemap({ key: 'tilemap' })
+    this.map = this.make.tilemap({ key: templateById(data.mapId).tilemapKey })
     const FloorAndGround = this.map.addTilesetImage('FloorAndGround', 'tiles_wall')!
 
     const groundLayer = this.map.createLayer('Ground', FloorAndGround)!

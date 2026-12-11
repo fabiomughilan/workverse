@@ -1,4 +1,14 @@
 import { Client, Session, Socket } from '@heroiclabs/nakama-js'
+import { templateById } from '../maps/templates'
+
+// Rooms record their map in the match label. Rooms made before maps existed have none.
+function mapIdFromLabel(label?: string): string | undefined {
+  try {
+    return JSON.parse(label ?? '{}').mapId
+  } catch {
+    return undefined
+  }
+}
 
 function parsePayload<T>(payload: unknown, fallback: T): T {
   if (payload === null || payload === undefined) return fallback
@@ -106,6 +116,8 @@ export default class Network {
   private session!: Session
   private socket!: Socket
   private matchId?: string
+  // Map of the room this client is in. Set on join, read when the game scene starts.
+  roomMapId?: string
   private listPollTimer?: ReturnType<typeof setInterval>
   private joinedPlayerIds = new Set<string>()
   private channelJoins = new Map<string, Promise<string>>()
@@ -214,7 +226,7 @@ export default class Network {
   async selectTeam(teamId: string) {
     const entry = store.getState().account.teams.find((t) => t.team.id === teamId)
     if (!entry) throw new Error('You are not a member of that team')
-    store.dispatch(setCurrentTeam({ id: entry.team.id, name: entry.team.name, role: entry.role }))
+    store.dispatch(setCurrentTeam({ id: entry.team.id, name: entry.team.name, role: entry.role, mapId: templateById(entry.team.mapId).id }))
     localStorage.setItem(LAST_TEAM_KEY, teamId)
     this.joinStarterChannels(teamId)
     if (this.listPollTimer) clearInterval(this.listPollTimer)
@@ -230,8 +242,8 @@ export default class Network {
     store.dispatch(setCurrentTeam(null))
   }
 
-  async createTeam(name: string) {
-    const result = await this.nakamaClient.rpc(this.session, 'create_team', { name })
+  async createTeam(name: string, mapId?: string) {
+    const result = await this.nakamaClient.rpc(this.session, 'create_team', { name, mapId })
     const { team, role } = parsePayload<{ team: TeamSummary; role: TeamRole }>(result.payload, {} as any)
     await this.loadMyTeams()
     return { team, role }
@@ -242,6 +254,14 @@ export default class Network {
     const { team } = parsePayload<{ team: TeamSummary; role: TeamRole }>(result.payload, {} as any)
     await this.loadMyTeams()
     return team
+  }
+
+  async setTeamMap(teamId: string, mapId: string) {
+    const result = await this.nakamaClient.rpc(this.session, 'set_team_map', { teamId, mapId })
+    const { mapId: saved } = parsePayload<{ mapId: string }>(result.payload, { mapId })
+    await this.loadMyTeams()
+    const current = store.getState().account.currentTeam
+    if (current?.id === teamId) store.dispatch(setCurrentTeam({ ...current, mapId: saved }))
   }
 
   async listTeamMembers(teamId: string): Promise<TeamMember[]> {
@@ -348,7 +368,8 @@ export default class Network {
     }
     this.matchId = matchId
     this.webRTC = new WebRTC(this.mySessionId, this)
-    await this.socket.joinMatch(matchId, undefined, metadata)
+    const match = await this.socket.joinMatch(matchId, undefined, metadata)
+    this.roomMapId = mapIdFromLabel(match.label)
   }
 
   private handleMatchData(opCode: number, data: any) {

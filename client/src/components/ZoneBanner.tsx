@@ -17,7 +17,7 @@ const Banner = styled.div<{ $visible: boolean }>`
   display: flex;
   align-items: center;
   gap: 8px;
-  background: #1a1a2e;
+  background: #ffffff;
   border: 1.5px solid #3498db;
   border-radius: 24px;
   padding: 8px 20px;

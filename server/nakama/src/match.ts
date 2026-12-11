@@ -1,6 +1,11 @@
 /// <reference path="./nakama-runtime.d.ts" />
 
 import { readMembership } from './teams'
+import { DEFAULT_MAP_ID, isMapId } from './maps'
+
+// A public room closes after this many ticks (5 per second) with nobody in it,
+// so the next visit creates a room with the team's current map.
+const PUBLIC_CLOSE_AFTER_TICKS = 150
 
 export const OpCode = {
   // Client → Server
@@ -56,6 +61,8 @@ export interface MatchState {
   description: string
   password: string | null
   isPublic: boolean
+  mapId: string
+  emptyTicks: number
 }
 
 function generateRoomId(): string {
@@ -75,6 +82,7 @@ export const matchInit: nkruntime.MatchInitFunction<MatchState> = (_ctx, _logger
   const password = params['password'] ?? null
   const isPublic = params['isPublic'] === 'true'
   const teamId = params['teamId'] ?? ''
+  const mapId = isMapId(params['mapId']) ? params['mapId'] : DEFAULT_MAP_ID
 
   const computers: Record<string, ComputerState> = {}
   for (let i = 0; i < 5; i++) computers[String(i)] = { connectedUser: [] }
@@ -82,8 +90,8 @@ export const matchInit: nkruntime.MatchInitFunction<MatchState> = (_ctx, _logger
   const whiteboards: Record<string, WhiteboardState> = {}
   for (let i = 0; i < 3; i++) whiteboards[String(i)] = { roomId: generateRoomId(), connectedUser: [] }
 
-  const state: MatchState = { teamId: teamId, players: {}, computers: computers, whiteboards: whiteboards, chatMessages: [], name: name, description: description, password: password, isPublic: isPublic }
-  const label = JSON.stringify({ name: name, description: description, hasPassword: !!password, public: isPublic, teamId: teamId })
+  const state: MatchState = { teamId: teamId, players: {}, computers: computers, whiteboards: whiteboards, chatMessages: [], name: name, description: description, password: password, isPublic: isPublic, mapId: mapId, emptyTicks: 0 }
+  const label = JSON.stringify({ name: name, description: description, hasPassword: !!password, public: isPublic, teamId: teamId, mapId: mapId })
   return { state: state, tickRate: 5, label: label }
 }
 
@@ -224,6 +232,10 @@ export const matchLoop: nkruntime.MatchLoopFunction<MatchState> = (_ctx, _logger
         send(dispatcher, OpCode.DISCONNECT_STREAM, { clientId: sid })
         break
     }
+  }
+  if (state.isPublic) {
+    state.emptyTicks = Object.keys(state.players).length === 0 ? state.emptyTicks + 1 : 0
+    if (state.emptyTicks >= PUBLIC_CLOSE_AFTER_TICKS) return null
   }
   return { state: state }
 }

@@ -30,13 +30,13 @@ const ToastEl = styled.div<{ $type: ToastType }>`
   gap: 10px;
   padding: 10px 16px;
   border-radius: 10px;
-  background: #1a1b2e;
+  background: #ffffff;
   border-left: 3px solid ${(p) =>
     p.$type === 'join' ? '#2ecc71' :
     p.$type === 'leave' ? '#e74c3c' :
     p.$type === 'zone' ? '#3498db' : '#f39c12'};
   box-shadow: 0 4px 16px rgba(0,0,0,0.5);
-  color: #d4d8f0;
+  color: #262626;
   font-size: 13px;
   font-family: Arial, sans-serif;
   max-width: 280px;

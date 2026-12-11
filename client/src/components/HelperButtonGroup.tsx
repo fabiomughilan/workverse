@@ -43,8 +43,8 @@ const Backdrop = styled.div`
 const Wrapper = styled.div`
   position: relative;
   font-size: 16px;
-  color: #eee;
-  background: #222639;
+  color: #0a0a0a;
+  background: #ffffff;
   box-shadow: 0px 0px 5px #0000006f;
   border-radius: 16px;
   padding: 15px 35px 15px 15px;
@@ -70,7 +70,7 @@ const ButtonGroup = styled.div`
 
 const Title = styled.h3`
   font-size: 24px;
-  color: #eee;
+  color: #0a0a0a;
   text-align: center;
 `
 
@@ -87,7 +87,7 @@ const RoomName = styled.div`
 
   h3 {
     font-size: 24px;
-    color: #eee;
+    color: #0a0a0a;
   }
 `
 
@@ -98,7 +98,7 @@ const RoomDescription = styled.div`
   overflow-wrap: anywhere;
   overflow-y: auto;
   font-size: 16px;
-  color: #c2c2c2;
+  color: #525252;
   display: flex;
   justify-content: center;
 `

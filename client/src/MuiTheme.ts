@@ -1,15 +1,2 @@
-import { createTheme } from '@mui/material/styles'
-
-const muiTheme = createTheme({
-  palette: {
-    mode: 'dark',
-    primary: {
-      main: '#426dea',
-    },
-    secondary: {
-      main: '#42eacb',
-    },
-  },
-})
-
-export default muiTheme
+// The game's MUI components share the QuiverAI theme with the workspace.
+export { quiverMuiTheme as default } from './theme/quiver'

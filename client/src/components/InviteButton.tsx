@@ -13,11 +13,11 @@ const Btn = styled.button`
   display: flex;
   align-items: center;
   gap: 6px;
-  background: #222639;
-  border: 2px solid #555;
+  background: #ffffff;
+  border: 2px solid #a3a3a3;
   border-radius: 20px;
   padding: 6px 14px;
-  color: #ccc;
+  color: #525252;
   font-size: 13px;
   font-family: Arial, sans-serif;
   cursor: pointer;
@@ -26,8 +26,8 @@ const Btn = styled.button`
   transition: border-color 0.2s, color 0.2s;
 
   &:hover {
-    border-color: #aaa;
-    color: #fff;
+    border-color: #737373;
+    color: #0a0a0a;
   }
 `
 

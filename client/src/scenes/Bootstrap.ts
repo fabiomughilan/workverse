@@ -3,6 +3,7 @@ import Network from '../services/Network'
 import { BackgroundMode } from '../../../types/BackgroundMode'
 import store from '../stores'
 import { setRoomJoined } from '../stores/RoomStore'
+import { MAP_TEMPLATES } from '../maps/templates'
 
 export default class Bootstrap extends Phaser.Scene {
   private preloadComplete = false
@@ -27,7 +28,9 @@ export default class Bootstrap extends Phaser.Scene {
     this.load.image('backdrop_night', 'assets/background/backdrop_night.png')
     this.load.image('sun_moon', 'assets/background/sun_moon.png')
 
-    this.load.tilemapTiledJSON('tilemap', 'assets/map/map.json')
+    for (const t of MAP_TEMPLATES) {
+      this.load.tilemapTiledJSON(t.tilemapKey, t.file)
+    }
     this.load.spritesheet('tiles_wall', 'assets/map/FloorAndGround.png', {
       frameWidth: 32,
       frameHeight: 32,
@@ -96,6 +99,7 @@ export default class Bootstrap extends Phaser.Scene {
     this.network.webRTC?.checkPreviousPermission()
     this.scene.launch('game', {
       network: this.network,
+      mapId: this.network.roomMapId,
     })
 
     // update Redux state

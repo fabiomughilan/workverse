@@ -21,10 +21,10 @@ const Backdrop = styled.div`
 const Wrapper = styled.div`
   width: 100%;
   height: 100%;
-  background: #222639;
+  background: #ffffff;
   border-radius: 16px;
   padding: 16px;
-  color: #eee;
+  color: #0a0a0a;
   position: relative;
   display: flex;
   flex-direction: column;
