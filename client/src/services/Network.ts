@@ -76,6 +76,17 @@ function getDeviceId(): string {
   return id
 }
 
+// Turns the part of an email before the @ into a readable name, e.g. jane.doe -> Jane Doe.
+function nameFromEmail(email: string): string {
+  const local = email.split('@')[0] ?? ''
+  return local
+    .split(/[._-]+/)
+    .filter(Boolean)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(' ')
+    .slice(0, 40)
+}
+
 function decode(data: string | Uint8Array): any {
   if (typeof data === 'string') return JSON.parse(data)
   return JSON.parse(new TextDecoder().decode(data))
@@ -179,6 +190,7 @@ export default class Network {
 
     // Load saved profile and populate store for LoginDialog auto-fill
     await this.loadProfileFromServer()
+    await this.ensureDisplayName()
     await this.loadMyTeams()
 
     const lastTeam = localStorage.getItem(LAST_TEAM_KEY)
@@ -265,6 +277,19 @@ export default class Network {
       }
     } catch {
       // no saved profile yet
+    }
+  }
+
+  // Gives people who have never set a name one from their email, so teammates see a real name.
+  // They can change it in the game.
+  private async ensureDisplayName() {
+    if (store.getState().user.savedProfile?.name) return
+    try {
+      const account = await this.nakamaClient.getAccount(this.session)
+      const name = nameFromEmail(account.email ?? '')
+      if (name) await this.saveProfile(name, '', '')
+    } catch {
+      // Without a name, teammates see a placeholder until the person sets one.
     }
   }
 
