@@ -8,15 +8,12 @@ export function sanitizeId(id: string) {
   return sanitized.replace(/[^0-9a-z]/gi, 'G')
 }
 
+// Avatar tones from the QuiverAI neutral ramp. White initials stay above 4.5:1 on each.
 const colorArr = [
-  '#7bf1a8',
-  '#ff7e50',
-  '#9acd32',
-  '#daa520',
-  '#ff69b4',
-  '#c085f6',
-  '#1e90ff',
-  '#5f9da0',
+  '#262626',
+  '#404040',
+  '#525252',
+  '#6b6b6b',
 ]
 
 // determine name color by first character charCode

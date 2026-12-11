@@ -134,59 +134,96 @@ export default class WebRTC {
     if (document.getElementById('webrtc-styles')) return
     const style = document.createElement('style')
     style.id = 'webrtc-styles'
+    // QuiverAI palette (DESIGN.md): white surfaces, hairline borders, ink controls,
+    // destructive red only for the muted and camera-off states.
     style.textContent = `
+      /* Peer video tiles: top-right of the office pane. Hidden when the office is not on screen. */
+      .video-grid {
+        position: fixed !important;
+        top: 16px;
+        right: 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        z-index: 50;
+        pointer-events: none;
+      }
+      .video-grid video {
+        width: 160px;
+        height: 120px;
+        border-radius: 12px;
+        object-fit: cover;
+        border: 1px solid #e5e5e5;
+        background: #171717;
+        display: block;
+        pointer-events: auto;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+      }
+      body > .video-grid,
+      body > .button-grid {
+        display: none !important;
+      }
+      /* Call controls: a single floating bar at the bottom centre of the office pane. */
       .button-grid {
         position: fixed !important;
-        bottom: 16px !important;
+        bottom: 24px !important;
         left: 50% !important;
         transform: translateX(-50%) !important;
         top: auto !important;
         display: flex;
         flex-direction: row;
-        gap: 12px;
+        gap: 8px;
+        padding: 6px;
         z-index: 50;
+        pointer-events: none;
+        background: #ffffff;
+        border: 1px solid #e5e5e5;
+        border-radius: 999px;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 24px -12px rgba(0, 0, 0, 0.07);
       }
-      .video-grid {
-        position: fixed !important;
-        top: 62px !important;
-        right: 16px !important;
-        display: flex;
-        flex-direction: column;
-        gap: 6px;
-        z-index: 50;
-      }
-      .video-grid video {
-        width: 128px;
-        height: 96px;
-        border-radius: 10px;
-        object-fit: cover;
-        border: 2px solid #e5e5e5;
-        background: #0a0b14;
-        display: block;
+      .button-grid:empty {
+        display: none;
       }
       .webrtc-btn {
-        width: 52px;
-        height: 52px;
+        pointer-events: auto;
+        width: 44px;
+        height: 44px;
         border-radius: 50%;
-        border: none;
-        background: #3c4043;
-        color: #fff;
+        border: 1px solid #e5e5e5;
+        background: #ffffff;
+        color: #262626;
         display: flex;
         align-items: center;
         justify-content: center;
         cursor: pointer;
-        transition: background 0.15s, transform 0.1s;
-        box-shadow: 0 2px 10px rgba(0,0,0,0.5);
+        transition: background 0.15s, color 0.15s;
         outline: none;
       }
+      .webrtc-btn:hover {
+        background: #f0f0f0;
+      }
+      .webrtc-btn:focus-visible {
+        outline: 2px solid #0a0a0a;
+        outline-offset: 2px;
+      }
       .webrtc-btn .material-icons {
-        font-size: 22px;
+        font-size: 20px;
         line-height: 1;
         user-select: none;
       }
-      .webrtc-btn:hover { background: #5f6368; transform: scale(1.08); }
-      .webrtc-btn--off { background: #ea4335; }
-      .webrtc-btn--off:hover { background: #d33426; }
+      .webrtc-btn--off {
+        background: #d42c02;
+        border-color: #d42c02;
+        color: #ffffff;
+      }
+      .webrtc-btn--off:hover {
+        background: #b92500;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .webrtc-btn {
+          transition: none;
+        }
+      }
     `
     document.head.appendChild(style)
   }
