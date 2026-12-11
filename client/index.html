@@ -53,6 +53,11 @@
         flex-direction: row;
         gap: 12px;
         z-index: 201;
+        /* empty when not in a call: let clicks reach the screen beneath */
+        pointer-events: none;
+      }
+      .button-grid > * {
+        pointer-events: auto;
       }
       .webrtc-btn {
         width: 52px;

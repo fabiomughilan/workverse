@@ -1,0 +1,215 @@
+/// <reference path="./nakama-runtime.d.ts" />
+
+// Teams group people into their own office, channels, meetings, and rooms.
+// Team records, invite codes, and memberships are stored under a system user
+// so every server RPC can read and update them. Only the RPCs below write them.
+
+export const SYSTEM_USER = '00000000-0000-0000-0000-000000000000'
+export const TEAM_COLLECTION = 'teams'
+export const TEAM_CODE_COLLECTION = 'team_codes'
+export const TEAM_MEMBER_COLLECTION = 'team_members'
+const PROFILE_COLLECTION = 'player_profiles'
+const PROFILE_KEY = 'profile'
+const MAX_PAGES = 20
+
+export type TeamRole = 'owner' | 'admin' | 'member'
+
+export interface TeamRecord {
+  id: string
+  name: string
+  inviteCode: string
+  createdBy: string
+  createdAt: number
+}
+
+export interface MemberRecord {
+  teamId: string
+  userId: string
+  role: TeamRole
+  joinedAt: number
+}
+
+// Members see the invite code only if they can invite (owner or admin).
+function forRole(team: TeamRecord, role: TeamRole) {
+  return role === 'member' ? { ...team, inviteCode: '' } : team
+}
+
+const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+
+function newCode(): string {
+  let code = ''
+  for (let i = 0; i < 8; i++) code += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]
+  return code
+}
+
+function memberKey(teamId: string, userId: string) {
+  return `${teamId}:${userId}`
+}
+
+export function readTeam(nk: nkruntime.Nakama, teamId: string): TeamRecord | null {
+  const res = nk.storageRead([{ collection: TEAM_COLLECTION, key: teamId, userId: SYSTEM_USER }])
+  return res && res.length > 0 ? (res[0].value as TeamRecord) : null
+}
+
+export function readMembership(nk: nkruntime.Nakama, teamId: string, userId: string): MemberRecord | null {
+  const res = nk.storageRead([{ collection: TEAM_MEMBER_COLLECTION, key: memberKey(teamId, userId), userId: SYSTEM_USER }])
+  return res && res.length > 0 ? (res[0].value as MemberRecord) : null
+}
+
+// Throws unless the user is a member of the team. Returns the membership.
+export function requireMember(nk: nkruntime.Nakama, teamId: string, userId: string): MemberRecord {
+  if (!teamId) throw new Error('Choose a team first')
+  const membership = readMembership(nk, teamId, userId)
+  if (!membership) throw new Error('You are not a member of this team')
+  return membership
+}
+
+export function requireRole(nk: nkruntime.Nakama, teamId: string, userId: string, roles: TeamRole[]): MemberRecord {
+  const membership = requireMember(nk, teamId, userId)
+  if (!roles.includes(membership.role)) throw new Error('Your team role does not allow this')
+  return membership
+}
+
+function listMembers(nk: nkruntime.Nakama, teamId: string): MemberRecord[] {
+  const out: MemberRecord[] = []
+  let cursor: string | undefined = undefined
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const res: { objects: nkruntime.StorageObject[]; cursor?: string } = cursor
+      ? nk.storageList(null as any, TEAM_MEMBER_COLLECTION, 100, cursor)
+      : nk.storageList(null as any, TEAM_MEMBER_COLLECTION, 100)
+    for (const obj of res.objects) {
+      const m = obj.value as MemberRecord
+      if (m.teamId === teamId) out.push(m)
+    }
+    if (!res.cursor) break
+    cursor = res.cursor
+  }
+  return out
+}
+
+function displayName(nk: nkruntime.Nakama, userId: string): string {
+  const res = nk.storageRead([{ collection: PROFILE_COLLECTION, key: PROFILE_KEY, userId }])
+  return (res && res.length > 0 && res[0].value?.name) || 'Someone'
+}
+
+function writeTeam(nk: nkruntime.Nakama, team: TeamRecord) {
+  nk.storageWrite([{ collection: TEAM_COLLECTION, key: team.id, userId: SYSTEM_USER, value: team, permissionRead: 2, permissionWrite: 0 }])
+}
+
+function writeMembership(nk: nkruntime.Nakama, m: MemberRecord) {
+  nk.storageWrite([{ collection: TEAM_MEMBER_COLLECTION, key: memberKey(m.teamId, m.userId), userId: SYSTEM_USER, value: m, permissionRead: 2, permissionWrite: 0 }])
+}
+
+function writeCode(nk: nkruntime.Nakama, code: string, teamId: string) {
+  nk.storageWrite([{ collection: TEAM_CODE_COLLECTION, key: code, userId: SYSTEM_USER, value: { teamId }, permissionRead: 2, permissionWrite: 0 }])
+}
+
+function readCodeTeam(nk: nkruntime.Nakama, code: string): string | null {
+  const res = nk.storageRead([{ collection: TEAM_CODE_COLLECTION, key: code, userId: SYSTEM_USER }])
+  return res && res.length > 0 ? (res[0].value?.teamId as string) : null
+}
+
+function parse<T>(payload: string | undefined): T {
+  if (!payload) throw new Error('Missing payload')
+  return JSON.parse(payload) as T
+}
+
+export const rpcCreateTeam: nkruntime.RpcFunction = (ctx, logger, nk, payload) => {
+  const data = parse<{ name?: string }>(payload)
+  const name = (data.name ?? '').trim()
+  if (!name || name.length > 60) throw new Error('Team name must be 1 to 60 characters')
+
+  const team: TeamRecord = { id: nk.uuidv4(), name, inviteCode: newCode(), createdBy: ctx.userId, createdAt: Date.now() }
+  writeTeam(nk, team)
+  writeCode(nk, team.inviteCode, team.id)
+  writeMembership(nk, { teamId: team.id, userId: ctx.userId, role: 'owner', joinedAt: Date.now() })
+  logger.info(`Created team ${team.id} for user ${ctx.userId}`)
+  return JSON.stringify({ team, role: 'owner' })
+}
+
+export const rpcListMyTeams: nkruntime.RpcFunction = (ctx, _logger, nk, _payload) => {
+  const mine: MemberRecord[] = []
+  let cursor: string | undefined = undefined
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const res: { objects: nkruntime.StorageObject[]; cursor?: string } = cursor
+      ? nk.storageList(null as any, TEAM_MEMBER_COLLECTION, 100, cursor)
+      : nk.storageList(null as any, TEAM_MEMBER_COLLECTION, 100)
+    for (const obj of res.objects) {
+      const m = obj.value as MemberRecord
+      if (m.userId === ctx.userId) mine.push(m)
+    }
+    if (!res.cursor) break
+    cursor = res.cursor
+  }
+  const teams = mine
+    .map((m) => {
+      const team = readTeam(nk, m.teamId)
+      return team ? { team: forRole(team, m.role), role: m.role } : null
+    })
+    .filter((t): t is { team: TeamRecord; role: TeamRole } => t !== null)
+    .sort((a, b) => a.team.name.localeCompare(b.team.name))
+  return JSON.stringify(teams)
+}
+
+export const rpcJoinTeam: nkruntime.RpcFunction = (ctx, _logger, nk, payload) => {
+  const data = parse<{ code?: string }>(payload)
+  const code = (data.code ?? '').trim().toUpperCase()
+  const teamId = code ? readCodeTeam(nk, code) : null
+  const team = teamId ? readTeam(nk, teamId) : null
+  if (!team) throw new Error('That invite code is not valid')
+
+  const existing = readMembership(nk, team.id, ctx.userId)
+  const role: TeamRole = existing ? existing.role : 'member'
+  if (!existing) writeMembership(nk, { teamId: team.id, userId: ctx.userId, role, joinedAt: Date.now() })
+  return JSON.stringify({ team: forRole(team, role), role })
+}
+
+export const rpcListTeamMembers: nkruntime.RpcFunction = (ctx, _logger, nk, payload) => {
+  const { teamId } = parse<{ teamId?: string }>(payload)
+  requireMember(nk, teamId ?? '', ctx.userId)
+  const members = listMembers(nk, teamId!).map((m) => ({
+    userId: m.userId,
+    role: m.role,
+    name: displayName(nk, m.userId),
+  }))
+  const order: Record<TeamRole, number> = { owner: 0, admin: 1, member: 2 }
+  members.sort((a, b) => order[a.role] - order[b.role] || a.name.localeCompare(b.name))
+  return JSON.stringify(members)
+}
+
+export const rpcSetMemberRole: nkruntime.RpcFunction = (ctx, _logger, nk, payload) => {
+  const { teamId, userId, role } = parse<{ teamId?: string; userId?: string; role?: string }>(payload)
+  if (!teamId || !userId) throw new Error('Missing team or member')
+  if (role !== 'admin' && role !== 'member') throw new Error('Role must be admin or member')
+  requireRole(nk, teamId, ctx.userId, ['owner'])
+  const target = readMembership(nk, teamId, userId)
+  if (!target) throw new Error('That person is not in this team')
+  if (target.role === 'owner') throw new Error('The owner’s role cannot be changed')
+  writeMembership(nk, { ...target, role })
+  return JSON.stringify({ success: true })
+}
+
+export const rpcRemoveMember: nkruntime.RpcFunction = (ctx, _logger, nk, payload) => {
+  const { teamId, userId } = parse<{ teamId?: string; userId?: string }>(payload)
+  if (!teamId || !userId) throw new Error('Missing team or member')
+  const caller = requireRole(nk, teamId, ctx.userId, ['owner', 'admin'])
+  const target = readMembership(nk, teamId, userId)
+  if (!target) throw new Error('That person is not in this team')
+  if (target.role === 'owner') throw new Error('The owner cannot be removed')
+  // Admins can remove members only. The owner can remove admins too.
+  if (caller.role === 'admin' && target.role === 'admin') throw new Error('Only the owner can remove an admin')
+  nk.storageDelete([{ collection: TEAM_MEMBER_COLLECTION, key: memberKey(teamId, userId), userId: SYSTEM_USER }])
+  return JSON.stringify({ success: true })
+}
+
+export const rpcResetInviteCode: nkruntime.RpcFunction = (ctx, _logger, nk, payload) => {
+  const { teamId } = parse<{ teamId?: string }>(payload)
+  requireRole(nk, teamId ?? '', ctx.userId, ['owner', 'admin'])
+  const team = readTeam(nk, teamId!)
+  if (!team) throw new Error('Team not found')
+  nk.storageDelete([{ collection: TEAM_CODE_COLLECTION, key: team.inviteCode, userId: SYSTEM_USER }])
+  const updated = { ...team, inviteCode: newCode() }
+  writeTeam(nk, updated)
+  writeCode(nk, updated.inviteCode, updated.id)
+  return JSON.stringify(updated)
+}

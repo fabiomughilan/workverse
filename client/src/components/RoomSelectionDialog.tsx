@@ -12,6 +12,10 @@ import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 
 import { CustomRoomTable } from './CustomRoomTable'
 import { CreateRoomForm } from './CreateRoomForm'
+import MeetingsDialog from './MeetingsDialog'
+import SignInPanel from './SignInPanel'
+import TeamSettingsDialog from './TeamSettingsDialog'
+import TeamPickerPanel from './TeamPickerPanel'
 import { useAppSelector } from '../hooks'
 
 import phaserGame from '../PhaserGame'
@@ -87,6 +91,16 @@ const Content = styled.div`
   }
 `
 
+const TeamBar = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: #aaa;
+  font-size: 14px;
+`
+
 const ProgressBarWrapper = styled.div`
   display: flex;
   flex-direction: column;
@@ -105,12 +119,18 @@ export default function RoomSelectionDialog() {
   const [showCustomRoom, setShowCustomRoom] = useState(false)
   const [showCreateRoomForm, setShowCreateRoomForm] = useState(false)
   const [showSnackbar, setShowSnackbar] = useState(false)
+  const [showMeetings, setShowMeetings] = useState(false)
+  const [showTeamSettings, setShowTeamSettings] = useState(false)
+  const [joinError, setJoinError] = useState<string | null>(null)
   const [autoJoining, setAutoJoining] = useState(false)
   const lobbyJoined = useAppSelector((state) => state.room.lobbyJoined)
+  const authStatus = useAppSelector((state) => state.account.authStatus)
+  const currentTeam = useAppSelector((state) => state.account.currentTeam)
+  const currentTeamId = currentTeam?.id ?? null
 
   // Auto-join from ?room=<matchId> invite link
   useEffect(() => {
-    if (!lobbyJoined) return
+    if (!lobbyJoined || !currentTeamId) return
     const params = new URLSearchParams(window.location.search)
     const roomId = params.get('room')
     if (!roomId) return
@@ -129,7 +149,28 @@ export default function RoomSelectionDialog() {
         setAutoJoining(false)
         setShowSnackbar(true)
       })
-  }, [lobbyJoined])
+  }, [lobbyJoined, currentTeamId])
+
+  // Auto-join from ?meeting=<id> link for a scheduled meeting
+  useEffect(() => {
+    if (!lobbyJoined || !currentTeamId) return
+    const meetingId = new URLSearchParams(window.location.search).get('meeting')
+    if (!meetingId) return
+    setAutoJoining(true)
+    const bootstrap = phaserGame.scene.keys.bootstrap as Bootstrap
+    bootstrap.network
+      .joinMeeting(meetingId)
+      .then(() => {
+        const url = new URL(window.location.href)
+        url.searchParams.delete('meeting')
+        window.history.replaceState({}, '', url.toString())
+        bootstrap.launchGame()
+      })
+      .catch((e: Error) => {
+        setAutoJoining(false)
+        setJoinError(e?.message ?? 'This meeting is no longer available.')
+      })
+  }, [lobbyJoined, currentTeamId])
 
   const handleConnect = () => {
     if (lobbyJoined) {
@@ -162,9 +203,25 @@ export default function RoomSelectionDialog() {
           Trying to connect to server, please try again!
         </Alert>
       </Snackbar>
+      <Snackbar
+        anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
+        open={joinError !== null}
+        autoHideDuration={5000}
+        onClose={() => setJoinError(null)}
+      >
+        <Alert severity="error" variant="outlined" style={{ background: '#fdeded', color: '#7d4747' }}>
+          {joinError}
+        </Alert>
+      </Snackbar>
+      {showMeetings && <MeetingsDialog onClose={() => setShowMeetings(false)} />}
+      {showTeamSettings && <TeamSettingsDialog onClose={() => setShowTeamSettings(false)} />}
       <Backdrop>
         <Wrapper>
-          {showCreateRoomForm ? (
+          {authStatus === 'signedOut' ? (
+            <SignInPanel />
+          ) : authStatus === 'signedIn' && !currentTeam ? (
+            <TeamPickerPanel />
+          ) : showCreateRoomForm ? (
             <CustomRoomWrapper>
               <TitleWrapper>
                 <IconButton className="back-button" onClick={() => setShowCreateRoomForm(false)}>
@@ -209,6 +266,21 @@ export default function RoomSelectionDialog() {
           ) : (
             <>
               <Title>Welcome to Workverse</Title>
+              <TeamBar>
+                <span>
+                  {currentTeam?.name}
+                  {currentTeam && currentTeam.role !== 'member' ? ` · ${currentTeam.role}` : ''}
+                </span>
+                <Button size="small" color="secondary" onClick={() => setShowTeamSettings(true)}>
+                  Team settings
+                </Button>
+                <Button size="small" color="secondary" onClick={() => (phaserGame.scene.keys.bootstrap as Bootstrap).network.clearCurrentTeam()}>
+                  Switch team
+                </Button>
+                <Button size="small" color="secondary" onClick={() => (phaserGame.scene.keys.bootstrap as Bootstrap).network.signOut()}>
+                  Sign out
+                </Button>
+              </TeamBar>
               <Content>
                 <img src={logo} alt="logo" />
                 <Button variant="contained" color="secondary" onClick={handleConnect}>
@@ -221,11 +293,18 @@ export default function RoomSelectionDialog() {
                 >
                   Create/find custom rooms
                 </Button>
+                <Button
+                  variant="outlined"
+                  color="secondary"
+                  onClick={() => (lobbyJoined ? setShowMeetings(true) : setShowSnackbar(true))}
+                >
+                  Scheduled meetings
+                </Button>
               </Content>
             </>
           )}
         </Wrapper>
-        {!lobbyJoined && (
+        {!lobbyJoined && authStatus !== 'signedOut' && (
           <ProgressBarWrapper>
             <h3> Connecting to server...</h3>
             <ProgressBar color="secondary" />

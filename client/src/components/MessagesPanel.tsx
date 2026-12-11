@@ -16,7 +16,7 @@ import { useAppSelector, useAppDispatch } from '../hooks'
 import { setFocused } from '../stores/ChatStore'
 import {
   setMessagesOpen, setActiveConversation, ensureConversation, ChatItem,
-  STARTER_CHANNELS, ChannelEntry, CHANNELS_STORAGE_KEY, readChannelList, roomKey, roomTarget,
+  STARTER_CHANNELS, ChannelEntry, channelsStorageKey, readChannelList, roomKey, roomTarget,
 } from '../stores/MessagesStore'
 import { sanitizeId, getAvatarString, getColorByString } from '../util'
 
@@ -253,8 +253,9 @@ export default function MessagesPanel() {
   const myName = useAppSelector((state) => state.user.savedProfile?.name ?? '')
   const playerUserIdMap = useAppSelector((state) => state.user.playerUserIdMap)
   const playerNameMap = useAppSelector((state) => state.user.playerNameMap)
+  const teamId = useAppSelector((state) => state.account.currentTeam?.id ?? '')
 
-  const [channels, setChannels] = useState<ChannelEntry[]>(() => readChannelList())
+  const [channels, setChannels] = useState<ChannelEntry[]>(() => readChannelList(teamId))
   const [contacts, setContacts] = useState<Contact[]>(() => readList<Contact>(CONTACTS_STORAGE_KEY))
   const [draft, setDraft] = useState('')
   const [newChannel, setNewChannel] = useState('')
@@ -297,10 +298,15 @@ export default function MessagesPanel() {
     network().joinDirectMessages(people)
   }, [loggedIn, people])
 
+  // Each team keeps its own custom channels.
+  useEffect(() => {
+    setChannels(readChannelList(teamId))
+  }, [teamId])
+
   if (!loggedIn || !open) return null
 
   const openChannel = (entry: ChannelEntry) => {
-    const info = { key: roomKey(entry.slug), kind: 'room' as const, title: entry.title, target: roomTarget(entry.slug) }
+    const info = { key: roomKey(teamId, entry.slug), kind: 'room' as const, title: entry.title, target: roomTarget(teamId, entry.slug) }
     dispatch(ensureConversation(info))
     dispatch(setActiveConversation(info.key))
     network().openConversation(info)
@@ -326,7 +332,7 @@ export default function MessagesPanel() {
     if (!allChannels.some((c) => c.slug === slug)) {
       const next = [...channels, entry]
       setChannels(next)
-      localStorage.setItem(CHANNELS_STORAGE_KEY, JSON.stringify(next))
+      localStorage.setItem(channelsStorageKey(teamId), JSON.stringify(next))
     }
     openChannel(entry)
   }
@@ -382,7 +388,7 @@ export default function MessagesPanel() {
         <Body>
           <SectionTitle>Channels</SectionTitle>
           {allChannels.map((c) => {
-            const key = roomKey(c.slug)
+            const key = roomKey(teamId, c.slug)
             const unread = unreadFor(key)
             return (
               <ListButton key={key} onClick={() => openChannel(c)}>

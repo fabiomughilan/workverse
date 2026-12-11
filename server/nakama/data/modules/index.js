@@ -1,5 +1,7 @@
 "use strict";
 var __defProp = Object.defineProperty;
+var __defProps = Object.defineProperties;
+var __getOwnPropDescs = Object.getOwnPropertyDescriptors;
 var __getOwnPropSymbols = Object.getOwnPropertySymbols;
 var __hasOwnProp = Object.prototype.hasOwnProperty;
 var __propIsEnum = Object.prototype.propertyIsEnumerable;
@@ -14,6 +16,171 @@ var __spreadValues = (a, b) => {
         __defNormalProp(a, prop, b[prop]);
     }
   return a;
+};
+var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
+
+// src/teams.ts
+var SYSTEM_USER = "00000000-0000-0000-0000-000000000000";
+var TEAM_COLLECTION = "teams";
+var TEAM_CODE_COLLECTION = "team_codes";
+var TEAM_MEMBER_COLLECTION = "team_members";
+var PROFILE_COLLECTION = "player_profiles";
+var PROFILE_KEY = "profile";
+var MAX_PAGES = 20;
+function forRole(team, role) {
+  return role === "member" ? __spreadProps(__spreadValues({}, team), { inviteCode: "" }) : team;
+}
+var CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+function newCode() {
+  let code = "";
+  for (let i = 0; i < 8; i++) code += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)];
+  return code;
+}
+function memberKey(teamId, userId) {
+  return `${teamId}:${userId}`;
+}
+function readTeam(nk, teamId) {
+  const res = nk.storageRead([{ collection: TEAM_COLLECTION, key: teamId, userId: SYSTEM_USER }]);
+  return res && res.length > 0 ? res[0].value : null;
+}
+function readMembership(nk, teamId, userId) {
+  const res = nk.storageRead([{ collection: TEAM_MEMBER_COLLECTION, key: memberKey(teamId, userId), userId: SYSTEM_USER }]);
+  return res && res.length > 0 ? res[0].value : null;
+}
+function requireMember(nk, teamId, userId) {
+  if (!teamId) throw new Error("Choose a team first");
+  const membership = readMembership(nk, teamId, userId);
+  if (!membership) throw new Error("You are not a member of this team");
+  return membership;
+}
+function requireRole(nk, teamId, userId, roles) {
+  const membership = requireMember(nk, teamId, userId);
+  if (!roles.includes(membership.role)) throw new Error("Your team role does not allow this");
+  return membership;
+}
+function listMembers(nk, teamId) {
+  const out = [];
+  let cursor = void 0;
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const res = cursor ? nk.storageList(null, TEAM_MEMBER_COLLECTION, 100, cursor) : nk.storageList(null, TEAM_MEMBER_COLLECTION, 100);
+    for (const obj of res.objects) {
+      const m = obj.value;
+      if (m.teamId === teamId) out.push(m);
+    }
+    if (!res.cursor) break;
+    cursor = res.cursor;
+  }
+  return out;
+}
+function displayName(nk, userId) {
+  var _a;
+  const res = nk.storageRead([{ collection: PROFILE_COLLECTION, key: PROFILE_KEY, userId }]);
+  return res && res.length > 0 && ((_a = res[0].value) == null ? void 0 : _a.name) || "Someone";
+}
+function writeTeam(nk, team) {
+  nk.storageWrite([{ collection: TEAM_COLLECTION, key: team.id, userId: SYSTEM_USER, value: team, permissionRead: 2, permissionWrite: 0 }]);
+}
+function writeMembership(nk, m) {
+  nk.storageWrite([{ collection: TEAM_MEMBER_COLLECTION, key: memberKey(m.teamId, m.userId), userId: SYSTEM_USER, value: m, permissionRead: 2, permissionWrite: 0 }]);
+}
+function writeCode(nk, code, teamId) {
+  nk.storageWrite([{ collection: TEAM_CODE_COLLECTION, key: code, userId: SYSTEM_USER, value: { teamId }, permissionRead: 2, permissionWrite: 0 }]);
+}
+function readCodeTeam(nk, code) {
+  var _a;
+  const res = nk.storageRead([{ collection: TEAM_CODE_COLLECTION, key: code, userId: SYSTEM_USER }]);
+  return res && res.length > 0 ? (_a = res[0].value) == null ? void 0 : _a.teamId : null;
+}
+function parse(payload) {
+  if (!payload) throw new Error("Missing payload");
+  return JSON.parse(payload);
+}
+var rpcCreateTeam = (ctx, logger, nk, payload) => {
+  var _a;
+  const data = parse(payload);
+  const name = ((_a = data.name) != null ? _a : "").trim();
+  if (!name || name.length > 60) throw new Error("Team name must be 1 to 60 characters");
+  const team = { id: nk.uuidv4(), name, inviteCode: newCode(), createdBy: ctx.userId, createdAt: Date.now() };
+  writeTeam(nk, team);
+  writeCode(nk, team.inviteCode, team.id);
+  writeMembership(nk, { teamId: team.id, userId: ctx.userId, role: "owner", joinedAt: Date.now() });
+  logger.info(`Created team ${team.id} for user ${ctx.userId}`);
+  return JSON.stringify({ team, role: "owner" });
+};
+var rpcListMyTeams = (ctx, _logger, nk, _payload) => {
+  const mine = [];
+  let cursor = void 0;
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const res = cursor ? nk.storageList(null, TEAM_MEMBER_COLLECTION, 100, cursor) : nk.storageList(null, TEAM_MEMBER_COLLECTION, 100);
+    for (const obj of res.objects) {
+      const m = obj.value;
+      if (m.userId === ctx.userId) mine.push(m);
+    }
+    if (!res.cursor) break;
+    cursor = res.cursor;
+  }
+  const teams = mine.map((m) => {
+    const team = readTeam(nk, m.teamId);
+    return team ? { team: forRole(team, m.role), role: m.role } : null;
+  }).filter((t) => t !== null).sort((a, b) => a.team.name.localeCompare(b.team.name));
+  return JSON.stringify(teams);
+};
+var rpcJoinTeam = (ctx, _logger, nk, payload) => {
+  var _a;
+  const data = parse(payload);
+  const code = ((_a = data.code) != null ? _a : "").trim().toUpperCase();
+  const teamId = code ? readCodeTeam(nk, code) : null;
+  const team = teamId ? readTeam(nk, teamId) : null;
+  if (!team) throw new Error("That invite code is not valid");
+  const existing = readMembership(nk, team.id, ctx.userId);
+  const role = existing ? existing.role : "member";
+  if (!existing) writeMembership(nk, { teamId: team.id, userId: ctx.userId, role, joinedAt: Date.now() });
+  return JSON.stringify({ team: forRole(team, role), role });
+};
+var rpcListTeamMembers = (ctx, _logger, nk, payload) => {
+  const { teamId } = parse(payload);
+  requireMember(nk, teamId != null ? teamId : "", ctx.userId);
+  const members = listMembers(nk, teamId).map((m) => ({
+    userId: m.userId,
+    role: m.role,
+    name: displayName(nk, m.userId)
+  }));
+  const order = { owner: 0, admin: 1, member: 2 };
+  members.sort((a, b) => order[a.role] - order[b.role] || a.name.localeCompare(b.name));
+  return JSON.stringify(members);
+};
+var rpcSetMemberRole = (ctx, _logger, nk, payload) => {
+  const { teamId, userId, role } = parse(payload);
+  if (!teamId || !userId) throw new Error("Missing team or member");
+  if (role !== "admin" && role !== "member") throw new Error("Role must be admin or member");
+  requireRole(nk, teamId, ctx.userId, ["owner"]);
+  const target = readMembership(nk, teamId, userId);
+  if (!target) throw new Error("That person is not in this team");
+  if (target.role === "owner") throw new Error("The owner\u2019s role cannot be changed");
+  writeMembership(nk, __spreadProps(__spreadValues({}, target), { role }));
+  return JSON.stringify({ success: true });
+};
+var rpcRemoveMember = (ctx, _logger, nk, payload) => {
+  const { teamId, userId } = parse(payload);
+  if (!teamId || !userId) throw new Error("Missing team or member");
+  const caller = requireRole(nk, teamId, ctx.userId, ["owner", "admin"]);
+  const target = readMembership(nk, teamId, userId);
+  if (!target) throw new Error("That person is not in this team");
+  if (target.role === "owner") throw new Error("The owner cannot be removed");
+  if (caller.role === "admin" && target.role === "admin") throw new Error("Only the owner can remove an admin");
+  nk.storageDelete([{ collection: TEAM_MEMBER_COLLECTION, key: memberKey(teamId, userId), userId: SYSTEM_USER }]);
+  return JSON.stringify({ success: true });
+};
+var rpcResetInviteCode = (ctx, _logger, nk, payload) => {
+  const { teamId } = parse(payload);
+  requireRole(nk, teamId != null ? teamId : "", ctx.userId, ["owner", "admin"]);
+  const team = readTeam(nk, teamId);
+  if (!team) throw new Error("Team not found");
+  nk.storageDelete([{ collection: TEAM_CODE_COLLECTION, key: team.inviteCode, userId: SYSTEM_USER }]);
+  const updated = __spreadProps(__spreadValues({}, team), { inviteCode: newCode() });
+  writeTeam(nk, updated);
+  writeCode(nk, updated.inviteCode, updated.id);
+  return JSON.stringify(updated);
 };
 
 // src/match.ts
@@ -50,31 +217,34 @@ function generateRoomId() {
   for (let i = 0; i < 12; i++) r += chars[Math.floor(Math.random() * chars.length)];
   return r;
 }
-function send(dispatcher, opCode, data, presences) {
-  if (presences === void 0) presences = null;
+function send(dispatcher, opCode, data, presences = null) {
   dispatcher.broadcastMessage(opCode, JSON.stringify(data), presences);
 }
 var matchInit = (_ctx, _logger, _nk, params) => {
-  var _a, _b, _c;
+  var _a, _b, _c, _d;
   const name = (_a = params["name"]) != null ? _a : "Public Lobby";
   const description = (_b = params["description"]) != null ? _b : "";
   const password = (_c = params["password"]) != null ? _c : null;
   const isPublic = params["isPublic"] === "true";
+  const teamId = (_d = params["teamId"]) != null ? _d : "";
   const computers = {};
   for (let i = 0; i < 5; i++) computers[String(i)] = { connectedUser: [] };
   const whiteboards = {};
   for (let i = 0; i < 3; i++) whiteboards[String(i)] = { roomId: generateRoomId(), connectedUser: [] };
-  const state = { players: {}, computers: computers, whiteboards: whiteboards, chatMessages: [], name: name, description: description, password: password, isPublic: isPublic };
-  const label = JSON.stringify({ name: name, description: description, hasPassword: !!password, public: isPublic });
-  return { state: state, tickRate: 5, label: label };
+  const state = { teamId, players: {}, computers, whiteboards, chatMessages: [], name, description, password, isPublic };
+  const label = JSON.stringify({ name, description, hasPassword: !!password, public: isPublic, teamId });
+  return { state, tickRate: 5, label };
 };
-var matchJoinAttempt = (_ctx, _logger, nk, _dispatcher, _tick, state, _presence, metadata) => {
+var matchJoinAttempt = (_ctx, _logger, nk, _dispatcher, _tick, state, presence, metadata) => {
+  if (!readMembership(nk, state.teamId, presence.userId)) {
+    return { state, accept: false, rejectMessage: "You are not a member of this team" };
+  }
   if (state.password) {
     const incoming = metadata["password"];
-    if (!incoming) return { state: state, accept: false, rejectMessage: "Password is required" };
-    if (!nk.bcryptCompare(incoming, state.password)) return { state: state, accept: false, rejectMessage: "Password is incorrect" };
+    if (!incoming) return { state, accept: false, rejectMessage: "Password is required" };
+    if (!nk.bcryptCompare(incoming, state.password)) return { state, accept: false, rejectMessage: "Password is incorrect" };
   }
-  return { state: state, accept: true };
+  return { state, accept: true };
 };
 var matchJoin = (_ctx, _logger, _nk, dispatcher, _tick, state, presences) => {
   for (const p of presences) {
@@ -99,7 +269,7 @@ var matchJoin = (_ctx, _logger, _nk, dispatcher, _tick, state, presences) => {
     }, [p]);
     send(dispatcher, OpCode.PLAYER_ADDED, { sessionId: p.sessionId, player: state.players[p.sessionId] });
   }
-  return { state: state };
+  return { state };
 };
 var matchLeave = (_ctx, _logger, _nk, dispatcher, _tick, state, presences) => {
   for (const p of presences) {
@@ -108,7 +278,7 @@ var matchLeave = (_ctx, _logger, _nk, dispatcher, _tick, state, presences) => {
     for (const wb of Object.values(state.whiteboards)) wb.connectedUser = wb.connectedUser.filter((id) => id !== p.sessionId);
     send(dispatcher, OpCode.PLAYER_REMOVED, { sessionId: p.sessionId });
   }
-  return { state: state };
+  return { state };
 };
 var matchLoop = (_ctx, _logger, _nk, dispatcher, _tick, state, messages) => {
   var _a;
@@ -221,17 +391,169 @@ var matchLoop = (_ctx, _logger, _nk, dispatcher, _tick, state, messages) => {
         break;
     }
   }
-  return { state: state };
+  return { state };
 };
-var matchTerminate = (_ctx, _l, _nk, _d, _t, state) => ({ state: state });
-var matchSignal = (_ctx, _l, _nk, _d, _t, state) => ({ state: state });
+var matchTerminate = (_ctx, _l, _nk, _d, _t, state) => ({ state });
+var matchSignal = (_ctx, _l, _nk, _d, _t, state) => ({ state });
+
+// src/meetings.ts
+var MEETING_COLLECTION = "meetings";
+var PROFILE_COLLECTION2 = "player_profiles";
+var PROFILE_KEY2 = "profile";
+var MAX_PAGES2 = 20;
+function isLive(m, now) {
+  return !m.cancelled && m.startsAt + m.durationMin * 6e4 > now;
+}
+function displayName2(nk, userId) {
+  var _a;
+  const res = nk.storageRead([{ collection: PROFILE_COLLECTION2, key: PROFILE_KEY2, userId }]);
+  return res && res.length > 0 && ((_a = res[0].value) == null ? void 0 : _a.name) || "Someone";
+}
+function listPage(nk, cursor) {
+  return cursor ? nk.storageList(null, MEETING_COLLECTION, 100, cursor) : nk.storageList(null, MEETING_COLLECTION, 100);
+}
+function listAllMeetings(nk) {
+  const out = [];
+  let cursor = void 0;
+  for (let page = 0; page < MAX_PAGES2; page++) {
+    const res = listPage(nk, cursor);
+    for (const obj of res.objects) out.push(obj.value);
+    if (!res.cursor) break;
+    cursor = res.cursor;
+  }
+  return out;
+}
+function findMeeting(nk, id) {
+  let cursor = void 0;
+  for (let page = 0; page < MAX_PAGES2; page++) {
+    const res = listPage(nk, cursor);
+    for (const obj of res.objects) {
+      if (obj.key === id) return { record: obj.value, userId: obj.userId };
+    }
+    if (!res.cursor) break;
+    cursor = res.cursor;
+  }
+  return null;
+}
+var rpcCreateMeeting = (ctx, logger, nk, payload) => {
+  var _a, _b, _c;
+  if (!payload) throw new Error("Missing payload");
+  const data = JSON.parse(payload);
+  const teamId = (_a = data.teamId) != null ? _a : "";
+  requireMember(nk, teamId, ctx.userId);
+  const title = ((_b = data.title) != null ? _b : "").trim();
+  const durationMin = Number(data.durationMin);
+  const startsAt = Number(data.startsAt);
+  if (!title || title.length > 80) throw new Error("Title must be 1 to 80 characters");
+  if (!Number.isFinite(startsAt)) throw new Error("Invalid start time");
+  if (!Number.isFinite(durationMin) || durationMin < 5 || durationMin > 480) throw new Error("Duration must be 5 to 480 minutes");
+  const record = {
+    id: nk.uuidv4(),
+    teamId,
+    title,
+    description: ((_c = data.description) != null ? _c : "").trim().slice(0, 500),
+    startsAt,
+    durationMin,
+    createdBy: ctx.userId,
+    createdByName: displayName2(nk, ctx.userId),
+    roomId: null,
+    cancelled: false,
+    createdAt: Date.now()
+  };
+  nk.storageWrite([{
+    collection: MEETING_COLLECTION,
+    key: record.id,
+    userId: ctx.userId,
+    value: record,
+    permissionRead: 2,
+    permissionWrite: 0
+  }]);
+  logger.info(`Created meeting ${record.id} for user ${ctx.userId}`);
+  return JSON.stringify(record);
+};
+var rpcListMeetings = (ctx, _logger, nk, payload) => {
+  var _a;
+  const teamId = payload ? (_a = JSON.parse(payload).teamId) != null ? _a : "" : "";
+  requireMember(nk, teamId, ctx.userId);
+  const now = Date.now();
+  const live = listAllMeetings(nk).filter((m) => m.teamId === teamId && isLive(m, now));
+  live.sort((a, b) => a.startsAt - b.startsAt);
+  return JSON.stringify(live);
+};
+var rpcCancelMeeting = (ctx, _logger, nk, payload) => {
+  if (!payload) throw new Error("Missing payload");
+  const { id } = JSON.parse(payload);
+  const found = id ? findMeeting(nk, id) : null;
+  if (!found) throw new Error("Meeting not found");
+  if (found.userId !== ctx.userId) {
+    const membership = readMembership(nk, found.record.teamId, ctx.userId);
+    if (!membership || membership.role !== "owner" && membership.role !== "admin") {
+      throw new Error("Only the organizer or a team admin can cancel this meeting");
+    }
+  }
+  const record = __spreadProps(__spreadValues({}, found.record), { cancelled: true });
+  nk.storageWrite([{
+    collection: MEETING_COLLECTION,
+    key: record.id,
+    userId: found.userId,
+    value: record,
+    permissionRead: 2,
+    permissionWrite: 0
+  }]);
+  return JSON.stringify(record);
+};
+var rpcJoinMeeting = (ctx, logger, nk, payload) => {
+  if (!payload) throw new Error("Missing payload");
+  const { id } = JSON.parse(payload);
+  const found = id ? findMeeting(nk, id) : null;
+  if (!found) throw new Error("Meeting not found");
+  if (!isLive(found.record, Date.now())) throw new Error("This meeting has ended or was cancelled");
+  requireMember(nk, found.record.teamId, ctx.userId);
+  const { record, userId } = found;
+  if (record.roomId && nk.matchGet(record.roomId)) {
+    return JSON.stringify({ roomId: record.roomId, teamId: record.teamId });
+  }
+  const roomId = nk.matchCreate("workverse", {
+    name: record.title,
+    description: record.description,
+    isPublic: "false",
+    teamId: record.teamId
+  });
+  nk.storageWrite([{
+    collection: MEETING_COLLECTION,
+    key: record.id,
+    userId,
+    value: __spreadProps(__spreadValues({}, record), { roomId }),
+    permissionRead: 2,
+    permissionWrite: 0
+  }]);
+  logger.info(`Created room ${roomId} for meeting ${record.id}`);
+  return JSON.stringify({ roomId, teamId: record.teamId });
+};
 
 // src/index.ts
-var PROFILE_COLLECTION = "player_profiles";
-var PROFILE_KEY = "profile";
-var rpcFindOrCreatePublic = (_ctx, logger, nk, _payload) => {
-  const matches = nk.matchList(10, true, void 0, 0, 100, "*");
-  const pub = matches.find((m) => {
+var PROFILE_COLLECTION3 = "player_profiles";
+var PROFILE_KEY3 = "profile";
+function teamIdFrom(payload) {
+  if (!payload) throw new Error("Missing payload");
+  const data = JSON.parse(payload);
+  if (!data.teamId) throw new Error("Choose a team first");
+  return data.teamId;
+}
+function matchesForTeam(nk, teamId) {
+  return nk.matchList(10, true, void 0, 0, 100, "*").filter((m) => {
+    var _a;
+    try {
+      return JSON.parse((_a = m.label) != null ? _a : "{}").teamId === teamId;
+    } catch (e) {
+      return false;
+    }
+  });
+}
+var rpcFindOrCreatePublic = (ctx, logger, nk, payload) => {
+  const teamId = teamIdFrom(payload);
+  requireMember(nk, teamId, ctx.userId);
+  const pub = matchesForTeam(nk, teamId).find((m) => {
     var _a;
     try {
       return JSON.parse((_a = m.label) != null ? _a : "{}").public === true;
@@ -246,23 +568,28 @@ var rpcFindOrCreatePublic = (_ctx, logger, nk, _payload) => {
   const matchId = nk.matchCreate("workverse", {
     name: "Public Lobby",
     description: "For making friends and familiarizing yourself with the controls",
-    isPublic: "true"
+    isPublic: "true",
+    teamId
   });
   logger.info(`Created public match: ${matchId}`);
-  return JSON.stringify({ matchId: matchId });
+  return JSON.stringify({ matchId });
 };
-var rpcCreateCustomMatch = (_ctx, logger, nk, payload) => {
+var rpcCreateCustomMatch = (ctx, logger, nk, payload) => {
+  var _a;
   if (!payload) throw new Error("Missing payload");
   const data = JSON.parse(payload);
-  const params = { name: data.name, description: data.description, isPublic: "false" };
+  const teamId = (_a = data.teamId) != null ? _a : "";
+  requireMember(nk, teamId, ctx.userId);
+  const params = { name: data.name, description: data.description, isPublic: "false", teamId };
   if (data.password) params.password = nk.bcryptHash(data.password);
   const matchId = nk.matchCreate("workverse", params);
   logger.info(`Created custom match: ${matchId}`);
-  return JSON.stringify({ matchId: matchId });
+  return JSON.stringify({ matchId });
 };
-var rpcListCustomMatches = (_ctx, _logger, nk, _payload) => {
-  const matches = nk.matchList(10, true, void 0, 0, 100, "*");
-  const custom = matches.filter((m) => {
+var rpcListCustomMatches = (ctx, _logger, nk, payload) => {
+  const teamId = teamIdFrom(payload);
+  requireMember(nk, teamId, ctx.userId);
+  const custom = matchesForTeam(nk, teamId).filter((m) => {
     var _a;
     try {
       return JSON.parse((_a = m.label) != null ? _a : "{}").public !== true;
@@ -282,26 +609,22 @@ var rpcListCustomMatches = (_ctx, _logger, nk, _payload) => {
 };
 var rpcSaveProfile = (ctx, logger, nk, payload) => {
   if (!payload) throw new Error("Missing payload");
-  var data = JSON.parse(payload);
-  var val = {};
-  val.name = data.name;
-  val.jobTitle = data.jobTitle;
-  val.avatarKey = data.avatarKey;
+  const profile = JSON.parse(payload);
   nk.storageWrite([{
-    collection: PROFILE_COLLECTION,
-    key: PROFILE_KEY,
+    collection: PROFILE_COLLECTION3,
+    key: PROFILE_KEY3,
     userId: ctx.userId,
-    value: val,
+    value: profile,
     permissionRead: 1,
     permissionWrite: 1
   }]);
-  logger.info("Saved profile for user " + ctx.userId);
+  logger.info(`Saved profile for user ${ctx.userId}`);
   return JSON.stringify({ success: true });
 };
 var rpcLoadProfile = (ctx, _logger, nk, _payload) => {
   const result = nk.storageRead([{
-    collection: PROFILE_COLLECTION,
-    key: PROFILE_KEY,
+    collection: PROFILE_COLLECTION3,
+    key: PROFILE_KEY3,
     userId: ctx.userId
   }]);
   if (result && result.length > 0) return JSON.stringify(result[0].value);
@@ -322,6 +645,17 @@ function InitModule(_ctx, logger, _nk, initializer) {
   initializer.registerRpc("list_custom_matches", rpcListCustomMatches);
   initializer.registerRpc("save_profile", rpcSaveProfile);
   initializer.registerRpc("load_profile", rpcLoadProfile);
+  initializer.registerRpc("create_meeting", rpcCreateMeeting);
+  initializer.registerRpc("list_meetings", rpcListMeetings);
+  initializer.registerRpc("cancel_meeting", rpcCancelMeeting);
+  initializer.registerRpc("join_meeting", rpcJoinMeeting);
+  initializer.registerRpc("create_team", rpcCreateTeam);
+  initializer.registerRpc("list_my_teams", rpcListMyTeams);
+  initializer.registerRpc("join_team", rpcJoinTeam);
+  initializer.registerRpc("list_team_members", rpcListTeamMembers);
+  initializer.registerRpc("set_member_role", rpcSetMemberRole);
+  initializer.registerRpc("remove_member", rpcRemoveMember);
+  initializer.registerRpc("reset_invite_code", rpcResetInviteCode);
   logger.info("Workverse Nakama module loaded");
 }
 globalThis["InitModule"] = InitModule;

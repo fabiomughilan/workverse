@@ -1,5 +1,7 @@
 /// <reference path="./nakama-runtime.d.ts" />
 
+import { readMembership } from './teams'
+
 export const OpCode = {
   // Client → Server
   UPDATE_PLAYER: 0,
@@ -45,6 +47,7 @@ interface WhiteboardState { roomId: string; connectedUser: string[] }
 interface ChatMessageState { author: string; createdAt: number; content: string }
 
 export interface MatchState {
+  teamId: string
   players: Record<string, PlayerState>
   computers: Record<string, ComputerState>
   whiteboards: Record<string, WhiteboardState>
@@ -71,6 +74,7 @@ export const matchInit: nkruntime.MatchInitFunction<MatchState> = (_ctx, _logger
   const description = params['description'] ?? ''
   const password = params['password'] ?? null
   const isPublic = params['isPublic'] === 'true'
+  const teamId = params['teamId'] ?? ''
 
   const computers: Record<string, ComputerState> = {}
   for (let i = 0; i < 5; i++) computers[String(i)] = { connectedUser: [] }
@@ -78,12 +82,15 @@ export const matchInit: nkruntime.MatchInitFunction<MatchState> = (_ctx, _logger
   const whiteboards: Record<string, WhiteboardState> = {}
   for (let i = 0; i < 3; i++) whiteboards[String(i)] = { roomId: generateRoomId(), connectedUser: [] }
 
-  const state: MatchState = { players: {}, computers: computers, whiteboards: whiteboards, chatMessages: [], name: name, description: description, password: password, isPublic: isPublic }
-  const label = JSON.stringify({ name: name, description: description, hasPassword: !!password, public: isPublic })
+  const state: MatchState = { teamId: teamId, players: {}, computers: computers, whiteboards: whiteboards, chatMessages: [], name: name, description: description, password: password, isPublic: isPublic }
+  const label = JSON.stringify({ name: name, description: description, hasPassword: !!password, public: isPublic, teamId: teamId })
   return { state: state, tickRate: 5, label: label }
 }
 
-export const matchJoinAttempt: nkruntime.MatchJoinAttemptFunction<MatchState> = (_ctx, _logger, nk, _dispatcher, _tick, state, _presence, metadata) => {
+export const matchJoinAttempt: nkruntime.MatchJoinAttemptFunction<MatchState> = (_ctx, _logger, nk, _dispatcher, _tick, state, presence, metadata) => {
+  if (!readMembership(nk, state.teamId, presence.userId)) {
+    return { state: state, accept: false, rejectMessage: 'You are not a member of this team' }
+  }
   if (state.password) {
     const incoming = metadata['password'] as string | undefined
     if (!incoming) return { state: state, accept: false, rejectMessage: 'Password is required' }
