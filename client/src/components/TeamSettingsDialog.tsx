@@ -8,6 +8,7 @@ import Alert from '@mui/material/Alert'
 import Divider from '@mui/material/Divider'
 import Typography from '@mui/material/Typography'
 import Stack from '@mui/material/Stack'
+import Box from '@mui/material/Box'
 
 import phaserGame from '../PhaserGame'
 import Bootstrap from '../scenes/Bootstrap'
@@ -16,11 +17,12 @@ import type { TeamMember } from '../services/Network'
 
 interface Props {
   onClose: () => void
+  embedded?: boolean
 }
 
 const ROLE_LABEL: Record<string, string> = { owner: 'Owner', admin: 'Admin', member: 'Member' }
 
-export default function TeamSettingsDialog({ onClose }: Props) {
+export default function TeamSettingsDialog({ onClose, embedded = false }: Props) {
   const currentTeam = useAppSelector((state) => state.account.currentTeam)
   const teamEntry = useAppSelector((state) => state.account.teams.find((t) => t.team.id === state.account.currentTeam?.id))
   const myUserId = useAppSelector((state) => state.user.sessionId)
@@ -103,10 +105,8 @@ export default function TeamSettingsDialog({ onClose }: Props) {
     return null
   }
 
-  return (
-    <Dialog open onClose={onClose} fullWidth maxWidth="sm" aria-labelledby="team-settings-title">
-      <DialogTitle id="team-settings-title">{currentTeam?.name ?? 'Team'} settings</DialogTitle>
-      <DialogContent>
+  const content = (
+    <>
         <Stack spacing={2}>
           {error && <Alert severity="error">{error}</Alert>}
           {notice && <Alert severity="success">{notice}</Alert>}
@@ -142,7 +142,22 @@ export default function TeamSettingsDialog({ onClose }: Props) {
             </Stack>
           ))}
         </Stack>
-      </DialogContent>
+    </>
+  )
+
+  if (embedded) {
+    return (
+      <Box sx={{ p: 2, height: '100%', overflowY: 'auto' }}>
+        <Typography variant="h6" sx={{ mb: 2 }}>{currentTeam?.name ?? 'Team'} settings</Typography>
+        {content}
+      </Box>
+    )
+  }
+
+  return (
+    <Dialog open onClose={onClose} fullWidth maxWidth="sm" aria-labelledby="team-settings-title">
+      <DialogTitle id="team-settings-title">{currentTeam?.name ?? 'Team'} settings</DialogTitle>
+      <DialogContent>{content}</DialogContent>
       <DialogActions>
         <Button onClick={onClose} color="secondary">Close</Button>
       </DialogActions>
