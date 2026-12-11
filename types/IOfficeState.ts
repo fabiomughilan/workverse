@@ -1,4 +1,5 @@
 export interface IPlayer {
+  userId?: string
   name: string
   x: number
   y: number

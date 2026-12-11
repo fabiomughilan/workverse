@@ -16,6 +16,7 @@ import ZoneBanner from './components/ZoneBanner'
 import ToastNotifications from './components/ToastNotifications'
 import PlayerCard from './components/PlayerCard'
 import TeamSidebar from './components/TeamSidebar'
+import MessagesPanel from './components/MessagesPanel'
 
 const Backdrop = styled.div`
   position: absolute;
@@ -62,6 +63,7 @@ function App() {
           <StatusBar />
           <ZoneBanner />
           <TeamSidebar />
+          <MessagesPanel />
         </>
       )}
     </Backdrop>
