@@ -105,7 +105,7 @@ const RoomDescription = styled.div`
 
 const StyledFab = styled(Fab)<{ target?: string }>`
   &:hover {
-    color: #1ea2df;
+    color: #2563eb;
   }
 `
 

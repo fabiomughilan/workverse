@@ -32,9 +32,9 @@ const ToastEl = styled.div<{ $type: ToastType }>`
   border-radius: 10px;
   background: #ffffff;
   border-left: 3px solid ${(p) =>
-    p.$type === 'join' ? '#2ecc71' :
-    p.$type === 'leave' ? '#e74c3c' :
-    p.$type === 'zone' ? '#3498db' : '#f39c12'};
+    p.$type === 'join' ? '#389252' :
+    p.$type === 'leave' ? '#737373' :
+    p.$type === 'zone' ? '#2563eb' : '#2563eb'};
   box-shadow: 0 4px 16px rgba(0,0,0,0.5);
   color: #262626;
   font-size: 13px;
@@ -47,10 +47,10 @@ const ToastEl = styled.div<{ $type: ToastType }>`
 `
 
 const iconColor: Record<ToastType, string> = {
-  join: '#2ecc71',
-  leave: '#e74c3c',
-  zone: '#3498db',
-  info: '#f39c12',
+  join: '#389252',
+  leave: '#737373',
+  zone: '#2563eb',
+  info: '#2563eb',
 }
 
 function ToastIcon({ type }: { type: ToastType }) {

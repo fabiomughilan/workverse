@@ -66,7 +66,7 @@ export const quiverHex = {
   destructive: '#d42c02',
   success: '#389252',
   info: '#2563eb',
-  warning: '#451a03',
+  warning: '#b45309',
 } as const
 
 // MUI theme for the signed-in workspace. `primary` and `secondary` are the blue
