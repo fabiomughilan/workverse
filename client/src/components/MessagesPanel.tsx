@@ -41,16 +41,16 @@ function slugify(name: string) {
 
 // Embedded in the shell's main pane: fills its container instead of floating.
 const EmbeddedPanel = styled.div`
-  --mp-text: #0a0a0a;
-  --mp-muted: #737373;
-  --mp-strong: #171717;
-  --mp-border: #e5e5e5;
-  --mp-header: #ffffff;
-  --mp-field: #ffffff;
-  --mp-panel: #ffffff;
-  --mp-hover: #f0f0f0;
+  --mp-text: #fafafa;
+  --mp-muted: #a3a3a3;
+  --mp-strong: #f5f5f5;
+  --mp-border: #262626;
+  --mp-header: #141414;
+  --mp-field: #1a1a1a;
+  --mp-panel: #141414;
+  --mp-hover: #1f1f1f;
   --mp-accent: #2563eb;
-  --mp-highlight: rgba(0, 0, 0, 0.05);
+  --mp-highlight: rgba(255, 255, 255, 0.05);
   display: flex;
   flex-direction: column;
   width: 100%;
@@ -62,16 +62,16 @@ const EmbeddedPanel = styled.div`
 `
 
 const Panel = styled.div`
-  --mp-text: #0a0a0a;
-  --mp-muted: #737373;
-  --mp-strong: #171717;
-  --mp-border: #e5e5e5;
-  --mp-header: rgba(246, 246, 246, 0.85);
-  --mp-field: #ffffff;
-  --mp-panel: #ffffff;
-  --mp-hover: #f0f0f0;
+  --mp-text: #fafafa;
+  --mp-muted: #a3a3a3;
+  --mp-strong: #f5f5f5;
+  --mp-border: #262626;
+  --mp-header: rgba(20, 20, 20, 0.85);
+  --mp-field: #1a1a1a;
+  --mp-panel: #141414;
+  --mp-hover: #1f1f1f;
   --mp-accent: #2563eb;
-  --mp-highlight: rgba(0, 0, 0, 0.05);
+  --mp-highlight: rgba(255, 255, 255, 0.05);
   position: fixed;
   top: 16px;
   left: 16px;
@@ -121,7 +121,7 @@ const Body = styled.div`
   padding: 8px;
 
   &::-webkit-scrollbar { width: 4px; }
-  &::-webkit-scrollbar-thumb { background: #d4d4d4; border-radius: 4px; }
+  &::-webkit-scrollbar-thumb { background: #333333; border-radius: 4px; }
 `
 
 const SectionTitle = styled.div`

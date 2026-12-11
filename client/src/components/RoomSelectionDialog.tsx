@@ -231,7 +231,7 @@ function RoomSelectionInner({ officeContent }: { officeContent?: ReactNode }) {
           severity="error"
           variant="outlined"
           // overwrites the dark theme on render
-          style={{ background: '#fdeded', color: '#7d4747' }}
+          style={{ background: '#2a1212', color: '#fca5a5' }}
         >
           Trying to connect to server, please try again!
         </Alert>
@@ -242,7 +242,7 @@ function RoomSelectionInner({ officeContent }: { officeContent?: ReactNode }) {
         autoHideDuration={5000}
         onClose={() => setJoinError(null)}
       >
-        <Alert severity="error" variant="outlined" style={{ background: '#fdeded', color: '#7d4747' }}>
+        <Alert severity="error" variant="outlined" style={{ background: '#2a1212', color: '#fca5a5' }}>
           {joinError}
         </Alert>
       </Snackbar>

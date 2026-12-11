@@ -19,14 +19,14 @@ const ToggleBtn = styled.button`
   position: fixed;
   top: 16px;
   right: 16px;
-  background: #ffffff;
-  border: 1.5px solid #e5e5e5;
+  background: #141414;
+  border: 1.5px solid #262626;
   border-radius: 10px;
   padding: 8px 12px;
   display: flex;
   align-items: center;
   gap: 6px;
-  color: #171717;
+  color: #fafafa;
   font-size: 12px;
   font-family: Arial, sans-serif;
   cursor: pointer;
@@ -34,7 +34,7 @@ const ToggleBtn = styled.button`
   box-shadow: 0 2px 8px rgba(0,0,0,0.4);
   transition: border-color 0.15s;
 
-  &:hover { border-color: #262626; }
+  &:hover { border-color: #525252; }
 `
 
 const OnlineDot = styled.span`
@@ -51,9 +51,9 @@ const Sidebar = styled.div`
   right: 0;
   width: 260px;
   height: 100vh;
-  background: rgba(246, 246, 246, 0.85);
+  background: rgba(20, 20, 20, 0.85);
   backdrop-filter: blur(16px);
-  border-left: 1px solid #e5e5e5;
+  border-left: 1px solid #262626;
   display: flex;
   flex-direction: column;
   z-index: 300;
@@ -65,12 +65,12 @@ const Header = styled.div`
   align-items: center;
   justify-content: space-between;
   padding: 16px 16px 12px;
-  border-bottom: 1px solid #e5e5e5;
+  border-bottom: 1px solid #262626;
 
   .title {
     font-size: 14px;
     font-weight: 700;
-    color: #171717;
+    color: #fafafa;
     display: flex;
     align-items: center;
     gap: 6px;
@@ -83,7 +83,7 @@ const List = styled.div`
   padding: 8px 0;
 
   &::-webkit-scrollbar { width: 4px; }
-  &::-webkit-scrollbar-thumb { background: #e5e5e5; border-radius: 4px; }
+  &::-webkit-scrollbar-thumb { background: #333333; border-radius: 4px; }
 `
 
 const SectionLabel = styled.div`
@@ -105,7 +105,7 @@ const PlayerRow = styled.div`
   transition: background 0.15s;
   cursor: default;
 
-  &:hover { background: rgba(0, 0, 0, 0.04); }
+  &:hover { background: rgba(255, 255, 255, 0.05); }
 `
 
 const Avatar = styled.div<{ color: string }>`
@@ -131,7 +131,7 @@ const StatusDot = styled.span<{ color: string }>`
   height: 10px;
   border-radius: 50%;
   background: ${(p) => p.color};
-  border: 2px solid #f6f6f6;
+  border: 2px solid #141414;
 `
 
 const PlayerInfo = styled.div`
@@ -144,7 +144,7 @@ const PlayerInfo = styled.div`
 const PlayerName = styled.div`
   font-size: 13px;
   font-weight: 600;
-  color: #262626;
+  color: #fafafa;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -152,7 +152,7 @@ const PlayerName = styled.div`
 
 const PlayerJobTitle = styled.div`
   font-size: 10px;
-  color: #737373;
+  color: #a3a3a3;
   display: flex;
   align-items: center;
   gap: 3px;
@@ -230,7 +230,7 @@ export default function TeamSidebar() {
               Team — {totalOnline} online
             </span>
             <IconButton size="small" onClick={() => setOpen(false)}>
-              <CloseIcon sx={{ fontSize: 15, color: '#737373' }} />
+              <CloseIcon sx={{ fontSize: 15, color: '#a3a3a3' }} />
             </IconButton>
           </Header>
           <List>
