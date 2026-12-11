@@ -39,8 +39,8 @@ const Panel = styled.div`
   border-radius: 14px;
   overflow: hidden;
   box-shadow: 0 8px 32px rgba(0,0,0,0.5);
-  background: #ffffff;
-  border: 1px solid #e5e5e5;
+  background: #141414;
+  border: 1px solid #262626;
 `
 
 const ChatHeader = styled.div`
@@ -48,12 +48,12 @@ const ChatHeader = styled.div`
   align-items: center;
   justify-content: space-between;
   padding: 10px 14px;
-  background: rgba(246, 246, 246, 0.85);
+  background: rgba(20, 20, 20, 0.85);
   backdrop-filter: blur(4px);
-  border-bottom: 1px solid #e5e5e5;
+  border-bottom: 1px solid #262626;
 
   .title {
-    color: #171717;
+    color: #fafafa;
     font-size: 14px;
     font-weight: 600;
     letter-spacing: 0.3px;
@@ -67,7 +67,7 @@ const MessagesArea = styled.div`
   scroll-behavior: smooth;
 
   &::-webkit-scrollbar { width: 4px; }
-  &::-webkit-scrollbar-thumb { background: #d4d4d4; border-radius: 4px; }
+  &::-webkit-scrollbar-thumb { background: #333333; border-radius: 4px; }
 `
 
 const MessageGroup = styled.div`
@@ -78,7 +78,7 @@ const MessageGroup = styled.div`
   border-radius: 8px;
   transition: background 0.15s;
 
-  &:hover { background: rgba(0, 0, 0, 0.03); }
+  &:hover { background: rgba(255, 255, 255, 0.04); }
 `
 
 const AuthorDot = styled.div<{ color: string }>`
@@ -127,7 +127,7 @@ const Timestamp = styled.span`
 const MessageText = styled.p`
   margin: 0;
   font-size: 13px;
-  color: #262626;
+  color: #fafafa;
   line-height: 1.45;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
@@ -147,7 +147,7 @@ const InputWrapper = styled.form`
   display: flex;
   align-items: center;
   padding: 8px 10px;
-  border-top: 1px solid #e5e5e5;
+  border-top: 1px solid #262626;
   gap: 4px;
 `
 
@@ -158,9 +158,9 @@ const StyledInput = styled(InputBase)`
   input {
     padding: 6px 10px;
     border-radius: 8px;
-    background: rgba(246, 246, 246, 0.6);
-    color: #262626;
-    border: 1px solid #e5e5e5;
+    background: rgba(255, 255, 255, 0.04);
+    color: #fafafa;
+    border: 1px solid #262626;
 
     &::placeholder { color: #a3a3a3; }
     &:focus { border-color: #2563eb; }
@@ -355,7 +355,7 @@ export default function Chat() {
             }}
           />
           <IconButton size="small" onClick={() => setShowEmojiPicker((v) => !v)}>
-            <InsertEmoticonIcon sx={{ fontSize: 18, color: showEmojiPicker ? '#262626' : '#737373' }} />
+            <InsertEmoticonIcon sx={{ fontSize: 18, color: showEmojiPicker ? '#fafafa' : '#737373' }} />
           </IconButton>
         </InputWrapper>
       </Panel>
