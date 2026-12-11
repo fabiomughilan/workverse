@@ -3,7 +3,6 @@
 A 2D virtual office for remote teams — walk around, chat, share screens, and collaborate in real-time.
 
 - 🌐 [Official Website](https://sky-office.co/)
-- 🎥 [Concept Video](https://www.youtube.com/watch?v=BpDqGTPh8pc)
 - 🐦 Follow us on [Twitter](https://twitter.com/WorkverseApp) for updates
 - ☕ Love this project? [Buy me a coffee](https://www.buymeacoffee.com/Workverse)
 
