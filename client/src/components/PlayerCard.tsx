@@ -17,8 +17,8 @@ const Card = styled.div<{ $x: number; $y: number; $visible: boolean }>`
   left: ${(p) => p.$x + 16}px;
   top: ${(p) => p.$y - 20}px;
   transform: translateY(-100%);
-  background: #1a1b2e;
-  border: 1px solid #2e3058;
+  background: #ffffff;
+  border: 1px solid #e5e5e5;
   border-radius: 12px;
   padding: 12px 16px;
   box-shadow: 0 8px 24px rgba(0,0,0,0.6);
@@ -61,12 +61,12 @@ const Info = styled.div`
 const Name = styled.div`
   font-size: 14px;
   font-weight: 700;
-  color: #d4d8f0;
+  color: #262626;
 `
 
 const JobTitle = styled.div`
   font-size: 11px;
-  color: #888;
+  color: #737373;
   display: flex;
   align-items: center;
   gap: 4px;

@@ -41,17 +41,37 @@ function slugify(name: string) {
 
 // Embedded in the shell's main pane: fills its container instead of floating.
 const EmbeddedPanel = styled.div`
+  --mp-text: #0a0a0a;
+  --mp-muted: #737373;
+  --mp-strong: #171717;
+  --mp-border: #e5e5e5;
+  --mp-header: #ffffff;
+  --mp-field: #ffffff;
+  --mp-panel: #ffffff;
+  --mp-hover: #f0f0f0;
+  --mp-accent: #262626;
+  --mp-highlight: rgba(0, 0, 0, 0.05);
   display: flex;
   flex-direction: column;
   width: 100%;
   height: 100%;
   min-height: 0;
   background: transparent;
-  color: #e6e8ff;
-  font-family: Arial, sans-serif;
+  color: var(--mp-text);
+  font-family: inherit;
 `
 
 const Panel = styled.div`
+  --mp-text: #0a0a0a;
+  --mp-muted: #737373;
+  --mp-strong: #171717;
+  --mp-border: #e5e5e5;
+  --mp-header: rgba(246, 246, 246, 0.85);
+  --mp-field: #ffffff;
+  --mp-panel: #ffffff;
+  --mp-hover: #f0f0f0;
+  --mp-accent: #262626;
+  --mp-highlight: rgba(0, 0, 0, 0.05);
   position: fixed;
   top: 16px;
   left: 16px;
@@ -60,11 +80,11 @@ const Panel = styled.div`
   max-width: calc(100vw - 32px);
   display: flex;
   flex-direction: column;
-  background: #1a1b2e;
-  border: 1px solid #2e3058;
+  background: var(--mp-panel);
+  border: 1px solid var(--mp-border);
   border-radius: 14px;
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
-  color: #e6e8ff;
+  color: var(--mp-text);
   font-family: Arial, sans-serif;
   overflow: hidden;
   z-index: 320;
@@ -75,14 +95,14 @@ const Header = styled.div`
   align-items: center;
   gap: 8px;
   padding: 10px 12px;
-  border-bottom: 1px solid #2e3058;
-  background: #12132099;
+  border-bottom: 1px solid var(--mp-border);
+  background: var(--mp-header);
 
   .title {
     flex: 1;
     font-size: 15px;
     font-weight: 600;
-    color: #c8d0ff;
+    color: var(--mp-strong);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -90,7 +110,7 @@ const Header = styled.div`
 
   .subtitle {
     font-size: 11px;
-    color: #8a90c2;
+    color: var(--mp-muted);
   }
 `
 
@@ -101,7 +121,7 @@ const Body = styled.div`
   padding: 8px;
 
   &::-webkit-scrollbar { width: 4px; }
-  &::-webkit-scrollbar-thumb { background: #3a3d6a; border-radius: 4px; }
+  &::-webkit-scrollbar-thumb { background: #d4d4d4; border-radius: 4px; }
 `
 
 const SectionTitle = styled.div`
@@ -110,7 +130,7 @@ const SectionTitle = styled.div`
   font-weight: 700;
   letter-spacing: 0.6px;
   text-transform: uppercase;
-  color: #8a90c2;
+  color: var(--mp-muted);
 `
 
 const ListButton = styled.button`
@@ -122,13 +142,13 @@ const ListButton = styled.button`
   border: none;
   border-radius: 8px;
   background: transparent;
-  color: #e6e8ff;
+  color: var(--mp-text);
   font-size: 14px;
   text-align: left;
   cursor: pointer;
 
-  &:hover { background: #232645; }
-  &:focus-visible { outline: 2px solid #5b6fcc; outline-offset: -2px; }
+  &:hover { background: var(--mp-hover); }
+  &:focus-visible { outline: 2px solid var(--mp-accent); outline-offset: -2px; }
 
   .label {
     flex: 1;
@@ -162,7 +182,7 @@ const Unread = styled.span<{ $mention?: boolean }>`
   line-height: 20px;
   text-align: center;
   color: #fff;
-  background: ${(p) => (p.$mention ? '#d9534f' : '#5b6fcc')};
+  background: ${(p) => (p.$mention ? '#d9534f' : 'var(--mp-accent)')};
 `
 
 const AddRow = styled.div`
@@ -171,21 +191,21 @@ const AddRow = styled.div`
   gap: 6px;
   margin: 4px 8px;
   padding: 4px 8px;
-  border: 1px dashed #2e3058;
+  border: 1px dashed var(--mp-border);
   border-radius: 8px;
-  color: #c8d0ff;
+  color: var(--mp-strong);
   font-size: 13px;
 
   input {
     flex: 1;
-    color: #e6e8ff;
+    color: var(--mp-text);
   }
 `
 
 const Empty = styled.div`
   padding: 12px 10px;
   font-size: 13px;
-  color: #8a90c2;
+  color: var(--mp-muted);
   line-height: 1.4;
 `
 
@@ -195,7 +215,7 @@ const MessageRow = styled.div<{ $highlight?: boolean }>`
   padding: 6px 8px;
   margin: 2px 0;
   border-radius: 8px;
-  background: ${(p) => (p.$highlight ? 'rgba(91, 111, 204, 0.22)' : 'transparent')};
+  background: ${(p) => (p.$highlight ? 'var(--mp-highlight)' : 'transparent')};
 
   .body {
     min-width: 0;
@@ -204,12 +224,12 @@ const MessageRow = styled.div<{ $highlight?: boolean }>`
 
   .meta {
     font-size: 12px;
-    color: #8a90c2;
+    color: var(--mp-muted);
     margin-bottom: 2px;
   }
 
   .author {
-    color: #c8d0ff;
+    color: var(--mp-strong);
     font-weight: 600;
     margin-right: 6px;
   }
@@ -227,21 +247,21 @@ const Composer = styled.div`
   align-items: center;
   gap: 6px;
   padding: 8px 10px;
-  border-top: 1px solid #2e3058;
-  background: #12132099;
+  border-top: 1px solid var(--mp-border);
+  background: var(--mp-header);
 
   .input {
     flex: 1;
     padding: 6px 10px;
     border-radius: 10px;
-    background: #222639;
-    border: 1px solid #2e3058;
-    color: #e6e8ff;
+    background: var(--mp-field);
+    border: 1px solid var(--mp-border);
+    color: var(--mp-text);
     font-size: 14px;
   }
 
   .input:focus-within {
-    border-color: #5b6fcc;
+    border-color: var(--mp-accent);
   }
 `
 
@@ -389,7 +409,7 @@ export default function MessagesPanel({ embedded = false, pane }: { embedded?: b
       <Header>
         {activeConv && !embedded && (
           <Tooltip title="Back to conversations">
-            <IconButton size="small" onClick={back} aria-label="Back to conversations" sx={{ color: '#c8d0ff' }}>
+            <IconButton size="small" onClick={back} aria-label="Back to conversations" sx={{ color: 'var(--mp-strong)' }}>
               <ArrowBackIcon fontSize="small" />
             </IconButton>
           </Tooltip>
@@ -400,7 +420,7 @@ export default function MessagesPanel({ embedded = false, pane }: { embedded?: b
         </div>
         {!embedded && (
           <Tooltip title="Close messages">
-            <IconButton size="small" onClick={close} aria-label="Close messages" sx={{ color: '#c8d0ff' }}>
+            <IconButton size="small" onClick={close} aria-label="Close messages" sx={{ color: 'var(--mp-strong)' }}>
               <CloseIcon fontSize="small" />
             </IconButton>
           </Tooltip>
@@ -432,7 +452,7 @@ export default function MessagesPanel({ embedded = false, pane }: { embedded?: b
               onBlur={() => dispatch(setFocused(false))}
               placeholder="New channel name"
               inputProps={{ 'aria-label': 'New channel name' }}
-              sx={{ fontSize: 13, color: '#e6e8ff' }}
+              sx={{ fontSize: 13, color: 'var(--mp-text)' }}
             />
           </AddRow>
 
@@ -452,10 +472,6 @@ export default function MessagesPanel({ embedded = false, pane }: { embedded?: b
             )
           })}
         </Body>
-      )}
-
-      {embedded && pane === 'conversation' && !activeConv && (
-        <Empty>Pick a channel or a person to start chatting.</Empty>
       )}
 
       {showConversation && activeConv && (
@@ -494,12 +510,12 @@ export default function MessagesPanel({ embedded = false, pane }: { embedded?: b
                 onBlur={() => dispatch(setFocused(false))}
                 placeholder={activeConv.kind === 'room' ? `Message #${activeConv.title}` : `Message ${activeConv.title}`}
                 inputProps={{ 'aria-label': `Message ${activeConv.title}`, maxLength: 1000 }}
-                sx={{ fontSize: 14, color: '#e6e8ff' }}
+                sx={{ fontSize: 14, color: 'var(--mp-text)' }}
               />
             </div>
             <Tooltip title="Send">
               <span>
-                <IconButton size="small" onClick={send} disabled={!draft.trim()} aria-label="Send message" sx={{ color: '#c8d0ff' }}>
+                <IconButton size="small" onClick={send} disabled={!draft.trim()} aria-label="Send message" sx={{ color: 'var(--mp-strong)' }}>
                   <SendIcon fontSize="small" />
                 </IconButton>
               </span>

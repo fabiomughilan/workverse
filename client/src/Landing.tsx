@@ -1,3 +1,4 @@
+import '@fontsource-variable/geist'
 import React from 'react'
 import styled, { createGlobalStyle } from 'styled-components'
 import VideocamOutlined from '@mui/icons-material/VideocamOutlined'
@@ -24,23 +25,23 @@ const GlobalStyle = createGlobalStyle`
 `
 
 const Page = styled.div`
-  --color-bg: #222639;
-  --color-bg-deep: #1a1d2e;
-  --color-surface: rgba(34, 38, 57, 0.8);
-  --color-border: #2e3354;
-  --color-border-strong: #3a3d60;
-  --color-text: #e6e9ff;
-  --color-text-muted: #aab2d8;
-  --color-text-subtle: #8a92bd;
-  --color-primary: #3559d4;
-  --color-primary-hover: #4a6fe0;
-  --color-accent: #42eacb;
-  --color-focus: #42eacb;
+  --color-bg: #fafafa;
+  --color-bg-deep: #f2f2f2;
+  --color-surface: #ffffff;
+  --color-border: #e5e5e5;
+  --color-border-strong: #d4d4d4;
+  --color-text: #0a0a0a;
+  --color-text-muted: #525252;
+  --color-text-subtle: #737373;
+  --color-primary: #262626;
+  --color-primary-hover: #404040;
+  --color-accent: #0a0a0a;
+  --color-focus: #0a0a0a;
 
   min-height: 100vh;
-  background: radial-gradient(circle at top, #2a3050 0%, var(--color-bg) 55%, var(--color-bg-deep) 100%);
+  background: var(--color-bg);
   color: var(--color-text);
-  font-family: Roboto, -apple-system, 'Segoe UI', Arial, sans-serif;
+  font-family: 'Geist Variable', system-ui, -apple-system, 'Segoe UI', Arial, sans-serif;
   font-size: 16px;
   line-height: 1.6;
 
@@ -78,7 +79,7 @@ const Header = styled.header`
   position: sticky;
   top: 0;
   z-index: 50;
-  background: rgba(34, 38, 57, 0.85);
+  background: rgba(250, 250, 250, 0.85);
   backdrop-filter: blur(10px);
   border-bottom: 1px solid transparent;
   transition: border-color 0.15s;
@@ -151,7 +152,7 @@ const PrimaryButton = styled.a`
   border-radius: 999px;
   font-weight: 500;
   font-size: 16px;
-  box-shadow: 0 8px 24px rgba(66, 109, 234, 0.35);
+  box-shadow: none;
   transition: transform 0.15s, background 0.15s;
 
   &:hover {
@@ -244,7 +245,7 @@ const Figure = styled.figure`
   aspect-ratio: 16 / 10;
   border-radius: 14px;
   border: 1px dashed var(--color-border-strong);
-  background: linear-gradient(160deg, rgba(66, 109, 234, 0.12), rgba(66, 224, 203, 0.06)), var(--color-bg-deep);
+  background: var(--color-bg-deep);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -316,7 +317,7 @@ const IconBadge = styled.span`
   width: 44px;
   height: 44px;
   border-radius: 12px;
-  background: rgba(66, 224, 203, 0.1);
+  background: rgba(0, 0, 0, 0.05);
   border: 1px solid var(--color-border);
   color: var(--color-accent);
   margin-bottom: 16px;

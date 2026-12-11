@@ -8,6 +8,8 @@ import CalendarMonthOutlinedIcon from '@mui/icons-material/CalendarMonthOutlined
 import MeetingRoomOutlinedIcon from '@mui/icons-material/MeetingRoomOutlined'
 import SwapHorizIcon from '@mui/icons-material/SwapHoriz'
 import LogoutIcon from '@mui/icons-material/Logout'
+import logo from '../images/logo.png'
+import { quiver } from '../theme/quiver'
 
 export type ShellSection = 'chat' | 'team' | 'meetings' | 'office'
 
@@ -23,44 +25,54 @@ const Root = styled.div`
   inset: 0;
   z-index: 10;
   display: flex;
-  background: #161829;
-  color: #e6e8ff;
-  font-family: Arial, sans-serif;
+  background: ${quiver.background};
+  color: ${quiver.foreground};
+  font-family: ${quiver.font};
 `
 
 const Rail = styled.nav`
-  width: 76px;
+  width: 4.75rem;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
-  padding: 12px 0;
-  background: #0f1020;
-  border-right: 1px solid #2e3058;
+  gap: 0.25rem;
+  padding: 0.75rem 0;
+  background: ${quiver.sidebar};
+  border-right: 1px solid ${quiver.border};
+
+  .brand {
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: ${quiver.radius.md};
+    margin-bottom: 0.75rem;
+    object-fit: cover;
+  }
 `
 
 const RailButton = styled.button<{ $active: boolean }>`
-  width: 64px;
-  padding: 8px 0;
+  width: 4rem;
+  padding: 0.5rem 0 0.375rem;
   border: none;
-  border-radius: 10px;
-  background: ${(p) => (p.$active ? '#26294a' : 'transparent')};
-  color: ${(p) => (p.$active ? '#41efc9' : '#aab0d6')};
+  border-radius: ${quiver.radius.md};
+  background: ${(p) => (p.$active ? quiver.accent : 'transparent')};
+  color: ${(p) => (p.$active ? quiver.accentForeground : quiver.mutedForeground)};
   cursor: pointer;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
-  font-size: 11px;
+  gap: 0.25rem;
+  font: inherit;
+  font-size: 0.75rem;
+  line-height: 1;
 
   &:hover {
-    background: #1f2140;
-    color: #e6e8ff;
+    background: ${quiver.accent};
+    color: ${quiver.accentForeground};
   }
 
   &:focus-visible {
-    outline: 2px solid #41efc9;
+    outline: 2px solid ${quiver.ring};
     outline-offset: 2px;
   }
 `
@@ -70,23 +82,31 @@ const RailSpacer = styled.div`
 `
 
 const ListPane = styled.aside`
-  width: 280px;
+  width: 17.5rem;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
   min-height: 0;
-  background: #1a1c33;
-  border-right: 1px solid #2e3058;
+  background: ${quiver.sidebar};
+  border-right: 1px solid ${quiver.border};
 `
 
 const ListHeader = styled.header`
-  padding: 16px;
-  border-bottom: 1px solid #2e3058;
-  font-size: 15px;
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  padding: 1rem 1rem 0.75rem;
+  border-bottom: 1px solid ${quiver.border};
+
+  .label {
+    font-size: 0.75rem;
+    color: ${quiver.mutedForeground};
+  }
+
+  .name {
+    font-size: 1rem;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 `
 
 const Main = styled.main`
@@ -100,20 +120,22 @@ const Main = styled.main`
 const TopBar = styled.header`
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 12px 20px;
-  border-bottom: 1px solid #2e3058;
-  background: #1a1c33;
+  padding: 1rem 1.5rem;
+  border-bottom: 1px solid ${quiver.border};
+  background: ${quiver.card};
 
   h2 {
     margin: 0;
-    font-size: 18px;
+    font-size: 1.25rem;
     font-weight: 600;
+    line-height: 1.2;
   }
 
   .meta {
-    color: #aab0d6;
-    font-size: 13px;
+    margin-top: 0.125rem;
+    color: ${quiver.mutedForeground};
+    font-size: 0.75rem;
+    line-height: 1.1rem;
   }
 `
 
@@ -123,6 +145,33 @@ const Body = styled.div`
   overflow: auto;
   display: flex;
   flex-direction: column;
+`
+
+// An empty view: one sentence of context and one clear next action.
+export const ShellEmptyState = styled.div`
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  padding: 2rem;
+  text-align: center;
+
+  h3 {
+    margin: 0;
+    font-size: 1.25rem;
+    font-weight: 600;
+    line-height: 1.2;
+  }
+
+  p {
+    margin: 0 0 0.5rem;
+    max-width: 28rem;
+    color: ${quiver.mutedForeground};
+    font-size: 0.875rem;
+    line-height: 1.5;
+  }
 `
 
 interface Props {
@@ -140,10 +189,12 @@ interface Props {
 export default function TeamShell({ section, onSectionChange, teamName, role, list, onSwitchTeam, onSignOut, children }: Props) {
   const current = SECTIONS.find((s) => s.id === section) ?? SECTIONS[0]
   const roleLabel = role === 'member' ? '' : ` · ${role}`
+  const railIcon = { color: quiver.mutedForeground }
 
   return (
     <Root>
       <Rail aria-label="Workspace">
+        <img className="brand" src={logo} alt="Workverse" />
         {SECTIONS.map((s) => (
           <RailButton
             key={s.id}
@@ -158,12 +209,12 @@ export default function TeamShell({ section, onSectionChange, teamName, role, li
         ))}
         <RailSpacer />
         <Tooltip title="Switch team" placement="right">
-          <IconButton aria-label="Switch team" onClick={onSwitchTeam} sx={{ color: '#aab0d6' }}>
+          <IconButton aria-label="Switch team" onClick={onSwitchTeam} sx={railIcon}>
             <SwapHorizIcon />
           </IconButton>
         </Tooltip>
         <Tooltip title="Sign out" placement="right">
-          <IconButton aria-label="Sign out" onClick={onSignOut} sx={{ color: '#aab0d6' }}>
+          <IconButton aria-label="Sign out" onClick={onSignOut} sx={railIcon}>
             <LogoutIcon />
           </IconButton>
         </Tooltip>
@@ -171,7 +222,10 @@ export default function TeamShell({ section, onSectionChange, teamName, role, li
 
       {list !== undefined && (
         <ListPane aria-label={`${current.heading} list`}>
-          <ListHeader>{teamName}</ListHeader>
+          <ListHeader>
+            <div className="label">Team</div>
+            <div className="name">{teamName}</div>
+          </ListHeader>
           {list}
         </ListPane>
       )}

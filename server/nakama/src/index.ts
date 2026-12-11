@@ -7,7 +7,7 @@ import {
 import { rpcCreateMeeting, rpcListMeetings, rpcCancelMeeting, rpcJoinMeeting } from './meetings'
 import {
   rpcCreateTeam, rpcListMyTeams, rpcJoinTeam, rpcListTeamMembers,
-  rpcSetMemberRole, rpcRemoveMember, rpcResetInviteCode, requireMember,
+  rpcSetMemberRole, rpcRemoveMember, rpcResetInviteCode, rpcSetTeamMap, requireMember, mapIdOfTeam,
 } from './teams'
 
 const PROFILE_COLLECTION = 'player_profiles'
@@ -41,6 +41,7 @@ const rpcFindOrCreatePublic: nkruntime.RpcFunction = (ctx, logger, nk, payload) 
     description: 'For making friends and familiarizing yourself with the controls',
     isPublic: 'true',
     teamId: teamId,
+    mapId: mapIdOfTeam(nk, teamId),
   })
   logger.info(`Created public match: ${matchId}`)
   return JSON.stringify({ matchId: matchId })
@@ -51,7 +52,7 @@ const rpcCreateCustomMatch: nkruntime.RpcFunction = (ctx, logger, nk, payload) =
   const data = JSON.parse(payload) as { name: string; description: string; password?: string; teamId?: string }
   const teamId = data.teamId ?? ''
   requireMember(nk, teamId, ctx.userId)
-  const params: Record<string, string> = { name: data.name, description: data.description, isPublic: 'false', teamId: teamId }
+  const params: Record<string, string> = { name: data.name, description: data.description, isPublic: 'false', teamId: teamId, mapId: mapIdOfTeam(nk, teamId) }
   if (data.password) params.password = nk.bcryptHash(data.password)
   const matchId = nk.matchCreate('workverse', params)
   logger.info(`Created custom match: ${matchId}`)
@@ -130,6 +131,7 @@ function InitModule(
   initializer.registerRpc('set_member_role', rpcSetMemberRole)
   initializer.registerRpc('remove_member', rpcRemoveMember)
   initializer.registerRpc('reset_invite_code', rpcResetInviteCode)
+  initializer.registerRpc('set_team_map', rpcSetTeamMap)
 
   logger.info('Workverse Nakama module loaded')
 }

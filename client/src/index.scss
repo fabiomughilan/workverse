@@ -52,7 +52,7 @@ body {
 * {
   &:hover {
     &::-webkit-scrollbar-thumb {
-      background: #eee;
+      background: #d4d4d4;
     }
   }
 
@@ -62,17 +62,17 @@ body {
   }
 
   &::-webkit-scrollbar-track {
-    background: rgba(#333, 0.2);
+    background: rgba(0, 0, 0, 0.05);
     border-radius: 3px;
   }
 
   &::-webkit-scrollbar-corner {
-    background: rgba(#333, 0.2);
+    background: rgba(0, 0, 0, 0.05);
   }
 
   &::-webkit-scrollbar-thumb {
     transition: background 0.1s;
-    background: rgba(#eee, 0.8);
+    background: rgba(0, 0, 0, 0.2);
     border-radius: 3px;
   }
 }

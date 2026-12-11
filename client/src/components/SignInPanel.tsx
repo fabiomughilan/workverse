@@ -16,13 +16,13 @@ const Form = styled.form`
 
 const Title = styled.h1`
   font-size: 24px;
-  color: #eee;
+  color: #0a0a0a;
   text-align: center;
   margin: 0;
 `
 
 const Hint = styled.p`
-  color: #aaa;
+  color: #737373;
   font-size: 14px;
   margin: 0;
   text-align: center;
@@ -31,7 +31,7 @@ const Hint = styled.p`
 const SwitchMode = styled.button`
   background: none;
   border: none;
-  color: #33ac96;
+  color: #262626;
   cursor: pointer;
   font: inherit;
   padding: 0;

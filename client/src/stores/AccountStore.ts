@@ -8,6 +8,7 @@ export interface TeamSummary {
   inviteCode: string
   createdBy: string
   createdAt: number
+  mapId?: string
 }
 
 export interface MyTeam {
@@ -19,6 +20,7 @@ export interface CurrentTeam {
   id: string
   name: string
   role: TeamRole
+  mapId?: string
 }
 
 export type AuthStatus = 'unknown' | 'signedOut' | 'signedIn'

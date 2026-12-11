@@ -26,12 +26,12 @@ const StatusChip = styled.div<{ $borderColor: string }>`
   display: flex;
   align-items: center;
   gap: 8px;
-  background: #222639;
+  background: #ffffff;
   border: 2px solid ${(p) => p.$borderColor};
   border-radius: 20px;
   padding: 5px 12px;
   cursor: pointer;
-  color: #eee;
+  color: #0a0a0a;
   font-size: 13px;
   font-family: Arial, sans-serif;
   box-shadow: 0 2px 6px rgba(0,0,0,0.4);
@@ -56,10 +56,10 @@ const JobTitleBadge = styled.div`
   display: flex;
   align-items: center;
   gap: 5px;
-  background: #222639cc;
+  background: rgba(255, 255, 255, 0.8);
   border-radius: 10px;
   padding: 2px 8px;
-  color: #aaa;
+  color: #737373;
   font-size: 11px;
   font-family: Arial, sans-serif;
 `
@@ -103,7 +103,7 @@ export default function StatusBar() {
     <Container>
       {myJobTitle && (
         <JobTitleBadge>
-          <WorkIcon sx={{ fontSize: 11, color: '#888' }} />
+          <WorkIcon sx={{ fontSize: 11, color: '#737373' }} />
           {myJobTitle}
         </JobTitleBadge>
       )}

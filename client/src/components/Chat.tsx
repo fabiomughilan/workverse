@@ -39,8 +39,8 @@ const Panel = styled.div`
   border-radius: 14px;
   overflow: hidden;
   box-shadow: 0 8px 32px rgba(0,0,0,0.5);
-  background: #1a1b2e;
-  border: 1px solid #2e3058;
+  background: #ffffff;
+  border: 1px solid #e5e5e5;
 `
 
 const ChatHeader = styled.div`
@@ -48,12 +48,12 @@ const ChatHeader = styled.div`
   align-items: center;
   justify-content: space-between;
   padding: 10px 14px;
-  background: #12132099;
+  background: rgba(246, 246, 246, 0.85);
   backdrop-filter: blur(4px);
-  border-bottom: 1px solid #2e3058;
+  border-bottom: 1px solid #e5e5e5;
 
   .title {
-    color: #c8d0ff;
+    color: #171717;
     font-size: 14px;
     font-weight: 600;
     letter-spacing: 0.3px;
@@ -67,7 +67,7 @@ const MessagesArea = styled.div`
   scroll-behavior: smooth;
 
   &::-webkit-scrollbar { width: 4px; }
-  &::-webkit-scrollbar-thumb { background: #3a3d6a; border-radius: 4px; }
+  &::-webkit-scrollbar-thumb { background: #d4d4d4; border-radius: 4px; }
 `
 
 const MessageGroup = styled.div`
@@ -78,7 +78,7 @@ const MessageGroup = styled.div`
   border-radius: 8px;
   transition: background 0.15s;
 
-  &:hover { background: #ffffff08; }
+  &:hover { background: rgba(0, 0, 0, 0.03); }
 `
 
 const AuthorDot = styled.div<{ color: string }>`
@@ -121,13 +121,13 @@ const AuthorName = styled.span<{ color: string }>`
 
 const Timestamp = styled.span`
   font-size: 10px;
-  color: #555975;
+  color: #a3a3a3;
 `
 
 const MessageText = styled.p`
   margin: 0;
   font-size: 13px;
-  color: #d4d8f0;
+  color: #262626;
   line-height: 1.45;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
@@ -136,7 +136,7 @@ const MessageText = styled.p`
 const NoticeText = styled.p`
   margin: 0;
   font-size: 11px;
-  color: #555975;
+  color: #a3a3a3;
   font-style: italic;
   line-height: 1.4;
   text-align: center;
@@ -147,7 +147,7 @@ const InputWrapper = styled.form`
   display: flex;
   align-items: center;
   padding: 8px 10px;
-  border-top: 1px solid #2e3058;
+  border-top: 1px solid #e5e5e5;
   gap: 4px;
 `
 
@@ -158,12 +158,12 @@ const StyledInput = styled(InputBase)`
   input {
     padding: 6px 10px;
     border-radius: 8px;
-    background: #12132070;
-    color: #d4d8f0;
-    border: 1px solid #2e3058;
+    background: rgba(246, 246, 246, 0.6);
+    color: #262626;
+    border: 1px solid #e5e5e5;
 
-    &::placeholder { color: #555975; }
-    &:focus { border-color: #5b6fcc; }
+    &::placeholder { color: #a3a3a3; }
+    &:focus { border-color: #262626; }
   }
 `
 
@@ -315,7 +315,7 @@ export default function Chat() {
         <ChatHeader>
           <span className="title">💬 Office Chat</span>
           <IconButton size="small" onClick={() => dispatch(setShowChat(false))}>
-            <CloseIcon sx={{ fontSize: 16, color: '#888' }} />
+            <CloseIcon sx={{ fontSize: 16, color: '#737373' }} />
           </IconButton>
         </ChatHeader>
 
@@ -355,7 +355,7 @@ export default function Chat() {
             }}
           />
           <IconButton size="small" onClick={() => setShowEmojiPicker((v) => !v)}>
-            <InsertEmoticonIcon sx={{ fontSize: 18, color: showEmojiPicker ? '#5b6fcc' : '#888' }} />
+            <InsertEmoticonIcon sx={{ fontSize: 18, color: showEmojiPicker ? '#262626' : '#737373' }} />
           </IconButton>
         </InputWrapper>
       </Panel>

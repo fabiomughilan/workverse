@@ -130,7 +130,7 @@ export default function MeetingsDialog({ onClose, embedded = false }: Props & { 
 
         {loading && <Typography color="text.secondary">Loading meetings…</Typography>}
         {!loading && meetings.length === 0 && (
-          <Typography color="text.secondary">No upcoming meetings. Schedule one below.</Typography>
+          <Typography color="text.secondary">No upcoming meetings yet.</Typography>
         )}
 
         <Stack spacing={2} divider={<Divider flexItem />}>
@@ -224,8 +224,8 @@ export default function MeetingsDialog({ onClose, embedded = false }: Props & { 
 
   if (embedded) {
     return (
-      <Box sx={{ p: 2, height: '100%', overflowY: 'auto' }}>
-        <Typography variant="h6" sx={{ mb: 2 }}>Scheduled meetings</Typography>
+      <Box sx={{ p: 3, height: '100%', overflowY: 'auto', maxWidth: 720 }}>
+        <Typography variant="h5" sx={{ mb: 2, fontWeight: 600 }}>Scheduled meetings</Typography>
         {content}
       </Box>
     )

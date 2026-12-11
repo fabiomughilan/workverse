@@ -28,7 +28,7 @@ const Wrapper = styled.form`
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
-  background: #222639;
+  background: #ffffff;
   border-radius: 16px;
   padding: 36px 60px;
   box-shadow: 0px 0px 5px #0000006f;
@@ -37,7 +37,7 @@ const Wrapper = styled.form`
 const Title = styled.p`
   margin: 5px;
   font-size: 20px;
-  color: #c2c2c2;
+  color: #525252;
   text-align: center;
 `
 
@@ -53,7 +53,7 @@ const RoomName = styled.div`
 
   h3 {
     font-size: 24px;
-    color: #eee;
+    color: #0a0a0a;
   }
 `
 
@@ -63,7 +63,7 @@ const RoomDescription = styled.div`
   overflow-wrap: anywhere;
   overflow-y: auto;
   font-size: 16px;
-  color: #c2c2c2;
+  color: #525252;
   display: flex;
   justify-content: center;
 `
@@ -71,7 +71,7 @@ const RoomDescription = styled.div`
 const SubTitle = styled.h3`
   width: 160px;
   font-size: 16px;
-  color: #eee;
+  color: #0a0a0a;
   text-align: center;
 `
 
@@ -95,7 +95,7 @@ const Left = styled.div`
   .swiper-slide {
     width: 160px;
     height: 220px;
-    background: #dbdbe0;
+    background: #e5e5e5;
     display: flex;
     justify-content: center;
     align-items: center;

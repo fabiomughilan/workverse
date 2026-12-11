@@ -9,11 +9,14 @@ import Divider from '@mui/material/Divider'
 import Typography from '@mui/material/Typography'
 import Stack from '@mui/material/Stack'
 import Box from '@mui/material/Box'
+import TextField from '@mui/material/TextField'
+import MenuItem from '@mui/material/MenuItem'
 
 import phaserGame from '../PhaserGame'
 import Bootstrap from '../scenes/Bootstrap'
 import { useAppSelector } from '../hooks'
 import type { TeamMember } from '../services/Network'
+import { MAP_TEMPLATES, templateById } from '../maps/templates'
 
 interface Props {
   onClose: () => void
@@ -68,6 +71,11 @@ export default function TeamSettingsDialog({ onClose, embedded = false }: Props)
     }
   }
 
+  const changeMap = (mapId: string) => {
+    const name = templateById(mapId).name
+    return act(() => network().setTeamMap(teamId, mapId), `Map saved as ${name}. The office uses it once everyone has left the current room.`)
+  }
+
   const resetCode = () =>
     act(() => network().resetInviteCode(teamId), 'A new invite code is ready. The old code no longer works.')
 
@@ -113,6 +121,25 @@ export default function TeamSettingsDialog({ onClose, embedded = false }: Props)
 
           {canInvite && (
             <>
+              <Typography variant="subtitle2">Office map</Typography>
+              <TextField
+                select
+                size="small"
+                value={templateById(currentTeam?.mapId).id}
+                onChange={(e) => changeMap(e.target.value)}
+                disabled={busy}
+                color="secondary"
+                helperText={templateById(currentTeam?.mapId).description}
+                sx={{ maxWidth: 320 }}
+              >
+                {MAP_TEMPLATES.map((t) => (
+                  <MenuItem key={t.id} value={t.id}>
+                    {t.name}
+                  </MenuItem>
+                ))}
+              </TextField>
+              <Divider />
+
               <Typography variant="subtitle2">Invite code</Typography>
               <Typography variant="body2" sx={{ fontFamily: 'monospace', fontSize: 18, letterSpacing: 2 }}>
                 {inviteCode || 'Not available'}

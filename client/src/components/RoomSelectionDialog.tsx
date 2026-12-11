@@ -1,5 +1,4 @@
 import React, { ReactNode, useState, useEffect } from 'react'
-import logo from '../images/logo.png'
 import styled from 'styled-components'
 import Button from '@mui/material/Button'
 import IconButton from '@mui/material/IconButton'
@@ -8,8 +7,10 @@ import LinearProgress from '@mui/material/LinearProgress'
 import Alert from '@mui/material/Alert'
 import Snackbar from '@mui/material/Snackbar'
 import useMediaQuery from '@mui/material/useMediaQuery'
+import { ThemeProvider } from '@mui/material/styles'
 import HelpOutlineIcon from '@mui/icons-material/HelpOutlined'
 import ArrowBackIcon from '@mui/icons-material/ArrowBack'
+import { quiver, quiverMuiTheme } from '../theme/quiver'
 
 import { CustomRoomTable } from './CustomRoomTable'
 import { CreateRoomForm } from './CreateRoomForm'
@@ -17,10 +18,12 @@ import MeetingsDialog from './MeetingsDialog'
 import SignInPanel from './SignInPanel'
 import TeamSettingsDialog from './TeamSettingsDialog'
 import TeamPickerPanel from './TeamPickerPanel'
-import TeamShell, { ShellSection } from './TeamShell'
+import TeamShell, { ShellSection, ShellEmptyState } from './TeamShell'
 import MessagesPanel from './MessagesPanel'
 import { useAppSelector, useAppDispatch } from '../hooks'
-import { setActiveConversation } from '../stores/MessagesStore'
+import {
+  ensureConversation, setActiveConversation, STARTER_CHANNELS, roomKey, roomTarget,
+} from '../stores/MessagesStore'
 
 import phaserGame from '../PhaserGame'
 import Bootstrap from '../scenes/Bootstrap'
@@ -37,10 +40,11 @@ const Backdrop = styled.div`
 `
 
 const Wrapper = styled.div`
-  background: #222639;
-  border-radius: 16px;
-  padding: 36px 60px;
-  box-shadow: 0px 0px 5px #0000006f;
+  background: ${quiver.card};
+  color: ${quiver.cardForeground};
+  border-radius: ${quiver.radius['2xl']};
+  padding: 2.25rem 3.75rem;
+  box-shadow: ${quiver.panelEdge};
 `
 
 const CustomRoomWrapper = styled.div`
@@ -76,26 +80,13 @@ const TitleWrapper = styled.div`
 `
 
 const Title = styled.h1`
-  font-size: 24px;
-  color: #eee;
+  font-size: 1.5rem;
+  font-weight: 600;
+  color: ${quiver.foreground};
   text-align: center;
 `
 
-const Content = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-  margin: 20px 0;
-  align-items: center;
-  justify-content: center;
-
-  img {
-    border-radius: 8px;
-    height: 120px;
-  }
-`
-
-// Office section content, centred in the shell's main pane.
+// Office section: the custom room views sit centred in the main pane.
 const OfficePane = styled.div`
   flex: 1;
   display: flex;
@@ -104,13 +95,23 @@ const OfficePane = styled.div`
   padding: 24px;
 `
 
+const Actions = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+`
+
 const ProgressBarWrapper = styled.div`
   display: flex;
   flex-direction: column;
   align-items: center;
 
   h3 {
-    color: #33ac96;
+    margin: 0 0 0.75rem;
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: ${quiver.mutedForeground};
   }
 `
 
@@ -119,13 +120,13 @@ const ProgressBar = styled(LinearProgress)`
 `
 
 const BackRow = styled.div`
-  padding: 8px 12px;
-  border-bottom: 1px solid #2e3058;
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid ${quiver.border};
 `
 
 const noop = () => {}
 
-export default function RoomSelectionDialog() {
+function RoomSelectionInner() {
   const [section, setSection] = useState<ShellSection>('chat')
   const [showCustomRoom, setShowCustomRoom] = useState(false)
   const [showCreateRoomForm, setShowCreateRoomForm] = useState(false)
@@ -199,6 +200,21 @@ export default function RoomSelectionDialog() {
 
   const network = () => (phaserGame.scene.keys.bootstrap as Bootstrap).network
 
+  // Opens the team's General channel from the empty chat view.
+  const openGeneral = () => {
+    if (!currentTeamId) return
+    const general = STARTER_CHANNELS[0]
+    const info = {
+      key: roomKey(currentTeamId, general.slug),
+      kind: 'room' as const,
+      title: general.title,
+      target: roomTarget(currentTeamId, general.slug),
+    }
+    dispatch(ensureConversation(info))
+    dispatch(setActiveConversation(info.key))
+    network().openConversation(info)
+  }
+
   const snackbars = (
     <>
       <Snackbar
@@ -246,12 +262,22 @@ export default function RoomSelectionDialog() {
     if (section === 'chat') {
       if (!narrow) {
         list = <MessagesPanel embedded pane="list" />
-        body = <MessagesPanel embedded pane="conversation" />
+        body = activeChatKey ? (
+          <MessagesPanel embedded pane="conversation" />
+        ) : (
+          <ShellEmptyState>
+            <h3>Start a conversation</h3>
+            <p>Channels are shared with your whole team. Direct messages are private between two people.</p>
+            <Button variant="contained" color="secondary" onClick={openGeneral}>
+              Open General
+            </Button>
+          </ShellEmptyState>
+        )
       } else if (activeChatKey) {
         body = (
           <>
             <BackRow>
-              <Button size="small" color="secondary" startIcon={<ArrowBackIcon />} onClick={() => dispatch(setActiveConversation(null))}>
+              <Button size="small" color="inherit" startIcon={<ArrowBackIcon />} onClick={() => dispatch(setActiveConversation(null))}>
                 Channels
               </Button>
             </BackRow>
@@ -307,20 +333,21 @@ export default function RoomSelectionDialog() {
       )
     } else {
       body = (
-        <OfficePane>
-          <Content>
-            <img src={logo} alt="logo" />
-            <Button variant="contained" color="secondary" onClick={handleConnect}>
-              Connect to public lobby
+        <ShellEmptyState>
+          <h3>Your office</h3>
+          <p>Walk around with your team and step up to someone to talk. Join the public office, or find a room for a private conversation.</p>
+          <Button variant="contained" color="secondary" onClick={handleConnect}>
+            Join the office
+          </Button>
+          <Actions>
+            <Button variant="outlined" color="inherit" onClick={() => setShowCustomRoom(true)}>
+              Find or create a room
             </Button>
-            <Button variant="outlined" color="secondary" onClick={() => setShowCustomRoom(true)}>
-              Create/find custom rooms
-            </Button>
-            <Button variant="outlined" color="secondary" onClick={() => setSection('meetings')}>
+            <Button variant="text" color="inherit" onClick={() => setSection('meetings')}>
               Scheduled meetings
             </Button>
-          </Content>
-        </OfficePane>
+          </Actions>
+        </ShellEmptyState>
       )
     }
 
@@ -359,5 +386,14 @@ export default function RoomSelectionDialog() {
         {!lobbyJoined && authStatus !== 'signedOut' && progress}
       </Backdrop>
     </>
+  )
+}
+
+// The signed-in workspace and the sign-in cards use the QuiverAI theme.
+export default function RoomSelectionDialog() {
+  return (
+    <ThemeProvider theme={quiverMuiTheme}>
+      <RoomSelectionInner />
+    </ThemeProvider>
   )
 }

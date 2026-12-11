@@ -2,11 +2,13 @@ import React, { useState } from 'react'
 import styled from 'styled-components'
 import Button from '@mui/material/Button'
 import TextField from '@mui/material/TextField'
+import MenuItem from '@mui/material/MenuItem'
 import Alert from '@mui/material/Alert'
 
 import { useAppSelector } from '../hooks'
 import phaserGame from '../PhaserGame'
 import Bootstrap from '../scenes/Bootstrap'
+import { DEFAULT_MAP_ID, MAP_TEMPLATES, templateById } from '../maps/templates'
 
 const Wrapper = styled.div`
   display: flex;
@@ -17,7 +19,7 @@ const Wrapper = styled.div`
 
 const Title = styled.h1`
   font-size: 24px;
-  color: #eee;
+  color: #0a0a0a;
   text-align: center;
   margin: 0;
 `
@@ -30,7 +32,7 @@ const Section = styled.section`
 
 const SectionTitle = styled.h2`
   font-size: 16px;
-  color: #ccc;
+  color: #525252;
   margin: 0;
 `
 
@@ -50,11 +52,11 @@ const TeamRow = styled.li`
   gap: 12px;
   padding: 10px 12px;
   border-radius: 8px;
-  background: #1a1d2c;
-  color: #eee;
+  background: #f6f6f6;
+  color: #0a0a0a;
 
   .role {
-    color: #aaa;
+    color: #737373;
     font-size: 13px;
     margin-left: 8px;
   }
@@ -79,6 +81,7 @@ function messageOf(e: unknown): string {
 export default function TeamPickerPanel() {
   const teams = useAppSelector((state) => state.account.teams)
   const [newName, setNewName] = useState('')
+  const [newMapId, setNewMapId] = useState(DEFAULT_MAP_ID)
   const [code, setCode] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -107,7 +110,7 @@ export default function TeamPickerPanel() {
       return
     }
     run(async () => {
-      const { team } = await network().createTeam(name)
+      const { team } = await network().createTeam(name, newMapId)
       await network().selectTeam(team.id)
     })
   }
@@ -186,6 +189,22 @@ export default function TeamPickerPanel() {
             Create
           </Button>
         </Row>
+        <TextField
+          select
+          label="Map"
+          value={newMapId}
+          onChange={(e) => setNewMapId(e.target.value)}
+          color="secondary"
+          size="small"
+          fullWidth
+          helperText={templateById(newMapId).description}
+        >
+          {MAP_TEMPLATES.map((t) => (
+            <MenuItem key={t.id} value={t.id}>
+              {t.name}
+            </MenuItem>
+          ))}
+        </TextField>
       </Section>
 
       <Footer>

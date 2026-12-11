@@ -160,7 +160,7 @@ export default class WebRTC {
         height: 96px;
         border-radius: 10px;
         object-fit: cover;
-        border: 2px solid #2e3058;
+        border: 2px solid #e5e5e5;
         background: #0a0b14;
         display: block;
       }

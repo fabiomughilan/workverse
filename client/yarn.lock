@@ -237,6 +237,11 @@
   resolved "https://registry.yarnpkg.com/@emotion/weak-memoize/-/weak-memoize-0.4.0.tgz#5e13fac887f08c44f76b0ccaf3370eb00fec9bb6"
   integrity sha512-snKqtPW01tN0ui7yu9rGv69aJXr/a/Ywvl11sUjNtEcRc+ng/mQriFL0wLXMef74iHa/EkftbDzU9F8iFbH+zg==
 
+"@fontsource-variable/geist@5.3.1":
+  version "5.3.1"
+  resolved "https://registry.yarnpkg.com/@fontsource-variable/geist/-/geist-5.3.1.tgz#0c641eefc57403c88417e00e1d1091d901ee1e4d"
+  integrity sha512-s87HOQJ5W0CjbcUleorSPFCZHs/P8i/a3Pl/OWU6U0LAKJAY01HuwVe2JRshu0agZCQnuf8SYDZDp0RuBWN38w==
+
 "@heroiclabs/nakama-js@2.8.0":
   version "2.8.0"
   resolved "https://registry.yarnpkg.com/@heroiclabs/nakama-js/-/nakama-js-2.8.0.tgz#3e4b086696236ba608cde38882e30450149e82d1"
