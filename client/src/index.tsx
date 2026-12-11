@@ -13,7 +13,7 @@ const container = document.getElementById('root')
 const root = createRoot(container!)
 
 const showLanding =
-  window.location.pathname === '/' && !new URLSearchParams(window.location.search).has('room')
+  window.location.pathname === '/' && !new URLSearchParams(window.location.search).has('room') && !new URLSearchParams(window.location.search).has('meeting')
 
 if (showLanding) {
   root.render(

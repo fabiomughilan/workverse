@@ -182,6 +182,10 @@ declare namespace nkruntime {
     storageWrite(objectsData: StorageWriteRequest[]): void
     storageRead(objectIds: StorageReadRequest[]): StorageObject[]
     storageDelete(objectIds: StorageDeleteRequest[]): void
+    storageList(userId: string, collection: string, limit: number, cursor?: string): { objects: StorageObject[]; cursor?: string }
+
+    // Misc
+    uuidv4(): string
 
     // Crypto
     bcryptHash(input: string): string

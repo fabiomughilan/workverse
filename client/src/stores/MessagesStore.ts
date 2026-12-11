@@ -42,25 +42,29 @@ export const STARTER_CHANNELS = [
   { slug: 'random', title: 'Random' },
 ]
 
-export const CHANNELS_STORAGE_KEY = 'workverse_channels'
+// Custom channels are remembered per team.
+export function channelsStorageKey(teamId: string) {
+  return `workverse_channels:${teamId}`
+}
 
 export interface ChannelEntry { slug: string; title: string }
 
-export function readChannelList(): ChannelEntry[] {
+export function readChannelList(teamId: string): ChannelEntry[] {
   try {
-    const raw = localStorage.getItem(CHANNELS_STORAGE_KEY)
+    const raw = localStorage.getItem(channelsStorageKey(teamId))
     return raw ? (JSON.parse(raw) as ChannelEntry[]) : []
   } catch {
     return []
   }
 }
 
-export function roomKey(slug: string) {
-  return `room:${slug}`
+// Channels are scoped to a team, so each team has its own General, Standup, and Random.
+export function roomKey(teamId: string, slug: string) {
+  return `room:${teamId}:${slug}`
 }
 
-export function roomTarget(slug: string) {
-  return `workverse-${slug}`
+export function roomTarget(teamId: string, slug: string) {
+  return `workverse-${teamId}-${slug}`
 }
 
 function mentionsMe(text: string, myName: string) {

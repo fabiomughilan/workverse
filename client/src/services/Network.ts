@@ -18,6 +18,8 @@ import { setLobbyJoined, setJoinedRoomData, setAvailableRooms } from '../stores/
 import { pushChatMessage, pushPlayerJoinedMessage, pushPlayerLeftMessage } from '../stores/ChatStore'
 import { addToast } from '../stores/ToastStore'
 import { setWhiteboardUrls } from '../stores/WhiteboardStore'
+import type { MeetingItem } from '../utils/meetings'
+import { setAuthStatus, setMyTeams, setCurrentTeam, MyTeam, TeamRole, TeamSummary } from '../stores/AccountStore'
 import { ChatItem, ConversationInfo, ensureConversation, receiveMessage, setChannelId, setHistory, STARTER_CHANNELS, readChannelList, roomKey, roomTarget } from '../stores/MessagesStore'
 
 function toChatItem(m: any): ChatItem {
@@ -79,6 +81,15 @@ function decode(data: string | Uint8Array): any {
   return JSON.parse(new TextDecoder().decode(data))
 }
 
+const SESSION_KEY = 'workverse_session'
+const LAST_TEAM_KEY = 'workverse_last_team'
+
+export interface TeamMember {
+  userId: string
+  role: TeamRole
+  name: string
+}
+
 export default class Network {
   private nakamaClient: Client
   private session!: Session
@@ -93,7 +104,7 @@ export default class Network {
 
   constructor() {
     this.nakamaClient = new Client(SERVER_KEY, SERVER_HOST, SERVER_PORT, USE_SSL)
-    this.connect()
+    this.restoreSession().catch(() => store.dispatch(setAuthStatus('signedOut')))
     phaserEvents.on(Event.MY_PLAYER_NAME_CHANGE, this.updatePlayerName, this)
     phaserEvents.on(Event.MY_PLAYER_TEXTURE_CHANGE, this.updatePlayer, this)
     phaserEvents.on(Event.PLAYER_DISCONNECTED, this.playerStreamDisconnect, this)
@@ -101,8 +112,49 @@ export default class Network {
     phaserEvents.on(Event.MY_PLAYER_JOB_TITLE_CHANGE, this.updateJobTitle, this)
   }
 
-  private async connect() {
-    this.session = await this.nakamaClient.authenticateDevice(getDeviceId(), true)
+  private async restoreSession() {
+    const saved = localStorage.getItem(SESSION_KEY)
+    if (!saved) {
+      store.dispatch(setAuthStatus('signedOut'))
+      return
+    }
+    try {
+      const { token, refreshToken } = JSON.parse(saved) as { token: string; refreshToken: string }
+      const now = Date.now() / 1000
+      let session = Session.restore(token, refreshToken)
+      if (session.isexpired(now)) {
+        if (session.isrefreshexpired(now)) throw new Error('Session expired')
+        session = await this.nakamaClient.sessionRefresh(session)
+        this.saveSession(session)
+      }
+      this.session = session
+    } catch {
+      localStorage.removeItem(SESSION_KEY)
+      store.dispatch(setAuthStatus('signedOut'))
+      return
+    }
+    await this.startSocket()
+  }
+
+  private saveSession(session: Session) {
+    localStorage.setItem(SESSION_KEY, JSON.stringify({ token: session.token, refreshToken: session.refresh_token }))
+  }
+
+  // Signs in with email and password. Creates the account when `create` is true.
+  async signIn(email: string, password: string, create: boolean) {
+    const session = await this.nakamaClient.authenticateEmail(email, password, create)
+    this.session = session
+    this.saveSession(session)
+    await this.startSocket()
+  }
+
+  signOut() {
+    localStorage.removeItem(SESSION_KEY)
+    localStorage.removeItem(LAST_TEAM_KEY)
+    window.location.reload()
+  }
+
+  private async startSocket() {
     this.socket = this.nakamaClient.createSocket(USE_SSL)
 
     this.socket.onmatchdata = (matchData) => {
@@ -124,15 +176,80 @@ export default class Network {
     await this.socket.connect(this.session, false)
     this.mySessionId = this.session.user_id!
     store.dispatch(setSessionId(this.mySessionId))
-    this.joinStarterChannels()
 
     // Load saved profile and populate store for LoginDialog auto-fill
     await this.loadProfileFromServer()
+    await this.loadMyTeams()
 
+    const lastTeam = localStorage.getItem(LAST_TEAM_KEY)
+    if (lastTeam && store.getState().account.teams.some((t) => t.team.id === lastTeam)) {
+      await this.selectTeam(lastTeam)
+    }
+
+    // Signed in only once the team step is settled, so the picker never flashes in.
+    store.dispatch(setAuthStatus('signedIn'))
+    store.dispatch(setLobbyJoined(true))
+  }
+
+  // ─── Teams ────────────────────────────────────────────────────────────────
+
+  async loadMyTeams() {
+    const result = await this.nakamaClient.rpc(this.session, 'list_my_teams', {})
+    store.dispatch(setMyTeams(parsePayload<MyTeam[]>(result.payload, [])))
+  }
+
+  // Makes a team the current one: its office, channels, and meetings load from here.
+  async selectTeam(teamId: string) {
+    const entry = store.getState().account.teams.find((t) => t.team.id === teamId)
+    if (!entry) throw new Error('You are not a member of that team')
+    store.dispatch(setCurrentTeam({ id: entry.team.id, name: entry.team.name, role: entry.role }))
+    localStorage.setItem(LAST_TEAM_KEY, teamId)
+    this.joinStarterChannels(teamId)
+    if (this.listPollTimer) clearInterval(this.listPollTimer)
     await this.refreshRoomList()
     this.listPollTimer = setInterval(() => this.refreshRoomList(), 3000)
+  }
 
-    store.dispatch(setLobbyJoined(true))
+  // Forgets the current team so the team picker shows again.
+  clearCurrentTeam() {
+    if (this.listPollTimer) clearInterval(this.listPollTimer)
+    this.listPollTimer = undefined
+    localStorage.removeItem(LAST_TEAM_KEY)
+    store.dispatch(setCurrentTeam(null))
+  }
+
+  async createTeam(name: string) {
+    const result = await this.nakamaClient.rpc(this.session, 'create_team', { name })
+    const { team, role } = parsePayload<{ team: TeamSummary; role: TeamRole }>(result.payload, {} as any)
+    await this.loadMyTeams()
+    return { team, role }
+  }
+
+  async joinTeam(code: string) {
+    const result = await this.nakamaClient.rpc(this.session, 'join_team', { code })
+    const { team } = parsePayload<{ team: TeamSummary; role: TeamRole }>(result.payload, {} as any)
+    await this.loadMyTeams()
+    return team
+  }
+
+  async listTeamMembers(teamId: string): Promise<TeamMember[]> {
+    const result = await this.nakamaClient.rpc(this.session, 'list_team_members', { teamId })
+    return parsePayload<TeamMember[]>(result.payload, [])
+  }
+
+  async setMemberRole(teamId: string, userId: string, role: 'admin' | 'member') {
+    await this.nakamaClient.rpc(this.session, 'set_member_role', { teamId, userId, role })
+  }
+
+  async removeMember(teamId: string, userId: string) {
+    await this.nakamaClient.rpc(this.session, 'remove_member', { teamId, userId })
+  }
+
+  async resetInviteCode(teamId: string): Promise<TeamSummary> {
+    const result = await this.nakamaClient.rpc(this.session, 'reset_invite_code', { teamId })
+    const team = parsePayload<TeamSummary>(result.payload, {} as TeamSummary)
+    await this.loadMyTeams()
+    return team
   }
 
   private async loadProfileFromServer() {
@@ -160,9 +277,17 @@ export default class Network {
     }
   }
 
+  private requireTeamId(): string {
+    const teamId = store.getState().account.currentTeam?.id
+    if (!teamId) throw new Error('Choose a team first')
+    return teamId
+  }
+
   private async refreshRoomList() {
+    const teamId = store.getState().account.currentTeam?.id
+    if (!teamId) return
     try {
-      const result = await this.nakamaClient.rpc(this.session, 'list_custom_matches', {})
+      const result = await this.nakamaClient.rpc(this.session, 'list_custom_matches', { teamId })
       const rooms: Array<{ roomId: string; clients: number; metadata: any }> = parsePayload(result.payload, [])
       store.dispatch(
         setAvailableRooms(
@@ -175,7 +300,7 @@ export default class Network {
   }
 
   async joinOrCreatePublic() {
-    const result = await this.nakamaClient.rpc(this.session, 'find_or_create_public', {})
+    const result = await this.nakamaClient.rpc(this.session, 'find_or_create_public', { teamId: this.requireTeamId() })
     const { matchId } = parsePayload<{ matchId: string }>(result.payload, { matchId: '' })
     await this.joinMatch(matchId)
   }
@@ -186,7 +311,7 @@ export default class Network {
 
   async createCustom(roomData: IRoomData) {
     const { name, description, password } = roomData
-    const result = await this.nakamaClient.rpc(this.session, 'create_custom_match', { name, description, password })
+    const result = await this.nakamaClient.rpc(this.session, 'create_custom_match', { name, description, password, teamId: this.requireTeamId() })
     const { matchId } = parsePayload<{ matchId: string }>(result.payload, { matchId: '' })
     await this.joinMatch(matchId)
   }
@@ -373,6 +498,29 @@ export default class Network {
     await this.joinMatch(matchId)
   }
 
+  // Scheduled meetings. The server returns only meetings that have not ended or been cancelled.
+  async listMeetings(): Promise<MeetingItem[]> {
+    const result = await this.nakamaClient.rpc(this.session, 'list_meetings', { teamId: this.requireTeamId() })
+    return parsePayload<MeetingItem[]>(result.payload, [])
+  }
+
+  async createMeeting(input: { title: string; description: string; startsAt: number; durationMin: number }): Promise<MeetingItem> {
+    const result = await this.nakamaClient.rpc(this.session, 'create_meeting', { ...input, teamId: this.requireTeamId() })
+    return parsePayload<MeetingItem>(result.payload, {} as MeetingItem)
+  }
+
+  async cancelMeeting(id: string): Promise<void> {
+    await this.nakamaClient.rpc(this.session, 'cancel_meeting', { id })
+  }
+
+  // Joins the meeting's room, creating it on first join.
+  async joinMeeting(id: string): Promise<void> {
+    const result = await this.nakamaClient.rpc(this.session, 'join_meeting', { id })
+    const { roomId } = parsePayload<{ roomId: string }>(result.payload, { roomId: '' })
+    if (!roomId) throw new Error('Could not open the meeting room')
+    await this.joinById(roomId)
+  }
+
   // Joins a channel once. Joined channels deliver new messages in realtime, even when not open.
   private joinChannel(info: ConversationInfo & { target: string }): Promise<string> {
     const existing = this.channelJoins.get(info.key)
@@ -389,12 +537,12 @@ export default class Network {
     return join
   }
 
-  private joinStarterChannels() {
+  private joinStarterChannels(teamId: string) {
     const seen = new Set<string>()
-    for (const c of [...STARTER_CHANNELS, ...readChannelList()]) {
+    for (const c of [...STARTER_CHANNELS, ...readChannelList(teamId)]) {
       if (seen.has(c.slug)) continue
       seen.add(c.slug)
-      this.joinChannel({ key: roomKey(c.slug), kind: 'room', title: c.title, target: roomTarget(c.slug) }).catch(() => {})
+      this.joinChannel({ key: roomKey(teamId, c.slug), kind: 'room', title: c.title, target: roomTarget(teamId, c.slug) }).catch(() => {})
     }
   }
 

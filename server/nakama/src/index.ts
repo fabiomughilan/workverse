@@ -4,13 +4,32 @@ import {
   matchInit, matchJoinAttempt, matchJoin, matchLeave,
   matchLoop, matchTerminate, matchSignal, MatchState,
 } from './match'
+import { rpcCreateMeeting, rpcListMeetings, rpcCancelMeeting, rpcJoinMeeting } from './meetings'
+import {
+  rpcCreateTeam, rpcListMyTeams, rpcJoinTeam, rpcListTeamMembers,
+  rpcSetMemberRole, rpcRemoveMember, rpcResetInviteCode, requireMember,
+} from './teams'
 
 const PROFILE_COLLECTION = 'player_profiles'
 const PROFILE_KEY = 'profile'
 
-const rpcFindOrCreatePublic: nkruntime.RpcFunction = (_ctx, logger, nk, _payload) => {
-  const matches = nk.matchList(10, true, undefined, 0, 100, '*')
-  const pub = matches.find((m) => {
+function teamIdFrom(payload: string | undefined): string {
+  if (!payload) throw new Error('Missing payload')
+  const data = JSON.parse(payload) as { teamId?: string }
+  if (!data.teamId) throw new Error('Choose a team first')
+  return data.teamId
+}
+
+function matchesForTeam(nk: nkruntime.Nakama, teamId: string) {
+  return nk.matchList(10, true, undefined, 0, 100, '*').filter((m) => {
+    try { return JSON.parse(m.label ?? '{}').teamId === teamId } catch { return false }
+  })
+}
+
+const rpcFindOrCreatePublic: nkruntime.RpcFunction = (ctx, logger, nk, payload) => {
+  const teamId = teamIdFrom(payload)
+  requireMember(nk, teamId, ctx.userId)
+  const pub = matchesForTeam(nk, teamId).find((m) => {
     try { return JSON.parse(m.label ?? '{}').public === true } catch { return false }
   })
   if (pub) {
@@ -21,24 +40,28 @@ const rpcFindOrCreatePublic: nkruntime.RpcFunction = (_ctx, logger, nk, _payload
     name: 'Public Lobby',
     description: 'For making friends and familiarizing yourself with the controls',
     isPublic: 'true',
+    teamId: teamId,
   })
   logger.info(`Created public match: ${matchId}`)
   return JSON.stringify({ matchId: matchId })
 }
 
-const rpcCreateCustomMatch: nkruntime.RpcFunction = (_ctx, logger, nk, payload) => {
+const rpcCreateCustomMatch: nkruntime.RpcFunction = (ctx, logger, nk, payload) => {
   if (!payload) throw new Error('Missing payload')
-  const data = JSON.parse(payload) as { name: string; description: string; password?: string }
-  const params: Record<string, string> = { name: data.name, description: data.description, isPublic: 'false' }
+  const data = JSON.parse(payload) as { name: string; description: string; password?: string; teamId?: string }
+  const teamId = data.teamId ?? ''
+  requireMember(nk, teamId, ctx.userId)
+  const params: Record<string, string> = { name: data.name, description: data.description, isPublic: 'false', teamId: teamId }
   if (data.password) params.password = nk.bcryptHash(data.password)
   const matchId = nk.matchCreate('workverse', params)
   logger.info(`Created custom match: ${matchId}`)
   return JSON.stringify({ matchId: matchId })
 }
 
-const rpcListCustomMatches: nkruntime.RpcFunction = (_ctx, _logger, nk, _payload) => {
-  const matches = nk.matchList(10, true, undefined, 0, 100, '*')
-  const custom = matches
+const rpcListCustomMatches: nkruntime.RpcFunction = (ctx, _logger, nk, payload) => {
+  const teamId = teamIdFrom(payload)
+  requireMember(nk, teamId, ctx.userId)
+  const custom = matchesForTeam(nk, teamId)
     .filter((m) => {
       try { return JSON.parse(m.label ?? '{}').public !== true } catch { return false }
     })
@@ -96,6 +119,17 @@ function InitModule(
   initializer.registerRpc('list_custom_matches', rpcListCustomMatches)
   initializer.registerRpc('save_profile', rpcSaveProfile)
   initializer.registerRpc('load_profile', rpcLoadProfile)
+  initializer.registerRpc('create_meeting', rpcCreateMeeting)
+  initializer.registerRpc('list_meetings', rpcListMeetings)
+  initializer.registerRpc('cancel_meeting', rpcCancelMeeting)
+  initializer.registerRpc('join_meeting', rpcJoinMeeting)
+  initializer.registerRpc('create_team', rpcCreateTeam)
+  initializer.registerRpc('list_my_teams', rpcListMyTeams)
+  initializer.registerRpc('join_team', rpcJoinTeam)
+  initializer.registerRpc('list_team_members', rpcListTeamMembers)
+  initializer.registerRpc('set_member_role', rpcSetMemberRole)
+  initializer.registerRpc('remove_member', rpcRemoveMember)
+  initializer.registerRpc('reset_invite_code', rpcResetInviteCode)
 
   logger.info('Workverse Nakama module loaded')
 }
