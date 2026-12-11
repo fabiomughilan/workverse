@@ -5,9 +5,9 @@ import React from 'react'
 import styled, { keyframes } from 'styled-components'
 import useMediaQuery from '@mui/material/useMediaQuery'
 
-// Looping background video from the Aura spec. Muted and inline, so it can autoplay.
-export const AURA_VIDEO =
-  'https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20260508_064122_c4750c0e-7476-4b44-94a2-a85a65c63bf2.mp4'
+// Looping background video, re-encoded from the Aura spec's clip to 1280x720 with no audio
+// (about 600 KB, down from 16.5 MB). Served from the app itself, so it loads with the page.
+export const AURA_VIDEO = '/media/aura-backdrop.mp4'
 
 export const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)'
 
