@@ -81,8 +81,11 @@ const RailButton = styled.button<{ $active: boolean }>`
   padding: 0.5rem 0 0.375rem;
   border: none;
   border-radius: ${quiver.radius.md};
-  background: ${(p) => (p.$active ? quiver.brandSoft : 'transparent')};
-  color: ${(p) => (p.$active ? quiver.brand : quiver.mutedForeground)};
+  /* Active item: a frosted glass tile with a light rim, not a coloured fill. */
+  background: ${(p) => (p.$active ? 'rgba(255, 255, 255, 0.08)' : 'transparent')};
+  backdrop-filter: ${(p) => (p.$active ? 'blur(10px) saturate(1.2)' : 'none')};
+  box-shadow: ${(p) => (p.$active ? 'inset 0 0 0 1px rgba(255, 255, 255, 0.14), inset 0 1px 1px rgba(255, 255, 255, 0.12)' : 'none')};
+  color: ${(p) => (p.$active ? quiver.foreground : quiver.mutedForeground)};
   cursor: pointer;
   display: flex;
   flex-direction: column;
