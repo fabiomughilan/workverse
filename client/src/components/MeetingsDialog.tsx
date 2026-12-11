@@ -10,6 +10,7 @@ import Alert from '@mui/material/Alert'
 import Divider from '@mui/material/Divider'
 import Typography from '@mui/material/Typography'
 import Stack from '@mui/material/Stack'
+import Box from '@mui/material/Box'
 
 import phaserGame from '../PhaserGame'
 import Bootstrap from '../scenes/Bootstrap'
@@ -34,7 +35,7 @@ interface Props {
   onClose: () => void
 }
 
-export default function MeetingsDialog({ onClose }: Props) {
+export default function MeetingsDialog({ onClose, embedded = false }: Props & { embedded?: boolean }) {
   const myUserId = useAppSelector((state) => state.user.sessionId)
   const myRole = useAppSelector((state) => state.account.currentTeam?.role ?? 'member')
   // Organizers, and team owners and admins, can cancel a meeting.
@@ -122,10 +123,8 @@ export default function MeetingsDialog({ onClose }: Props) {
     }
   }
 
-  return (
-    <Dialog open onClose={onClose} fullWidth maxWidth="sm" aria-labelledby="meetings-title">
-      <DialogTitle id="meetings-title">Scheduled meetings</DialogTitle>
-      <DialogContent dividers>
+  const content = (
+    <>
         {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
         {notice && !error && <Alert severity="success" sx={{ mb: 2 }} onClose={() => setNotice(null)}>{notice}</Alert>}
 
@@ -220,7 +219,22 @@ export default function MeetingsDialog({ onClose }: Props) {
             </Stack>
           </Stack>
         )}
-      </DialogContent>
+    </>
+  )
+
+  if (embedded) {
+    return (
+      <Box sx={{ p: 2, height: '100%', overflowY: 'auto' }}>
+        <Typography variant="h6" sx={{ mb: 2 }}>Scheduled meetings</Typography>
+        {content}
+      </Box>
+    )
+  }
+
+  return (
+    <Dialog open onClose={onClose} fullWidth maxWidth="sm" aria-labelledby="meetings-title">
+      <DialogTitle id="meetings-title">Scheduled meetings</DialogTitle>
+      <DialogContent dividers>{content}</DialogContent>
       <DialogActions>
         <Button onClick={onClose}>Close</Button>
       </DialogActions>

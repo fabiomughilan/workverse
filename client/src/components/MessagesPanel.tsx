@@ -39,6 +39,18 @@ function slugify(name: string) {
 
 // ─── Styled ────────────────────────────────────────────────────────────────
 
+// Embedded in the shell's main pane: fills its container instead of floating.
+const EmbeddedPanel = styled.div`
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  background: transparent;
+  color: #e6e8ff;
+  font-family: Arial, sans-serif;
+`
+
 const Panel = styled.div`
   position: fixed;
   top: 16px;
@@ -243,12 +255,16 @@ function network(): Network {
   return (phaserGame.scene.keys.bootstrap as Bootstrap).network
 }
 
-export default function MessagesPanel() {
+// In the shell, the channel list and the conversation sit in separate columns: pane picks one.
+export default function MessagesPanel({ embedded = false, pane }: { embedded?: boolean; pane?: 'list' | 'conversation' }) {
   const dispatch = useAppDispatch()
   const open = useAppSelector((state) => state.messages.open)
   const activeKey = useAppSelector((state) => state.messages.activeKey)
   const conversations = useAppSelector((state) => state.messages.conversations)
   const loggedIn = useAppSelector((state) => state.user.loggedIn)
+  const lobbyJoined = useAppSelector((state) => state.room.lobbyJoined)
+  // Chat works from the lobby shell as well as inside the game.
+  const online = embedded ? lobbyJoined : loggedIn
   const myUserId = useAppSelector((state) => state.user.sessionId)
   const myName = useAppSelector((state) => state.user.savedProfile?.name ?? '')
   const playerUserIdMap = useAppSelector((state) => state.user.playerUserIdMap)
@@ -260,6 +276,7 @@ export default function MessagesPanel() {
   const [draft, setDraft] = useState('')
   const [newChannel, setNewChannel] = useState('')
   const messagesEndRef = useRef<HTMLDivElement>(null)
+  const Container = embedded ? EmbeddedPanel : Panel
 
   const allChannels = useMemo(() => {
     const seen = new Set<string>()
@@ -294,16 +311,19 @@ export default function MessagesPanel() {
 
   // Join DM channels with people in the office so their messages arrive in realtime.
   useEffect(() => {
-    if (!loggedIn || people.length === 0) return
+    if (!online || people.length === 0) return
     network().joinDirectMessages(people)
-  }, [loggedIn, people])
+  }, [online, people])
 
   // Each team keeps its own custom channels.
   useEffect(() => {
     setChannels(readChannelList(teamId))
   }, [teamId])
 
-  if (!loggedIn || !open) return null
+  if (!online || (!embedded && !open)) return null
+
+  const showList = embedded ? pane !== 'conversation' : !activeConv
+  const showConversation = embedded ? pane === 'conversation' && !!activeConv : !!activeConv
 
   const openChannel = (entry: ChannelEntry) => {
     const info = { key: roomKey(teamId, entry.slug), kind: 'room' as const, title: entry.title, target: roomTarget(teamId, entry.slug) }
@@ -364,9 +384,10 @@ export default function MessagesPanel() {
   }
 
   return (
-    <Panel role="dialog" aria-label="Messages" onKeyDown={onKeyDown}>
+    <Container role={embedded ? 'region' : 'dialog'} aria-label="Messages" onKeyDown={onKeyDown}>
+      {(!embedded || (pane === 'conversation' && !!activeConv)) && (
       <Header>
-        {activeConv && (
+        {activeConv && !embedded && (
           <Tooltip title="Back to conversations">
             <IconButton size="small" onClick={back} aria-label="Back to conversations" sx={{ color: '#c8d0ff' }}>
               <ArrowBackIcon fontSize="small" />
@@ -377,14 +398,17 @@ export default function MessagesPanel() {
           {activeConv ? (activeConv.kind === 'room' ? `# ${activeConv.title}` : activeConv.title) : 'Messages'}
           {!activeConv && <div className="subtitle">Channels and direct messages</div>}
         </div>
-        <Tooltip title="Close messages">
-          <IconButton size="small" onClick={close} aria-label="Close messages" sx={{ color: '#c8d0ff' }}>
-            <CloseIcon fontSize="small" />
-          </IconButton>
-        </Tooltip>
+        {!embedded && (
+          <Tooltip title="Close messages">
+            <IconButton size="small" onClick={close} aria-label="Close messages" sx={{ color: '#c8d0ff' }}>
+              <CloseIcon fontSize="small" />
+            </IconButton>
+          </Tooltip>
+        )}
       </Header>
+      )}
 
-      {!activeConv && (
+      {showList && (
         <Body>
           <SectionTitle>Channels</SectionTitle>
           {allChannels.map((c) => {
@@ -430,7 +454,11 @@ export default function MessagesPanel() {
         </Body>
       )}
 
-      {activeConv && (
+      {embedded && pane === 'conversation' && !activeConv && (
+        <Empty>Pick a channel or a person to start chatting.</Empty>
+      )}
+
+      {showConversation && activeConv && (
         <>
           <Body>
             {activeConv.messages.length === 0 && (
@@ -479,6 +507,6 @@ export default function MessagesPanel() {
           </Composer>
         </>
       )}
-    </Panel>
+    </Container>
   )
 }
