@@ -24,6 +24,10 @@ export const quiver = {
   sidebar: 'oklch(0.9731 0 0)',
   surface: 'oklch(0.9792 0 0)',
   destructive: 'oklch(0.5647 0.2074 32.9864)',
+  // Accent: primary actions, active states and focus. Text stays ink.
+  brand: 'oklch(0.5461 0.2152 262.8809)',
+  brandForeground: 'oklch(1 0 0)',
+  brandSoft: 'oklch(0.9705 0.0142 254.6042)',
   success: 'oklch(0.59 0.13 150)',
   successSoft: 'oklch(0.965 0.03 155)',
   info: 'oklch(0.5461 0.2152 262.8809)',
@@ -57,22 +61,24 @@ export const quiverHex = {
   accentForeground: '#171717',
   border: '#e5e5e5',
   sidebar: '#f6f6f6',
+  brand: '#2563eb',
+  brandSoft: '#eff6ff',
   destructive: '#d42c02',
   success: '#389252',
   info: '#2563eb',
   warning: '#451a03',
 } as const
 
-// MUI theme for the signed-in workspace. `secondary` is set to the primary
-// ink, not teal, so existing `color="secondary"` buttons pick up the new look.
+// MUI theme for the signed-in workspace. `primary` and `secondary` are the blue
+// accent, so existing `color="secondary"` buttons pick up the accent.
 export const quiverMuiTheme = createTheme({
   palette: {
     mode: 'light',
     background: { default: quiverHex.background, paper: quiverHex.card },
     text: { primary: quiverHex.foreground, secondary: quiverHex.mutedForeground },
     divider: quiverHex.border,
-    primary: { main: quiverHex.primary, contrastText: quiverHex.primaryForeground },
-    secondary: { main: quiverHex.primary, contrastText: quiverHex.primaryForeground },
+    primary: { main: quiverHex.brand, contrastText: quiverHex.primaryForeground },
+    secondary: { main: quiverHex.brand, contrastText: quiverHex.primaryForeground },
     error: { main: quiverHex.destructive },
     success: { main: quiverHex.success },
     info: { main: quiverHex.info },
