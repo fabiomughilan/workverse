@@ -163,7 +163,7 @@ const StyledInput = styled(InputBase)`
     border: 1px solid #e5e5e5;
 
     &::placeholder { color: #a3a3a3; }
-    &:focus { border-color: #262626; }
+    &:focus { border-color: #2563eb; }
   }
 `
 

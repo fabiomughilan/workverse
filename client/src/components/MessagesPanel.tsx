@@ -49,7 +49,7 @@ const EmbeddedPanel = styled.div`
   --mp-field: #ffffff;
   --mp-panel: #ffffff;
   --mp-hover: #f0f0f0;
-  --mp-accent: #262626;
+  --mp-accent: #2563eb;
   --mp-highlight: rgba(0, 0, 0, 0.05);
   display: flex;
   flex-direction: column;
@@ -70,7 +70,7 @@ const Panel = styled.div`
   --mp-field: #ffffff;
   --mp-panel: #ffffff;
   --mp-hover: #f0f0f0;
-  --mp-accent: #262626;
+  --mp-accent: #2563eb;
   --mp-highlight: rgba(0, 0, 0, 0.05);
   position: fixed;
   top: 16px;

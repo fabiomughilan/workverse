@@ -79,8 +79,8 @@ const RailButton = styled.button<{ $active: boolean }>`
   padding: 0.5rem 0 0.375rem;
   border: none;
   border-radius: ${quiver.radius.md};
-  background: ${(p) => (p.$active ? quiver.accent : 'transparent')};
-  color: ${(p) => (p.$active ? quiver.accentForeground : quiver.mutedForeground)};
+  background: ${(p) => (p.$active ? quiver.brandSoft : 'transparent')};
+  color: ${(p) => (p.$active ? quiver.brand : quiver.mutedForeground)};
   cursor: pointer;
   display: flex;
   flex-direction: column;
