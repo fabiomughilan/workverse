@@ -19,13 +19,14 @@
 
     <title>Workverse</title>
     <style>
-      /* Layering: React UI sits above the game canvas, which fills the page or the office pane. */
-      #root {
+      /* Layering: React UI sits above the game canvas, which fills the page or the office pane.
+         Only the game route is fixed to the viewport; the landing page scrolls normally. */
+      body:not(.landing) #root {
         position: fixed;
         inset: 0;
         z-index: 1;
       }
-      #phaser-container {
+      body:not(.landing) #phaser-container {
         position: fixed;
         inset: 0;
         z-index: 0;

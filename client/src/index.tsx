@@ -10,6 +10,7 @@ const showLanding =
   window.location.pathname === '/' && !new URLSearchParams(window.location.search).has('room') && !new URLSearchParams(window.location.search).has('meeting')
 
 if (showLanding) {
+  document.body.classList.add('landing')
   root.render(
     <React.StrictMode>
       <Landing />
