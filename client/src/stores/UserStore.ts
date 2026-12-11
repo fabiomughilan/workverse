@@ -32,6 +32,7 @@ export const userSlice = createSlice({
     currentZone: null as { id: string; label: string } | null,
     playerStatusMap: {} as Record<string, string>,
     playerJobTitleMap: {} as Record<string, string>,
+    playerUserIdMap: {} as Record<string, string>,
   },
   reducers: {
     toggleBackgroundMode: (state) => {
@@ -77,9 +78,13 @@ export const userSlice = createSlice({
     setPlayerJobTitle: (state, action: PayloadAction<{ id: string; jobTitle: string }>) => {
       state.playerJobTitleMap[action.payload.id] = action.payload.jobTitle
     },
+    setPlayerUserId: (state, action: PayloadAction<{ id: string; userId: string }>) => {
+      state.playerUserIdMap[action.payload.id] = action.payload.userId
+    },
     removePlayerData: (state, action: PayloadAction<string>) => {
       delete state.playerStatusMap[action.payload]
       delete state.playerJobTitleMap[action.payload]
+      delete state.playerUserIdMap[action.payload]
     },
   },
 })
@@ -98,6 +103,7 @@ export const {
   setCurrentZone,
   setPlayerStatus,
   setPlayerJobTitle,
+  setPlayerUserId,
   removePlayerData,
 } = userSlice.actions
 

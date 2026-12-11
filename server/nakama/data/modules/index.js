@@ -79,6 +79,7 @@ var matchJoinAttempt = (_ctx, _logger, nk, _dispatcher, _tick, state, _presence,
 var matchJoin = (_ctx, _logger, _nk, dispatcher, _tick, state, presences) => {
   for (const p of presences) {
     state.players[p.sessionId] = {
+      userId: p.userId,
       name: "",
       x: 705,
       y: 500,

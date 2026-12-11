@@ -29,6 +29,7 @@ export const OpCode = {
 } as const
 
 export interface PlayerState {
+  userId: string
   name: string
   x: number
   y: number
@@ -94,7 +95,7 @@ export const matchJoinAttempt: nkruntime.MatchJoinAttemptFunction<MatchState> = 
 export const matchJoin: nkruntime.MatchJoinFunction<MatchState> = (_ctx, _logger, _nk, dispatcher, _tick, state, presences) => {
   for (const p of presences) {
     state.players[p.sessionId] = {
-      name: '', x: 705, y: 500, anim: 'adam_idle_down',
+      userId: p.userId, name: '', x: 705, y: 500, anim: 'adam_idle_down',
       readyToConnect: false, videoConnected: false,
       status: 'available', jobTitle: '',
     }

@@ -16,9 +16,12 @@ import ArrowRightIcon from '@mui/icons-material/ArrowRight'
 import GitHubIcon from '@mui/icons-material/GitHub'
 import VideogameAssetIcon from '@mui/icons-material/VideogameAsset'
 import VideogameAssetOffIcon from '@mui/icons-material/VideogameAssetOff'
+import ChatOutlinedIcon from '@mui/icons-material/ChatOutlined'
+import Badge from '@mui/material/Badge'
 
 import { BackgroundMode } from '../../../types/BackgroundMode'
 import { setShowJoystick, toggleBackgroundMode } from '../stores/UserStore'
+import { setMessagesOpen } from '../stores/MessagesStore'
 import { useAppSelector, useAppDispatch } from '../hooks'
 import { getAvatarString, getColorByString } from '../util'
 
@@ -117,6 +120,10 @@ export default function HelperButtonGroup() {
   const roomName = useAppSelector((state) => state.room.roomName)
   const roomDescription = useAppSelector((state) => state.room.roomDescription)
   const loggedIn = useAppSelector((state) => state.user.loggedIn)
+  const messagesOpen = useAppSelector((state) => state.messages.open)
+  const totalUnread = useAppSelector((state) =>
+    Object.values(state.messages.conversations).reduce((sum, c) => sum + c.unread, 0)
+  )
   const dispatch = useAppDispatch()
 
   const handleInvite = () => {
@@ -191,6 +198,19 @@ export default function HelperButtonGroup() {
         )}
       </div>
       <ButtonGroup>
+        {loggedIn && (
+          <Tooltip title={messagesOpen ? 'Close messages' : 'Messages'}>
+            <Badge badgeContent={totalUnread} color="error" max={99} overlap="circular">
+              <StyledFab
+                size="small"
+                aria-label={messagesOpen ? 'Close messages' : 'Open messages'}
+                onClick={() => dispatch(setMessagesOpen(!messagesOpen))}
+              >
+                <ChatOutlinedIcon />
+              </StyledFab>
+            </Badge>
+          </Tooltip>
+        )}
         {roomJoined && (
           <>
             <Tooltip title="Room Info">

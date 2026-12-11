@@ -13,11 +13,26 @@ import WebRTC from '../web/WebRTC'
 import { phaserEvents, Event } from '../events/EventCenter'
 import type { MeetingZone } from '../scenes/MeetingZones'
 import store from '../stores'
-import { setSessionId, setPlayerNameMap, removePlayerNameMap, setMyStatus, setMyJobTitle, setSavedProfile, setCurrentZone, setPlayerStatus, setPlayerJobTitle, removePlayerData, SavedProfile } from '../stores/UserStore'
+import { setSessionId, setPlayerNameMap, removePlayerNameMap, setMyStatus, setMyJobTitle, setSavedProfile, setCurrentZone, setPlayerStatus, setPlayerJobTitle, setPlayerUserId, removePlayerData, SavedProfile } from '../stores/UserStore'
 import { setLobbyJoined, setJoinedRoomData, setAvailableRooms } from '../stores/RoomStore'
 import { pushChatMessage, pushPlayerJoinedMessage, pushPlayerLeftMessage } from '../stores/ChatStore'
 import { addToast } from '../stores/ToastStore'
 import { setWhiteboardUrls } from '../stores/WhiteboardStore'
+import { ChatItem, ConversationInfo, ensureConversation, receiveMessage, setChannelId, setHistory, STARTER_CHANNELS, readChannelList, roomKey, roomTarget } from '../stores/MessagesStore'
+
+function toChatItem(m: any): ChatItem {
+  let content: any = m.content ?? {}
+  if (typeof content === 'string') {
+    try { content = JSON.parse(content) } catch { content = { text: content } }
+  }
+  return {
+    id: m.message_id,
+    senderId: m.sender_id,
+    name: content.name || m.username || 'Someone',
+    text: String(content.text ?? ''),
+    createdAt: Date.parse(m.create_time) || Date.now(),
+  }
+}
 
 const OpCode = {
   UPDATE_PLAYER: 0,
@@ -71,6 +86,7 @@ export default class Network {
   private matchId?: string
   private listPollTimer?: ReturnType<typeof setInterval>
   private joinedPlayerIds = new Set<string>()
+  private channelJoins = new Map<string, Promise<string>>()
 
   webRTC?: WebRTC
   mySessionId!: string
@@ -94,9 +110,21 @@ export default class Network {
       this.handleMatchData(matchData.op_code, data)
     }
 
+    this.socket.onchannelmessage = (channelMessage) => {
+      const myUserId = this.session.user_id!
+      const myName = store.getState().user.savedProfile?.name ?? ''
+      store.dispatch(receiveMessage({
+        channelId: channelMessage.channel_id,
+        item: toChatItem(channelMessage),
+        myUserId,
+        myName,
+      }))
+    }
+
     await this.socket.connect(this.session, false)
     this.mySessionId = this.session.user_id!
     store.dispatch(setSessionId(this.mySessionId))
+    this.joinStarterChannels()
 
     // Load saved profile and populate store for LoginDialog auto-fill
     await this.loadProfileFromServer()
@@ -203,6 +231,7 @@ export default class Network {
             phaserEvents.emit(Event.PLAYER_UPDATED, 'jobTitle', player.jobTitle, sid)
             store.dispatch(setPlayerJobTitle({ id: sid, jobTitle: player.jobTitle }))
           }
+          if (player.userId) store.dispatch(setPlayerUserId({ id: sid, userId: player.userId }))
         }
 
         for (const [wbId, wb] of Object.entries(state.whiteboards) as [string, IWhiteboard][]) {
@@ -221,6 +250,7 @@ export default class Network {
       case OpCode.PLAYER_ADDED: {
         const { sessionId, player } = data as { sessionId: string; player: IPlayer }
         if (sessionId === this.mySessionId) break
+        if (player.userId) store.dispatch(setPlayerUserId({ id: sessionId, userId: player.userId }))
         phaserEvents.emit(Event.PLAYER_UPDATED, 'x', player.x, sessionId)
         phaserEvents.emit(Event.PLAYER_UPDATED, 'y', player.y, sessionId)
         phaserEvents.emit(Event.PLAYER_UPDATED, 'anim', player.anim, sessionId)
@@ -342,6 +372,79 @@ export default class Network {
   async joinById(matchId: string) {
     await this.joinMatch(matchId)
   }
+
+  // Joins a channel once. Joined channels deliver new messages in realtime, even when not open.
+  private joinChannel(info: ConversationInfo & { target: string }): Promise<string> {
+    const existing = this.channelJoins.get(info.key)
+    if (existing) return existing
+    store.dispatch(ensureConversation(info))
+    const join = this.socket
+      .joinChat(info.target, info.kind === 'dm' ? 2 : 1, true, false)
+      .then((channel) => {
+        store.dispatch(setChannelId({ key: info.key, channelId: channel.id }))
+        return channel.id
+      })
+    join.catch(() => this.channelJoins.delete(info.key))
+    this.channelJoins.set(info.key, join)
+    return join
+  }
+
+  private joinStarterChannels() {
+    const seen = new Set<string>()
+    for (const c of [...STARTER_CHANNELS, ...readChannelList()]) {
+      if (seen.has(c.slug)) continue
+      seen.add(c.slug)
+      this.joinChannel({ key: roomKey(c.slug), kind: 'room', title: c.title, target: roomTarget(c.slug) }).catch(() => {})
+    }
+  }
+
+  // Called with people in the office and saved contacts, so their DMs arrive in realtime.
+  joinDirectMessages(people: { userId: string; name: string }[]) {
+    for (const p of people) {
+      this.joinChannel({ key: `dm:${p.userId}`, kind: 'dm', title: p.name, target: p.userId }).catch(() => {})
+    }
+  }
+
+  // Opens a persistent channel (room) or direct message and loads its recent history.
+  async openConversation(info: ConversationInfo & { target: string }) {
+    if (store.getState().messages.conversations[info.key]?.loaded) return
+    try {
+      const channelId = await this.joinChannel(info)
+      const list = await this.nakamaClient.listChannelMessages(this.session, channelId, 50, false)
+      const messages = (list.messages ?? []).map(toChatItem).reverse()
+      store.dispatch(setHistory({ key: info.key, messages }))
+    } catch (e) {
+      console.warn('Failed to open conversation', e)
+      store.dispatch(addToast({ type: 'info', message: `Could not open ${info.title}. Try again.` }))
+    }
+  }
+
+  async sendChatMessage(key: string, text: string) {
+    const conv = store.getState().messages.conversations[key]
+    const trimmed = text.trim()
+    if (!conv?.channelId || !trimmed) return
+    const myName = store.getState().user.savedProfile?.name ?? ''
+    try {
+      const ack = await this.socket.writeChatMessage(conv.channelId, { text: trimmed, name: myName })
+      const myUserId = this.session.user_id!
+      store.dispatch(receiveMessage({
+        channelId: conv.channelId,
+        item: {
+          id: ack.message_id,
+          senderId: myUserId,
+          name: myName || 'Someone',
+          text: trimmed,
+          createdAt: Date.parse(ack.create_time) || Date.now(),
+        },
+        myUserId,
+        myName,
+      }))
+    } catch (e) {
+      console.warn('Failed to send message', e)
+      store.dispatch(addToast({ type: 'info', message: 'Message not sent. Check your connection.' }))
+    }
+  }
+
 
   connectToComputer(id: string) { this.send(OpCode.CONNECT_TO_COMPUTER, { computerId: id }) }
   disconnectFromComputer(id: string) { this.send(OpCode.DISCONNECT_FROM_COMPUTER, { computerId: id }) }
