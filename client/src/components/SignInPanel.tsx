@@ -4,6 +4,9 @@ import Button from '@mui/material/Button'
 import TextField from '@mui/material/TextField'
 import Alert from '@mui/material/Alert'
 
+import { quiver } from '../theme/quiver'
+import { ShinyText } from '../theme/aura'
+
 import phaserGame from '../PhaserGame'
 import Bootstrap from '../scenes/Bootstrap'
 
@@ -11,18 +14,20 @@ const Form = styled.form`
   display: flex;
   flex-direction: column;
   gap: 16px;
-  width: 340px;
+  width: min(340px, 100%);
 `
 
 const Title = styled.h1`
-  font-size: 24px;
-  color: #0a0a0a;
+  font-size: 1.625rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: ${quiver.foreground};
   text-align: center;
   margin: 0;
 `
 
 const Hint = styled.p`
-  color: #737373;
+  color: ${quiver.mutedForeground};
   font-size: 14px;
   margin: 0;
   text-align: center;
@@ -31,7 +36,7 @@ const Hint = styled.p`
 const SwitchMode = styled.button`
   background: none;
   border: none;
-  color: #262626;
+  color: ${quiver.foreground};
   cursor: pointer;
   font: inherit;
   padding: 0;
@@ -75,10 +80,10 @@ export default function SignInPanel() {
 
   return (
     <Form onSubmit={submit} noValidate>
-      <Title>{creating ? 'Create your account' : 'Sign in to Workverse'}</Title>
+      <Title>{creating ? 'Create your account' : <>Sign in to <ShinyText>Workverse</ShinyText></>}</Title>
       <Hint>Use the email address you want your team to see.</Hint>
       {error && (
-        <Alert severity="error" variant="outlined" style={{ background: '#fdeded', color: '#7d4747' }}>
+        <Alert severity="error" variant="outlined" style={{ background: '#2a1212', color: '#fca5a5' }}>
           {error}
         </Alert>
       )}

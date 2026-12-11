@@ -43,7 +43,7 @@ export const quiver = {
     xl: '0.875rem',
     '2xl': '1.075rem',
   },
-  font: '"Geist Variable", system-ui, sans-serif',
+  font: '"Inter", system-ui, sans-serif',
   fontMono: '"Geist Mono", ui-monospace, monospace',
 } as const
 
@@ -85,8 +85,12 @@ export const quiverMuiTheme = createTheme({
     warning: { main: quiverHex.warning },
   },
   shape: { borderRadius: 8 },
+  components: {
+    // Aura buttons are pills.
+    MuiButton: { styleOverrides: { root: { borderRadius: 999, paddingInline: 20 } } },
+  },
   typography: {
-    fontFamily: '"Geist Variable", system-ui, sans-serif',
+    fontFamily: '"Inter", system-ui, sans-serif',
     button: { textTransform: 'none', fontWeight: 500 },
   },
 })

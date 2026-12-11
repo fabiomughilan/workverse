@@ -26,7 +26,7 @@ import Bootstrap from '../scenes/Bootstrap'
 const MessageText = styled.p`
   margin: 10px;
   font-size: 18px;
-  color: #0a0a0a;
+  color: #a3a3a3;
   text-align: center;
 `
 
@@ -81,7 +81,7 @@ const PasswordDialog = styled(Dialog)`
   }
 
   .MuiDialog-paper {
-    background: #ffffff;
+    background: #141414;
   }
 `
 

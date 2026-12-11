@@ -5,6 +5,8 @@ import TextField from '@mui/material/TextField'
 import MenuItem from '@mui/material/MenuItem'
 import Alert from '@mui/material/Alert'
 
+import { quiver } from '../theme/quiver'
+
 import { useAppSelector } from '../hooks'
 import phaserGame from '../PhaserGame'
 import Bootstrap from '../scenes/Bootstrap'
@@ -14,12 +16,12 @@ const Wrapper = styled.div`
   display: flex;
   flex-direction: column;
   gap: 20px;
-  width: 360px;
+  width: min(360px, 100%);
 `
 
 const Title = styled.h1`
   font-size: 24px;
-  color: #0a0a0a;
+  color: ${quiver.foreground};
   text-align: center;
   margin: 0;
 `
@@ -32,7 +34,7 @@ const Section = styled.section`
 
 const SectionTitle = styled.h2`
   font-size: 16px;
-  color: #525252;
+  color: ${quiver.mutedForeground};
   margin: 0;
 `
 
@@ -52,11 +54,12 @@ const TeamRow = styled.li`
   gap: 12px;
   padding: 10px 12px;
   border-radius: 8px;
-  background: #f6f6f6;
-  color: #0a0a0a;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid ${quiver.border};
+  color: ${quiver.foreground};
 
   .role {
-    color: #737373;
+    color: ${quiver.mutedForeground};
     font-size: 13px;
     margin-left: 8px;
   }
@@ -152,7 +155,7 @@ export default function TeamPickerPanel() {
       )}
 
       {error && (
-        <Alert severity="error" variant="outlined" style={{ background: '#fdeded', color: '#7d4747' }}>
+        <Alert severity="error" variant="outlined" style={{ background: '#2a1212', color: '#fca5a5' }}>
           {error}
         </Alert>
       )}
