@@ -125,6 +125,9 @@ export default class Network {
   private listPollTimer?: ReturnType<typeof setInterval>
   private joinedPlayerIds = new Set<string>()
   private channelJoins = new Map<string, Promise<string>>()
+  // Everyone in the office except me, as the server last reported them. Kept so a game scene
+  // that starts after the join (and so misses the join events) can still draw every player.
+  private roster = new Map<string, IPlayer>()
 
   webRTC?: WebRTC
   mySessionId!: string
@@ -401,10 +404,12 @@ export default class Network {
         const state: IOfficeState = data
         const myId: string = data.mySessionId
 
+        this.roster.clear()
         for (const [sid, player] of Object.entries(state.players) as [string, IPlayer][]) {
           if (sid === myId) continue
+          this.roster.set(sid, player)
+          phaserEvents.emit(Event.PLAYER_JOINED, player, sid)
           if (player.name) {
-            phaserEvents.emit(Event.PLAYER_JOINED, player, sid)
             store.dispatch(setPlayerNameMap({ id: sid, name: player.name }))
             store.dispatch(pushPlayerJoinedMessage(player.name))
             this.joinedPlayerIds.add(sid)
@@ -440,6 +445,8 @@ export default class Network {
       case OpCode.PLAYER_ADDED: {
         const { sessionId, player } = data as { sessionId: string; player: IPlayer }
         if (sessionId === this.mySessionId) break
+        this.roster.set(sessionId, player)
+        phaserEvents.emit(Event.PLAYER_JOINED, player, sessionId)
         if (player.userId) store.dispatch(setPlayerUserId({ id: sessionId, userId: player.userId }))
         phaserEvents.emit(Event.PLAYER_UPDATED, 'x', player.x, sessionId)
         phaserEvents.emit(Event.PLAYER_UPDATED, 'y', player.y, sessionId)
@@ -450,6 +457,7 @@ export default class Network {
       case OpCode.PLAYER_REMOVED: {
         const { sessionId } = data as { sessionId: string }
         this.joinedPlayerIds.delete(sessionId)
+        this.roster.delete(sessionId)
         const nameMap = store.getState().user.playerNameMap
         const playerName = nameMap[sessionId] ?? ''
         phaserEvents.emit(Event.PLAYER_LEFT, sessionId)
@@ -465,12 +473,12 @@ export default class Network {
       case OpCode.PLAYER_UPDATED: {
         const { sessionId, field, value } = data as { sessionId: string; field: string; value: any }
         if (sessionId === this.mySessionId) break
+        const known = this.roster.get(sessionId)
+        if (known) this.roster.set(sessionId, { ...known, [field]: value } as IPlayer)
         phaserEvents.emit(Event.PLAYER_UPDATED, field, value, sessionId)
 
         if (field === 'name' && value !== '' && !this.joinedPlayerIds.has(sessionId)) {
           this.joinedPlayerIds.add(sessionId)
-          const player: Partial<IPlayer> = { name: value as string }
-          phaserEvents.emit(Event.PLAYER_JOINED, player, sessionId)
           store.dispatch(setPlayerNameMap({ id: sessionId, name: value as string }))
           store.dispatch(pushPlayerJoinedMessage(value as string))
           store.dispatch(addToast({ type: 'join', message: `${value} joined the office` }))
@@ -512,6 +520,14 @@ export default class Network {
   private send(opCode: number, data: unknown = {}) {
     if (!this.matchId) return
     this.socket.sendMatchState(this.matchId, opCode, JSON.stringify(data))
+  }
+
+  rosterEntries(): [string, IPlayer][] {
+    return [...this.roster.entries()]
+  }
+
+  getRosterPlayer(sessionId: string): IPlayer | undefined {
+    return this.roster.get(sessionId)
   }
 
   updatePlayer(currentX: number, currentY: number, currentAnim: string) {

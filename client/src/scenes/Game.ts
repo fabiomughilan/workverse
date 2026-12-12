@@ -178,6 +178,9 @@ export default class Game extends Phaser.Scene {
     this.network.onItemUserAdded(this.handleItemUserAdded, this)
     this.network.onItemUserRemoved(this.handleItemUserRemoved, this)
     this.network.onChatMessageAdded(this.handleChatMessageAdded, this)
+
+    // Players who joined before this scene started listening are drawn from the roster.
+    for (const [sid, player] of this.network.rosterEntries()) this.handlePlayerJoined(player, sid)
   }
 
   private handleItemSelectorOverlap(playerSelector, selectionItem) {
@@ -230,11 +233,16 @@ export default class Game extends Phaser.Scene {
       this.physics.add.collider([this.myPlayer, this.myPlayer.playerContainer], group)
   }
 
-  // function to add new player to the otherPlayer group
+  // function to add a player to the otherPlayer group; each player is drawn once
   private handlePlayerJoined(newPlayer: IPlayer, id: string) {
-    const otherPlayer = this.add.otherPlayer(newPlayer.x, newPlayer.y, 'adam', id, newPlayer.name)
+    if (this.otherPlayerMap.has(id)) return
+    const otherPlayer = this.add.otherPlayer(newPlayer.x, newPlayer.y, 'adam', id, newPlayer.name ?? '')
     this.otherPlayers.add(otherPlayer)
     this.otherPlayerMap.set(id, otherPlayer)
+    // Catch the new sprite up on what the player was doing when it was drawn.
+    if (newPlayer.anim) otherPlayer.updateOtherPlayer('anim', newPlayer.anim)
+    if (newPlayer.status) otherPlayer.updateOtherPlayer('status', newPlayer.status)
+    if (newPlayer.jobTitle) otherPlayer.updateOtherPlayer('jobTitle', newPlayer.jobTitle)
   }
 
   // function to remove the player who left from the otherPlayer group
@@ -257,7 +265,14 @@ export default class Game extends Phaser.Scene {
 
   // function to update target position upon receiving player updates
   private handlePlayerUpdated(field: string, value: number | string, id: string) {
-    const otherPlayer = this.otherPlayerMap.get(id)
+    let otherPlayer = this.otherPlayerMap.get(id)
+    if (!otherPlayer) {
+      // An update can arrive before the player was drawn; draw them now from the roster.
+      const known = this.network.getRosterPlayer(id)
+      if (!known) return
+      this.handlePlayerJoined(known, id)
+      otherPlayer = this.otherPlayerMap.get(id)
+    }
     otherPlayer?.updateOtherPlayer(field, value)
   }
 
