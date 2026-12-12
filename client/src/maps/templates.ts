@@ -8,7 +8,7 @@ export interface MapTemplate {
   description: string
   // Phaser cache key the map is preloaded under (see Bootstrap).
   tilemapKey: string
-  // Served path of the Tiled JSON file.
+  // Served path of the Tiled JSON file. Empty for the team space, which is built from the team's layout.
   file: string
 }
 
@@ -28,6 +28,13 @@ export const MAP_TEMPLATES: MapTemplate[] = [
     description: 'The same building with the furniture removed.',
     tilemapKey: 'tilemap_open_floor',
     file: 'assets/map/open_floor.json',
+  },
+  {
+    id: 'team',
+    name: 'Team space',
+    description: 'The office your team designs in the team space builder.',
+    tilemapKey: 'tilemap_team',
+    file: '',
   },
 ]
 

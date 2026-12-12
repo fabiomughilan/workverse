@@ -72,7 +72,7 @@ export default class Game extends Phaser.Scene {
     this.input.keyboard!.enabled = true
   }
 
-  create(data: { network: Network; mapId?: string }) {
+  create(data: { network: Network; mapId?: string; spawn?: { x: number; y: number } }) {
     if (!data.network) {
       throw new Error('server instance missing')
     } else {
@@ -89,7 +89,7 @@ export default class Game extends Phaser.Scene {
 
     // debugDraw(groundLayer, this)
 
-    this.myPlayer = this.add.myPlayer(705, 500, 'adam', this.network.mySessionId)
+    this.myPlayer = this.add.myPlayer(data.spawn?.x ?? 705, data.spawn?.y ?? 500, 'adam', this.network.mySessionId)
     this.playerSelector = new PlayerSelector(this, 0, 0, 16, 16)
 
     // import chair objects from Tiled map to Phaser

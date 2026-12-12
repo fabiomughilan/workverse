@@ -3,7 +3,8 @@
 // existed have no mapId and use the default.
 
 export const DEFAULT_MAP_ID = 'office'
-export const MAP_IDS = ['office', 'open-floor']
+// 'team' is the team's own layout (see teamLayout.ts).
+export const MAP_IDS = ['office', 'open-floor', 'team']
 
 export function isMapId(id: unknown): id is string {
   return typeof id === 'string' && MAP_IDS.indexOf(id) !== -1

@@ -1,10 +1,11 @@
 import { Client, Session, Socket } from '@heroiclabs/nakama-js'
 import { templateById } from '../maps/templates'
+import type { TeamLayout } from '../maps/teamLayout'
 
-// Rooms record their map in the match label. Rooms made before maps existed have none.
-function mapIdFromLabel(label?: string): string | undefined {
+// Rooms record their map and team in the match label. Rooms made before maps existed have none.
+function labelField(label: string | undefined, field: 'mapId' | 'teamId'): string | undefined {
   try {
-    return JSON.parse(label ?? '{}').mapId
+    return JSON.parse(label ?? '{}')[field]
   } catch {
     return undefined
   }
@@ -119,6 +120,8 @@ export default class Network {
   private matchId?: string
   // Map of the room this client is in. Set on join, read when the game scene starts.
   roomMapId?: string
+  // Team that owns the room, when it is a team room.
+  roomTeamId?: string
   private listPollTimer?: ReturnType<typeof setInterval>
   private joinedPlayerIds = new Set<string>()
   private channelJoins = new Map<string, Promise<string>>()
@@ -257,6 +260,17 @@ export default class Network {
     return team
   }
 
+  // The team's own layout for the team space, or null if it has not been saved yet.
+  async getTeamLayout(teamId: string): Promise<TeamLayout | null> {
+    const result = await this.nakamaClient.rpc(this.session, 'get_team_layout', { teamId })
+    const { layout } = parsePayload<{ layout: TeamLayout | null }>(result.payload, { layout: null })
+    return layout
+  }
+
+  async setTeamLayout(teamId: string, layout: TeamLayout) {
+    await this.nakamaClient.rpc(this.session, 'set_team_layout', { teamId, layout })
+  }
+
   async setTeamMap(teamId: string, mapId: string) {
     const result = await this.nakamaClient.rpc(this.session, 'set_team_map', { teamId, mapId })
     const { mapId: saved } = parsePayload<{ mapId: string }>(result.payload, { mapId })
@@ -373,7 +387,8 @@ export default class Network {
     // One peer per tab: a second peer with the same ID would be rejected.
     if (!this.webRTC) this.webRTC = new WebRTC(this.mySessionId, this)
     const match = await this.socket.joinMatch(matchId, undefined, metadata)
-    this.roomMapId = mapIdFromLabel(match.label)
+    this.roomMapId = labelField(match.label, 'mapId')
+    this.roomTeamId = labelField(match.label, 'teamId')
   }
 
   private handleMatchData(opCode: number, data: any) {
