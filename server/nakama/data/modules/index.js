@@ -243,7 +243,9 @@ var rpcResetInviteCode = (ctx, _logger, nk, payload) => {
 };
 
 // src/match.ts
-var PUBLIC_CLOSE_AFTER_TICKS = 150;
+var MATCH_TICK_RATE = 10;
+var PUBLIC_CLOSE_AFTER_TICKS = 30 * MATCH_TICK_RATE;
+var PUBLIC_OFFICE_CAP = 100;
 var OpCode = {
   // Client → Server
   UPDATE_PLAYER: 0,
@@ -262,6 +264,8 @@ var OpCode = {
   UPDATE_JOB_TITLE: 13,
   // Server → Client only
   FULL_STATE: 50,
+  // Positions of every player that moved since the last tick: { players: [{ sessionId, x, y, anim }] }
+  SNAPSHOT: 60,
   PLAYER_ADDED: 51,
   PLAYER_REMOVED: 52,
   PLAYER_UPDATED: 53,
@@ -292,13 +296,16 @@ var matchInit = (_ctx, _logger, _nk, params) => {
   for (let i = 0; i < 5; i++) computers[String(i)] = { connectedUser: [] };
   const whiteboards = {};
   for (let i = 0; i < 3; i++) whiteboards[String(i)] = { roomId: generateRoomId(), connectedUser: [] };
-  const state = { teamId, players: {}, computers, whiteboards, chatMessages: [], name, description, password, isPublic, mapId, emptyTicks: 0 };
+  const state = { teamId, players: {}, computers, whiteboards, chatMessages: [], name, description, password, isPublic, mapId, emptyTicks: 0, moved: {} };
   const label = JSON.stringify({ name, description, hasPassword: !!password, public: isPublic, teamId, mapId });
-  return { state, tickRate: 5, label };
+  return { state, tickRate: MATCH_TICK_RATE, label };
 };
 var matchJoinAttempt = (_ctx, _logger, nk, _dispatcher, _tick, state, presence, metadata) => {
   if (!readMembership(nk, state.teamId, presence.userId)) {
     return { state, accept: false, rejectMessage: "You are not a member of this team" };
+  }
+  if (state.isPublic && Object.keys(state.players).length >= PUBLIC_OFFICE_CAP) {
+    return { state, accept: false, rejectMessage: "This office is full. Try again in a moment." };
   }
   if (state.password) {
     const incoming = metadata["password"];
@@ -376,20 +383,11 @@ var matchLoop = (_ctx, _logger, _nk, dispatcher, _tick, state, messages) => {
       case OpCode.UPDATE_PLAYER: {
         const p = state.players[sid];
         if (!p) break;
-        const changes = [];
-        if (data.x !== void 0 && p.x !== data.x) {
-          p.x = data.x;
-          changes.push({ field: "x", value: data.x });
-        }
-        if (data.y !== void 0 && p.y !== data.y) {
-          p.y = data.y;
-          changes.push({ field: "y", value: data.y });
-        }
-        if (data.anim !== void 0 && p.anim !== data.anim) {
-          p.anim = data.anim;
-          changes.push({ field: "anim", value: data.anim });
-        }
-        for (const c of changes) send(dispatcher, OpCode.PLAYER_UPDATED, __spreadValues({ sessionId: sid }, c));
+        const before = p.x + "|" + p.y + "|" + p.anim;
+        if (typeof data.x === "number") p.x = data.x;
+        if (typeof data.y === "number") p.y = data.y;
+        if (typeof data.anim === "string") p.anim = data.anim;
+        if (before !== p.x + "|" + p.y + "|" + p.anim) state.moved[sid] = true;
         break;
       }
       case OpCode.UPDATE_PLAYER_NAME: {
@@ -473,6 +471,9 @@ var matchLoop = (_ctx, _logger, _nk, dispatcher, _tick, state, messages) => {
         break;
     }
   }
+  const moved = Object.keys(state.moved).filter((sid) => state.players[sid]).map((sid) => ({ sessionId: sid, x: state.players[sid].x, y: state.players[sid].y, anim: state.players[sid].anim }));
+  state.moved = {};
+  if (moved.length) send(dispatcher, OpCode.SNAPSHOT, { players: moved });
   if (state.isPublic) {
     state.emptyTicks = Object.keys(state.players).length === 0 ? state.emptyTicks + 1 : 0;
     if (state.emptyTicks >= PUBLIC_CLOSE_AFTER_TICKS) return null;
@@ -727,7 +728,7 @@ var rpcFindOrCreatePublic = (ctx, logger, nk, payload) => {
   const pub = matchesForTeam(nk, teamId).find((m) => {
     var _a;
     try {
-      return JSON.parse((_a = m.label) != null ? _a : "{}").public === true;
+      return JSON.parse((_a = m.label) != null ? _a : "{}").public === true && m.size < PUBLIC_OFFICE_CAP;
     } catch (e) {
       return false;
     }
