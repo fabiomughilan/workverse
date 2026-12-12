@@ -275,7 +275,7 @@ function RoomSelectionInner({ officeContent }: { officeContent?: ReactNode }) {
         body = <MessagesPanel embedded pane="list" />
       }
     } else if (section === 'team') {
-      body = <TeamSettingsDialog embedded onClose={noop} />
+      body = <TeamSettingsDialog embedded onClose={noop} onOpenChat={() => setSection('chat')} />
     } else if (section === 'meetings') {
       body = <MeetingsDialog embedded onClose={noop} />
     } else if (roomJoined && officeContent) {

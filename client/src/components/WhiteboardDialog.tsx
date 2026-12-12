@@ -1,6 +1,5 @@
-import React from 'react'
+import React, { useEffect } from 'react'
 import styled from 'styled-components'
-import IconButton from '@mui/material/IconButton'
 import CloseIcon from '@mui/icons-material/Close'
 
 import { useAppSelector, useAppDispatch } from '../hooks'
@@ -16,6 +15,7 @@ const Backdrop = styled.div`
   padding: 16px 180px 16px 16px;
   width: 100%;
   height: 100%;
+  z-index: 1000;
 `
 const Wrapper = styled.div`
   width: 100%;
@@ -28,11 +28,42 @@ const Wrapper = styled.div`
   display: flex;
   flex-direction: column;
   min-width: max-content;
+`
 
-  .close {
-    position: absolute;
-    top: 0px;
-    right: 0px;
+// The close control sits in its own row above the board, so the board never covers it.
+const Header = styled.div`
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+  margin-bottom: 12px;
+`
+
+const Title = styled.span`
+  font-size: 15px;
+  font-weight: 600;
+`
+
+const CloseButton = styled.button`
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid #d0d5dd;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #0a0a0a;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+
+  &:hover {
+    background: #f2f4f7;
+  }
+  &:focus-visible {
+    outline: 2px solid #2563eb;
+    outline-offset: 2px;
   }
 `
 
@@ -53,16 +84,27 @@ export default function WhiteboardDialog() {
   const whiteboardUrl = useAppSelector((state) => state.whiteboard.whiteboardUrl)
   const dispatch = useAppDispatch()
 
+  const close = () => dispatch(closeWhiteboardDialog())
+
+  // Escape closes the board too, so the dialog can always be left from the keyboard.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') dispatch(closeWhiteboardDialog())
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [dispatch])
+
   return (
     <Backdrop>
       <Wrapper>
-        <IconButton
-          aria-label="close dialog"
-          className="close"
-          onClick={() => dispatch(closeWhiteboardDialog())}
-        >
-          <CloseIcon />
-        </IconButton>
+        <Header>
+          <Title>Whiteboard</Title>
+          <CloseButton type="button" aria-label="close dialog" onClick={close}>
+            <CloseIcon fontSize="small" />
+            Close
+          </CloseButton>
+        </Header>
         {whiteboardUrl && (
           <WhiteboardWrapper>
             <iframe title="white board" src={whiteboardUrl} />

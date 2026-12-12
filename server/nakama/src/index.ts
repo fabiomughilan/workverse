@@ -7,7 +7,7 @@ import {
 import { rpcCreateMeeting, rpcListMeetings, rpcCancelMeeting, rpcJoinMeeting } from './meetings'
 import {
   rpcCreateTeam, rpcListMyTeams, rpcJoinTeam, rpcListTeamMembers,
-  rpcSetMemberRole, rpcRemoveMember, rpcResetInviteCode, rpcSetTeamMap, requireMember, mapIdOfTeam,
+  rpcSetMemberRole, rpcRemoveMember, rpcResetInviteCode, rpcSetTeamMap, rpcUpdateMemberDetails, requireMember, mapIdOfTeam,
 } from './teams'
 import { rpcGetTeamLayout, rpcSetTeamLayout } from './teamLayout'
 
@@ -76,9 +76,27 @@ const rpcListCustomMatches: nkruntime.RpcFunction = (ctx, _logger, nk, payload) 
   return JSON.stringify(custom)
 }
 
+// A profile photo is a small image as a data URL. Empty removes it.
+const MAX_PHOTO_LENGTH = 200000
+const PHOTO_PREFIX = /^data:image\/(jpeg|png|webp);base64,/
+
 const rpcSaveProfile: nkruntime.RpcFunction = (ctx, logger, nk, payload) => {
   if (!payload) throw new Error('Missing payload')
-  const profile = JSON.parse(payload) as { name?: string; jobTitle?: string; avatarKey?: string }
+  const incoming = JSON.parse(payload) as { name?: string; avatarKey?: string; photo?: string }
+  const stored = nk.storageRead([{ collection: PROFILE_COLLECTION, key: PROFILE_KEY, userId: ctx.userId }])
+  const existing = (stored && stored.length > 0 ? stored[0].value : {}) as { name?: string; avatarKey?: string; photo?: string }
+
+  if (incoming.photo !== undefined && incoming.photo !== '') {
+    if (incoming.photo.length > MAX_PHOTO_LENGTH || !PHOTO_PREFIX.test(incoming.photo)) {
+      throw new Error('Choose a smaller JPEG, PNG or WebP picture')
+    }
+  }
+  const photo = incoming.photo === undefined ? existing.photo : incoming.photo
+  const profile = {
+    name: incoming.name ?? existing.name,
+    avatarKey: incoming.avatarKey ?? existing.avatarKey,
+    ...(photo ? { photo } : {}),
+  }
   nk.storageWrite([{
     collection: PROFILE_COLLECTION,
     key: PROFILE_KEY,
@@ -131,6 +149,7 @@ function InitModule(
   initializer.registerRpc('join_team', rpcJoinTeam)
   initializer.registerRpc('list_team_members', rpcListTeamMembers)
   initializer.registerRpc('set_member_role', rpcSetMemberRole)
+  initializer.registerRpc('update_member_details', rpcUpdateMemberDetails)
   initializer.registerRpc('remove_member', rpcRemoveMember)
   initializer.registerRpc('reset_invite_code', rpcResetInviteCode)
   initializer.registerRpc('set_team_map', rpcSetTeamMap)

@@ -7,6 +7,7 @@ import RoomSelectionDialog from './components/RoomSelectionDialog'
 import LoginDialog from './components/LoginDialog'
 import ComputerDialog from './components/ComputerDialog'
 import WhiteboardDialog from './components/WhiteboardDialog'
+import NearbyTalk from './components/NearbyTalk'
 import VideoConnectionDialog from './components/VideoConnectionDialog'
 import Chat from './components/Chat'
 import HelperButtonGroup from './components/HelperButtonGroup'
@@ -61,6 +62,7 @@ function OfficeOverlays() {
           <ZoneBanner />
           <TeamSidebar />
           <MessagesPanel />
+          <NearbyTalk />
         </>
       )}
     </>

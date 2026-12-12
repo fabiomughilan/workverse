@@ -31,7 +31,14 @@ export interface MemberRecord {
   userId: string
   role: TeamRole
   joinedAt: number
+  // Set by the team's owner or admins. Shown in the team directory.
+  jobTitle?: string
+  // userId of this person's manager. Empty or missing when they have none.
+  managerId?: string
 }
+
+const MAX_TITLE_LENGTH = 80
+const MAX_HIERARCHY_DEPTH = 50
 
 // Members see the invite code only if they can invite (owner or admin).
 function forRole(team: TeamRecord, role: TeamRole) {
@@ -91,9 +98,13 @@ function listMembers(nk: nkruntime.Nakama, teamId: string): MemberRecord[] {
   return out
 }
 
-function displayName(nk: nkruntime.Nakama, userId: string): string {
+function readProfile(nk: nkruntime.Nakama, userId: string): { name?: string; photo?: string } {
   const res = nk.storageRead([{ collection: PROFILE_COLLECTION, key: PROFILE_KEY, userId }])
-  return (res && res.length > 0 && res[0].value?.name) || 'Someone'
+  return res && res.length > 0 ? (res[0].value as { name?: string; photo?: string }) : {}
+}
+
+function displayName(nk: nkruntime.Nakama, userId: string): string {
+  return readProfile(nk, userId).name || 'Someone'
 }
 
 function writeTeam(nk: nkruntime.Nakama, team: TeamRecord) {
@@ -217,14 +228,52 @@ export const rpcJoinTeam: nkruntime.RpcFunction = (ctx, _logger, nk, payload) =>
 export const rpcListTeamMembers: nkruntime.RpcFunction = (ctx, _logger, nk, payload) => {
   const { teamId } = parse<{ teamId?: string }>(payload)
   requireMember(nk, teamId ?? '', ctx.userId)
-  const members = listMembers(nk, teamId!).map((m) => ({
-    userId: m.userId,
-    role: m.role,
-    name: displayName(nk, m.userId),
-  }))
+  const rows = listMembers(nk, teamId!).map((m) => {
+    const profile = readProfile(nk, m.userId)
+    return {
+      userId: m.userId,
+      role: m.role,
+      name: profile.name || 'Someone',
+      photo: profile.photo ?? '',
+      jobTitle: m.jobTitle ?? '',
+      managerId: m.managerId ?? '',
+    }
+  })
+  const names = new Map(rows.map((r) => [r.userId, r.name]))
+  const members = rows.map((r) => ({ ...r, managerName: r.managerId ? names.get(r.managerId) ?? '' : '' }))
   const order: Record<TeamRole, number> = { owner: 0, admin: 1, member: 2 }
   members.sort((a, b) => order[a.role] - order[b.role] || a.name.localeCompare(b.name))
   return JSON.stringify(members)
+}
+
+// Owners and admins set each member's job title and manager. Members cannot change their own.
+export const rpcUpdateMemberDetails: nkruntime.RpcFunction = (ctx, _logger, nk, payload) => {
+  const data = parse<{ teamId?: string; userId?: string; jobTitle?: string; managerId?: string }>(payload)
+  if (!data.teamId || !data.userId) throw new Error('Missing team or member')
+  requireRole(nk, data.teamId, ctx.userId, ['owner', 'admin'])
+  const target = readMembership(nk, data.teamId, data.userId)
+  if (!target) throw new Error('That person is not in this team')
+
+  const title = (data.jobTitle ?? target.jobTitle ?? '').trim()
+  if (title.length > MAX_TITLE_LENGTH) throw new Error('Job title must be 80 characters or fewer')
+
+  let manager = target.managerId ?? ''
+  if (data.managerId !== undefined) {
+    manager = data.managerId.trim()
+    if (manager === data.userId) throw new Error('Someone cannot manage themselves')
+    if (manager) {
+      if (!readMembership(nk, data.teamId, manager)) throw new Error('The manager must be in this team')
+      // Refuse a chain that loops back to the person being changed.
+      let current: string | undefined = manager
+      for (let step = 0; current && step < MAX_HIERARCHY_DEPTH; step++) {
+        if (current === data.userId) throw new Error('That would make a reporting loop')
+        current = readMembership(nk, data.teamId, current)?.managerId
+      }
+    }
+  }
+
+  writeMembership(nk, { ...target, jobTitle: title, managerId: manager || undefined })
+  return JSON.stringify({ success: true })
 }
 
 export const rpcSetMemberRole: nkruntime.RpcFunction = (ctx, _logger, nk, payload) => {
@@ -250,6 +299,10 @@ export const rpcRemoveMember: nkruntime.RpcFunction = (ctx, _logger, nk, payload
   if (caller.role === 'admin' && target.role === 'admin') throw new Error('Only the owner can remove an admin')
   nk.storageDelete([{ collection: TEAM_MEMBER_COLLECTION, key: memberKey(teamId, userId), userId: SYSTEM_USER }])
   removeUserTeam(nk, userId, teamId)
+  // People who reported to the removed member now have no manager.
+  for (const report of listMembers(nk, teamId)) {
+    if (report.managerId === userId) writeMembership(nk, { ...report, managerId: undefined })
+  }
   return JSON.stringify({ success: true })
 }
 

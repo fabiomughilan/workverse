@@ -113,6 +113,11 @@ export interface TeamMember {
   userId: string
   role: TeamRole
   name: string
+  // A small JPEG, PNG or WebP as a data URL. Empty when there is no photo.
+  photo: string
+  jobTitle: string
+  managerId: string
+  managerName: string
 }
 
 // Own position is sent at most this often. The newest position is still always sent (see updatePlayer).
@@ -301,6 +306,29 @@ export default class Network {
     await this.nakamaClient.rpc(this.session, 'set_member_role', { teamId, userId, role })
   }
 
+  // Owners and admins set a member's job title and manager. An empty manager removes it.
+  async updateMemberDetails(teamId: string, userId: string, details: { jobTitle?: string; managerId?: string }) {
+    await this.nakamaClient.rpc(this.session, 'update_member_details', { teamId, userId, ...details })
+  }
+
+  // Saves the profile photo, a small data URL. An empty string removes it.
+  async savePhoto(photo: string) {
+    await this.nakamaClient.rpc(this.session, 'save_profile', { photo })
+  }
+
+  // The job title an owner or admin set for me in the current team. Empty in the public lobby.
+  async loadMyJobTitle(): Promise<string> {
+    const teamId = store.getState().account.currentTeam?.id
+    const myId = this.session.user_id
+    if (!teamId || !myId) return ''
+    try {
+      const me = (await this.listTeamMembers(teamId)).find((m) => m.userId === myId)
+      return me?.jobTitle ?? ''
+    } catch {
+      return ''
+    }
+  }
+
   async removeMember(teamId: string, userId: string) {
     await this.nakamaClient.rpc(this.session, 'remove_member', { teamId, userId })
   }
@@ -335,16 +363,16 @@ export default class Network {
     try {
       const account = await this.nakamaClient.getAccount(this.session)
       const name = nameFromEmail(account.email ?? '')
-      if (name) await this.saveProfile(name, '', '')
+      if (name) await this.saveProfile(name, '')
     } catch {
       // Without a name, teammates see a placeholder until the person sets one.
     }
   }
 
-  async saveProfile(name: string, jobTitle: string, avatarKey: string) {
+  async saveProfile(name: string, avatarKey: string) {
     try {
-      await this.nakamaClient.rpc(this.session, 'save_profile', { name, jobTitle, avatarKey })
-      store.dispatch(setSavedProfile({ name, jobTitle, avatarKey }))
+      await this.nakamaClient.rpc(this.session, 'save_profile', { name, avatarKey })
+      store.dispatch(setSavedProfile({ name, jobTitle: '', avatarKey }))
     } catch (e) {
       console.warn('Failed to save profile', e)
     }
