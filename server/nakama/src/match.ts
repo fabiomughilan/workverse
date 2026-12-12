@@ -135,11 +135,35 @@ export const matchLeave: nkruntime.MatchLeaveFunction<MatchState> = (_ctx, _logg
   return { state: state }
 }
 
+// Nakama passes match data to the runtime as an ArrayBuffer, not a string. The runtime has no
+// TextDecoder, so the UTF-8 bytes are decoded here. Before this, every client message was dropped.
+function matchDataText(data: unknown): string {
+  if (typeof data === 'string') return data
+  const bytes = new Uint8Array(data as ArrayBuffer)
+  let out = ''
+  let i = 0
+  while (i < bytes.length) {
+    const c = bytes[i++]
+    let cp: number
+    if (c < 0x80) cp = c
+    else if (c < 0xe0) cp = ((c & 0x1f) << 6) | (bytes[i++] & 0x3f)
+    else if (c < 0xf0) cp = ((c & 0x0f) << 12) | ((bytes[i++] & 0x3f) << 6) | (bytes[i++] & 0x3f)
+    else cp = ((c & 0x07) << 18) | ((bytes[i++] & 0x3f) << 12) | ((bytes[i++] & 0x3f) << 6) | (bytes[i++] & 0x3f)
+    if (cp < 0x10000) {
+      out += String.fromCharCode(cp)
+    } else {
+      cp -= 0x10000
+      out += String.fromCharCode(0xd800 + (cp >> 10), 0xdc00 + (cp & 0x3ff))
+    }
+  }
+  return out
+}
+
 export const matchLoop: nkruntime.MatchLoopFunction<MatchState> = (_ctx, _logger, _nk, dispatcher, _tick, state, messages) => {
   for (const msg of messages) {
     const sid = msg.sender.sessionId
     let data: any = {}
-    try { data = JSON.parse(msg.data) } catch { continue }
+    try { data = JSON.parse(matchDataText(msg.data)) } catch { continue }
 
     switch (msg.opCode) {
       case OpCode.UPDATE_PLAYER: {

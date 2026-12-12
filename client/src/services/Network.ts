@@ -122,6 +122,8 @@ export default class Network {
   roomMapId?: string
   // Team that owns the room, when it is a team room.
   roomTeamId?: string
+  // This tab's presence in the current match. Match events name players by this ID, not by the user ID.
+  private matchSessionId?: string
   private listPollTimer?: ReturnType<typeof setInterval>
   private joinedPlayerIds = new Set<string>()
   private channelJoins = new Map<string, Promise<string>>()
@@ -403,6 +405,8 @@ export default class Network {
       case OpCode.FULL_STATE: {
         const state: IOfficeState = data
         const myId: string = data.mySessionId
+        // The server names this tab's presence here; match events use the same ID.
+        this.matchSessionId = myId
 
         this.roster.clear()
         for (const [sid, player] of Object.entries(state.players) as [string, IPlayer][]) {
@@ -444,7 +448,7 @@ export default class Network {
 
       case OpCode.PLAYER_ADDED: {
         const { sessionId, player } = data as { sessionId: string; player: IPlayer }
-        if (sessionId === this.mySessionId) break
+        if (sessionId === this.matchSessionId) break
         this.roster.set(sessionId, player)
         phaserEvents.emit(Event.PLAYER_JOINED, player, sessionId)
         if (player.userId) store.dispatch(setPlayerUserId({ id: sessionId, userId: player.userId }))
@@ -472,7 +476,7 @@ export default class Network {
 
       case OpCode.PLAYER_UPDATED: {
         const { sessionId, field, value } = data as { sessionId: string; field: string; value: any }
-        if (sessionId === this.mySessionId) break
+        if (sessionId === this.matchSessionId) break
         const known = this.roster.get(sessionId)
         if (known) this.roster.set(sessionId, { ...known, [field]: value } as IPlayer)
         phaserEvents.emit(Event.PLAYER_UPDATED, field, value, sessionId)

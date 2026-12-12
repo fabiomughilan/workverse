@@ -341,13 +341,34 @@ var matchLeave = (_ctx, _logger, _nk, dispatcher, _tick, state, presences) => {
   }
   return { state };
 };
+function matchDataText(data) {
+  if (typeof data === "string") return data;
+  const bytes = new Uint8Array(data);
+  let out = "";
+  let i = 0;
+  while (i < bytes.length) {
+    const c = bytes[i++];
+    let cp;
+    if (c < 128) cp = c;
+    else if (c < 224) cp = (c & 31) << 6 | bytes[i++] & 63;
+    else if (c < 240) cp = (c & 15) << 12 | (bytes[i++] & 63) << 6 | bytes[i++] & 63;
+    else cp = (c & 7) << 18 | (bytes[i++] & 63) << 12 | (bytes[i++] & 63) << 6 | bytes[i++] & 63;
+    if (cp < 65536) {
+      out += String.fromCharCode(cp);
+    } else {
+      cp -= 65536;
+      out += String.fromCharCode(55296 + (cp >> 10), 56320 + (cp & 1023));
+    }
+  }
+  return out;
+}
 var matchLoop = (_ctx, _logger, _nk, dispatcher, _tick, state, messages) => {
   var _a;
   for (const msg of messages) {
     const sid = msg.sender.sessionId;
     let data = {};
     try {
-      data = JSON.parse(msg.data);
+      data = JSON.parse(matchDataText(msg.data));
     } catch (e) {
       continue;
     }
