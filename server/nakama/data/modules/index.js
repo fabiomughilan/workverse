@@ -34,6 +34,8 @@ var TEAM_MEMBER_COLLECTION = "team_members";
 var PROFILE_COLLECTION = "player_profiles";
 var PROFILE_KEY = "profile";
 var MAX_PAGES = 20;
+var MAX_TITLE_LENGTH = 80;
+var MAX_HIERARCHY_DEPTH = 50;
 function forRole(team, role) {
   return role === "member" ? __spreadProps(__spreadValues({}, team), { inviteCode: "" }) : team;
 }
@@ -79,10 +81,9 @@ function listMembers(nk, teamId) {
   }
   return out;
 }
-function displayName(nk, userId) {
-  var _a;
+function readProfile(nk, userId) {
   const res = nk.storageRead([{ collection: PROFILE_COLLECTION, key: PROFILE_KEY, userId }]);
-  return res && res.length > 0 && ((_a = res[0].value) == null ? void 0 : _a.name) || "Someone";
+  return res && res.length > 0 ? res[0].value : {};
 }
 function writeTeam(nk, team) {
   nk.storageWrite([{ collection: TEAM_COLLECTION, key: team.id, userId: SYSTEM_USER, value: team, permissionRead: 2, permissionWrite: 0 }]);
@@ -184,14 +185,51 @@ var rpcJoinTeam = (ctx, _logger, nk, payload) => {
 var rpcListTeamMembers = (ctx, _logger, nk, payload) => {
   const { teamId } = parse(payload);
   requireMember(nk, teamId != null ? teamId : "", ctx.userId);
-  const members = listMembers(nk, teamId).map((m) => ({
-    userId: m.userId,
-    role: m.role,
-    name: displayName(nk, m.userId)
-  }));
+  const rows = listMembers(nk, teamId).map((m) => {
+    var _a, _b, _c;
+    const profile = readProfile(nk, m.userId);
+    return {
+      userId: m.userId,
+      role: m.role,
+      name: profile.name || "Someone",
+      photo: (_a = profile.photo) != null ? _a : "",
+      jobTitle: (_b = m.jobTitle) != null ? _b : "",
+      managerId: (_c = m.managerId) != null ? _c : ""
+    };
+  });
+  const names = new Map(rows.map((r) => [r.userId, r.name]));
+  const members = rows.map((r) => {
+    var _a;
+    return __spreadProps(__spreadValues({}, r), { managerName: r.managerId ? (_a = names.get(r.managerId)) != null ? _a : "" : "" });
+  });
   const order = { owner: 0, admin: 1, member: 2 };
   members.sort((a, b) => order[a.role] - order[b.role] || a.name.localeCompare(b.name));
   return JSON.stringify(members);
+};
+var rpcUpdateMemberDetails = (ctx, _logger, nk, payload) => {
+  var _a, _b, _c, _d;
+  const data = parse(payload);
+  if (!data.teamId || !data.userId) throw new Error("Missing team or member");
+  requireRole(nk, data.teamId, ctx.userId, ["owner", "admin"]);
+  const target = readMembership(nk, data.teamId, data.userId);
+  if (!target) throw new Error("That person is not in this team");
+  const title = ((_b = (_a = data.jobTitle) != null ? _a : target.jobTitle) != null ? _b : "").trim();
+  if (title.length > MAX_TITLE_LENGTH) throw new Error("Job title must be 80 characters or fewer");
+  let manager = (_c = target.managerId) != null ? _c : "";
+  if (data.managerId !== void 0) {
+    manager = data.managerId.trim();
+    if (manager === data.userId) throw new Error("Someone cannot manage themselves");
+    if (manager) {
+      if (!readMembership(nk, data.teamId, manager)) throw new Error("The manager must be in this team");
+      let current = manager;
+      for (let step = 0; current && step < MAX_HIERARCHY_DEPTH; step++) {
+        if (current === data.userId) throw new Error("That would make a reporting loop");
+        current = (_d = readMembership(nk, data.teamId, current)) == null ? void 0 : _d.managerId;
+      }
+    }
+  }
+  writeMembership(nk, __spreadProps(__spreadValues({}, target), { jobTitle: title, managerId: manager || void 0 }));
+  return JSON.stringify({ success: true });
 };
 var rpcSetMemberRole = (ctx, _logger, nk, payload) => {
   const { teamId, userId, role } = parse(payload);
@@ -214,6 +252,9 @@ var rpcRemoveMember = (ctx, _logger, nk, payload) => {
   if (caller.role === "admin" && target.role === "admin") throw new Error("Only the owner can remove an admin");
   nk.storageDelete([{ collection: TEAM_MEMBER_COLLECTION, key: memberKey(teamId, userId), userId: SYSTEM_USER }]);
   removeUserTeam(nk, userId, teamId);
+  for (const report of listMembers(nk, teamId)) {
+    if (report.managerId === userId) writeMembership(nk, __spreadProps(__spreadValues({}, report), { managerId: void 0 }));
+  }
   return JSON.stringify({ success: true });
 };
 function mapIdOfTeam(nk, teamId) {
@@ -491,7 +532,7 @@ var MAX_PAGES2 = 20;
 function isLive(m, now) {
   return !m.cancelled && m.startsAt + m.durationMin * 6e4 > now;
 }
-function displayName2(nk, userId) {
+function displayName(nk, userId) {
   var _a;
   const res = nk.storageRead([{ collection: PROFILE_COLLECTION2, key: PROFILE_KEY2, userId }]);
   return res && res.length > 0 && ((_a = res[0].value) == null ? void 0 : _a.name) || "Someone";
@@ -542,7 +583,7 @@ var rpcCreateMeeting = (ctx, logger, nk, payload) => {
     startsAt,
     durationMin,
     createdBy: ctx.userId,
-    createdByName: displayName2(nk, ctx.userId),
+    createdByName: displayName(nk, ctx.userId),
     roomId: null,
     cancelled: false,
     createdAt: Date.now()
@@ -780,9 +821,24 @@ var rpcListCustomMatches = (ctx, _logger, nk, payload) => {
   });
   return JSON.stringify(custom);
 };
+var MAX_PHOTO_LENGTH = 2e5;
+var PHOTO_PREFIX = /^data:image\/(jpeg|png|webp);base64,/;
 var rpcSaveProfile = (ctx, logger, nk, payload) => {
+  var _a, _b;
   if (!payload) throw new Error("Missing payload");
-  const profile = JSON.parse(payload);
+  const incoming = JSON.parse(payload);
+  const stored = nk.storageRead([{ collection: PROFILE_COLLECTION3, key: PROFILE_KEY3, userId: ctx.userId }]);
+  const existing = stored && stored.length > 0 ? stored[0].value : {};
+  if (incoming.photo !== void 0 && incoming.photo !== "") {
+    if (incoming.photo.length > MAX_PHOTO_LENGTH || !PHOTO_PREFIX.test(incoming.photo)) {
+      throw new Error("Choose a smaller JPEG, PNG or WebP picture");
+    }
+  }
+  const photo = incoming.photo === void 0 ? existing.photo : incoming.photo;
+  const profile = __spreadValues({
+    name: (_a = incoming.name) != null ? _a : existing.name,
+    avatarKey: (_b = incoming.avatarKey) != null ? _b : existing.avatarKey
+  }, photo ? { photo } : {});
   nk.storageWrite([{
     collection: PROFILE_COLLECTION3,
     key: PROFILE_KEY3,
@@ -827,6 +883,7 @@ function InitModule(_ctx, logger, _nk, initializer) {
   initializer.registerRpc("join_team", rpcJoinTeam);
   initializer.registerRpc("list_team_members", rpcListTeamMembers);
   initializer.registerRpc("set_member_role", rpcSetMemberRole);
+  initializer.registerRpc("update_member_details", rpcUpdateMemberDetails);
   initializer.registerRpc("remove_member", rpcRemoveMember);
   initializer.registerRpc("reset_invite_code", rpcResetInviteCode);
   initializer.registerRpc("set_team_map", rpcSetTeamMap);

@@ -19,11 +19,14 @@ import { useAppSelector } from '../hooks'
 import type { TeamMember } from '../services/Network'
 import { MAP_TEMPLATES, templateById } from '../maps/templates'
 import TeamSpaceBuilder from './TeamSpaceBuilder'
+import TeamDirectory from './TeamDirectory'
 import { getAvatarString, getColorByString } from '../util'
 
 interface Props {
   onClose: () => void
   embedded?: boolean
+  // Switches the workspace to the chat section after a direct message is started.
+  onOpenChat?: () => void
 }
 
 const ROLE_LABEL: Record<string, string> = { owner: 'Owner', admin: 'Admin', member: 'Member' }
@@ -41,7 +44,7 @@ function Section({ title, description, children }: { title: string; description?
   )
 }
 
-export default function TeamSettingsDialog({ onClose, embedded = false }: Props) {
+export default function TeamSettingsDialog({ onClose, embedded = false, onOpenChat }: Props) {
   const currentTeam = useAppSelector((state) => state.account.currentTeam)
   const teamEntry = useAppSelector((state) => state.account.teams.find((t) => t.team.id === state.account.currentTeam?.id))
   const myUserId = useAppSelector((state) => state.user.sessionId)
@@ -190,34 +193,20 @@ export default function TeamSettingsDialog({ onClose, embedded = false }: Props)
       )}
 
       <Box sx={{ pt: 2.5, borderTop: 1, borderColor: 'divider' }}>
-        <Typography variant="subtitle2" sx={{ mb: 0.5 }}>
-          Members{members.length ? ` · ${members.length}` : ''}
-        </Typography>
-        {members.length === 0 && <Typography variant="body2" color="text.secondary">Loading members…</Typography>}
-        {members.map((m) => (
-          <Box
-            key={m.userId}
-            sx={{ display: 'grid', gridTemplateColumns: gridCols, alignItems: 'center', gap: 2, py: 1.25, borderTop: 1, borderColor: 'divider' }}
-          >
-            <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', minWidth: 0 }}>
-              <Avatar sx={{ width: 28, height: 28, fontSize: 12, fontWeight: 600, bgcolor: getColorByString(m.name), color: '#fff' }}>
-                {getAvatarString(m.name || '?')}
-              </Avatar>
-              <Typography variant="body2" noWrap>
-                {m.name}
-                {m.userId === myUserId ? ' (you)' : ''}
-              </Typography>
-            </Stack>
-            <Chip
-              size="small"
-              label={ROLE_LABEL[m.role] ?? m.role}
-              color={m.role === 'owner' ? 'primary' : 'default'}
-              variant={m.role === 'member' ? 'outlined' : 'filled'}
-              sx={{ justifySelf: 'start' }}
-            />
-            {actionsFor(m) ?? <Box />}
-          </Box>
-        ))}
+        {members.length === 0 ? (
+          <Typography variant="body2" color="text.secondary">Loading people…</Typography>
+        ) : (
+          <TeamDirectory
+            teamId={teamId}
+            members={members}
+            myUserId={myUserId}
+            myRole={myRole}
+            busy={busy}
+            renderActions={actionsFor}
+            onChanged={refresh}
+            onOpenChat={onOpenChat}
+          />
+        )}
       </Box>
     </Stack>
   )
