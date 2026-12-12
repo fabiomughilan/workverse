@@ -3,9 +3,14 @@
 import { readMembership } from './teams'
 import { DEFAULT_MAP_ID, isMapId } from './maps'
 
-// A public room closes after this many ticks (5 per second) with nobody in it,
-// so the next visit creates a room with the team's current map.
-const PUBLIC_CLOSE_AFTER_TICKS = 150
+// Movement reaches the room as one snapshot per tick (10 ticks per second).
+const MATCH_TICK_RATE = 10
+// A public room closes after 30 seconds with nobody in it, so the next visit creates
+// a room with the team's current map.
+const PUBLIC_CLOSE_AFTER_TICKS = 30 * MATCH_TICK_RATE
+
+// Most players one public office holds. Above this, new visitors get another office.
+export const PUBLIC_OFFICE_CAP = 100
 
 export const OpCode = {
   // Client → Server
@@ -25,6 +30,8 @@ export const OpCode = {
   UPDATE_JOB_TITLE: 13,
   // Server → Client only
   FULL_STATE: 50,
+  // Positions of every player that moved since the last tick: { players: [{ sessionId, x, y, anim }] }
+  SNAPSHOT: 60,
   PLAYER_ADDED: 51,
   PLAYER_REMOVED: 52,
   PLAYER_UPDATED: 53,
@@ -63,6 +70,8 @@ export interface MatchState {
   isPublic: boolean
   mapId: string
   emptyTicks: number
+  // Players whose position or animation changed since the last snapshot.
+  moved: Record<string, true>
 }
 
 function generateRoomId(): string {
@@ -90,14 +99,17 @@ export const matchInit: nkruntime.MatchInitFunction<MatchState> = (_ctx, _logger
   const whiteboards: Record<string, WhiteboardState> = {}
   for (let i = 0; i < 3; i++) whiteboards[String(i)] = { roomId: generateRoomId(), connectedUser: [] }
 
-  const state: MatchState = { teamId: teamId, players: {}, computers: computers, whiteboards: whiteboards, chatMessages: [], name: name, description: description, password: password, isPublic: isPublic, mapId: mapId, emptyTicks: 0 }
+  const state: MatchState = { teamId: teamId, players: {}, computers: computers, whiteboards: whiteboards, chatMessages: [], name: name, description: description, password: password, isPublic: isPublic, mapId: mapId, emptyTicks: 0, moved: {} }
   const label = JSON.stringify({ name: name, description: description, hasPassword: !!password, public: isPublic, teamId: teamId, mapId: mapId })
-  return { state: state, tickRate: 5, label: label }
+  return { state: state, tickRate: MATCH_TICK_RATE, label: label }
 }
 
 export const matchJoinAttempt: nkruntime.MatchJoinAttemptFunction<MatchState> = (_ctx, _logger, nk, _dispatcher, _tick, state, presence, metadata) => {
   if (!readMembership(nk, state.teamId, presence.userId)) {
     return { state: state, accept: false, rejectMessage: 'You are not a member of this team' }
+  }
+  if (state.isPublic && Object.keys(state.players).length >= PUBLIC_OFFICE_CAP) {
+    return { state: state, accept: false, rejectMessage: 'This office is full. Try again in a moment.' }
   }
   if (state.password) {
     const incoming = metadata['password'] as string | undefined
@@ -169,11 +181,12 @@ export const matchLoop: nkruntime.MatchLoopFunction<MatchState> = (_ctx, _logger
       case OpCode.UPDATE_PLAYER: {
         const p = state.players[sid]
         if (!p) break
-        const changes: Array<{ field: string; value: any }> = []
-        if (data.x !== undefined && p.x !== data.x) { p.x = data.x; changes.push({ field: 'x', value: data.x }) }
-        if (data.y !== undefined && p.y !== data.y) { p.y = data.y; changes.push({ field: 'y', value: data.y }) }
-        if (data.anim !== undefined && p.anim !== data.anim) { p.anim = data.anim; changes.push({ field: 'anim', value: data.anim }) }
-        for (const c of changes) send(dispatcher, OpCode.PLAYER_UPDATED, { sessionId: sid, ...c })
+        // Position and animation go out in the tick snapshot, not one message per change.
+        const before = p.x + '|' + p.y + '|' + p.anim
+        if (typeof data.x === 'number') p.x = data.x
+        if (typeof data.y === 'number') p.y = data.y
+        if (typeof data.anim === 'string') p.anim = data.anim
+        if (before !== p.x + '|' + p.y + '|' + p.anim) state.moved[sid] = true
         break
       }
       case OpCode.UPDATE_PLAYER_NAME: {
@@ -257,6 +270,12 @@ export const matchLoop: nkruntime.MatchLoopFunction<MatchState> = (_ctx, _logger
         break
     }
   }
+  const moved = Object.keys(state.moved)
+    .filter((sid) => state.players[sid])
+    .map((sid) => ({ sessionId: sid, x: state.players[sid].x, y: state.players[sid].y, anim: state.players[sid].anim }))
+  state.moved = {}
+  if (moved.length) send(dispatcher, OpCode.SNAPSHOT, { players: moved })
+
   if (state.isPublic) {
     state.emptyTicks = Object.keys(state.players).length === 0 ? state.emptyTicks + 1 : 0
     if (state.emptyTicks >= PUBLIC_CLOSE_AFTER_TICKS) return null

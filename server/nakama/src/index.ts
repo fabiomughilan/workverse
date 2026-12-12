@@ -2,7 +2,7 @@
 
 import {
   matchInit, matchJoinAttempt, matchJoin, matchLeave,
-  matchLoop, matchTerminate, matchSignal, MatchState,
+  matchLoop, matchTerminate, matchSignal, MatchState, PUBLIC_OFFICE_CAP,
 } from './match'
 import { rpcCreateMeeting, rpcListMeetings, rpcCancelMeeting, rpcJoinMeeting } from './meetings'
 import {
@@ -30,8 +30,9 @@ function matchesForTeam(nk: nkruntime.Nakama, teamId: string) {
 const rpcFindOrCreatePublic: nkruntime.RpcFunction = (ctx, logger, nk, payload) => {
   const teamId = teamIdFrom(payload)
   requireMember(nk, teamId, ctx.userId)
+  // Reuse a public office that still has room. A full office is skipped, so a new office is created.
   const pub = matchesForTeam(nk, teamId).find((m) => {
-    try { return JSON.parse(m.label ?? '{}').public === true } catch { return false }
+    try { return JSON.parse(m.label ?? '{}').public === true && m.size < PUBLIC_OFFICE_CAP } catch { return false }
   })
   if (pub) {
     logger.info(`Reusing public match: ${pub.matchId}`)

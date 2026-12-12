@@ -67,6 +67,8 @@ const OpCode = {
   PLAYER_ADDED: 51,
   PLAYER_REMOVED: 52,
   PLAYER_UPDATED: 53,
+  // Positions of every player that moved since the last server tick
+  SNAPSHOT: 60,
   COMPUTER_USER_ADDED: 54,
   COMPUTER_USER_REMOVED: 55,
   WHITEBOARD_USER_ADDED: 56,
@@ -113,6 +115,9 @@ export interface TeamMember {
   name: string
 }
 
+// Own position is sent at most this often. The newest position is still always sent (see updatePlayer).
+const POSITION_INTERVAL_MS = 100
+
 export default class Network {
   private nakamaClient: Client
   private session!: Session
@@ -124,6 +129,9 @@ export default class Network {
   roomTeamId?: string
   // This tab's presence in the current match. Match events name players by this ID, not by the user ID.
   private matchSessionId?: string
+  private pendingPosition?: { x: number; y: number; anim: string }
+  private lastPositionSentAt = 0
+  private positionTimer?: ReturnType<typeof setTimeout>
   private listPollTimer?: ReturnType<typeof setInterval>
   private joinedPlayerIds = new Set<string>()
   private channelJoins = new Map<string, Promise<string>>()
@@ -474,6 +482,19 @@ export default class Network {
         break
       }
 
+      case OpCode.SNAPSHOT: {
+        const { players } = data as { players: { sessionId: string; x: number; y: number; anim: string }[] }
+        for (const p of players) {
+          if (p.sessionId === this.matchSessionId) continue
+          const known = this.roster.get(p.sessionId)
+          if (known) this.roster.set(p.sessionId, { ...known, x: p.x, y: p.y, anim: p.anim } as IPlayer)
+          phaserEvents.emit(Event.PLAYER_UPDATED, 'x', p.x, p.sessionId)
+          phaserEvents.emit(Event.PLAYER_UPDATED, 'y', p.y, p.sessionId)
+          phaserEvents.emit(Event.PLAYER_UPDATED, 'anim', p.anim, p.sessionId)
+        }
+        break
+      }
+
       case OpCode.PLAYER_UPDATED: {
         const { sessionId, field, value } = data as { sessionId: string; field: string; value: any }
         if (sessionId === this.matchSessionId) break
@@ -534,8 +555,27 @@ export default class Network {
     return this.roster.get(sessionId)
   }
 
+  // Positions go out at most every POSITION_INTERVAL_MS. The newest one is always sent, even
+  // when it arrives inside the interval, so the final stop position is never lost.
   updatePlayer(currentX: number, currentY: number, currentAnim: string) {
-    this.send(OpCode.UPDATE_PLAYER, { x: currentX, y: currentY, anim: currentAnim })
+    this.pendingPosition = { x: currentX, y: currentY, anim: currentAnim }
+    const wait = this.lastPositionSentAt + POSITION_INTERVAL_MS - Date.now()
+    if (wait <= 0) {
+      this.flushPosition()
+    } else if (!this.positionTimer) {
+      this.positionTimer = setTimeout(() => {
+        this.positionTimer = undefined
+        this.flushPosition()
+      }, wait)
+    }
+  }
+
+  private flushPosition() {
+    const p = this.pendingPosition
+    if (!p) return
+    this.pendingPosition = undefined
+    this.lastPositionSentAt = Date.now()
+    this.send(OpCode.UPDATE_PLAYER, { x: p.x, y: p.y, anim: p.anim })
   }
 
   updatePlayerName(currentName: string) {

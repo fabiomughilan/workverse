@@ -25,6 +25,11 @@ export default class MyPlayer extends Player {
   public joystickMovement?: JoystickMovement
   private lastMoveTime = Date.now()
   private isAway = false
+  // Last position sent to the server, and whether the last frame was a move.
+  // Used to make sure the final stop position always reaches other players.
+  private lastSentX = NaN
+  private lastSentY = NaN
+  private wasMoving = false
 
   constructor(
     scene: Phaser.Scene,
@@ -62,6 +67,12 @@ export default class MyPlayer extends Player {
 
   handleJoystickMovement(movement: JoystickMovement) {
     this.joystickMovement = movement
+  }
+
+  private sendPosition(network: Network) {
+    this.lastSentX = this.x
+    this.lastSentY = this.y
+    network.updatePlayer(this.x, this.y, this.anims.currentAnim!.key)
   }
 
   private checkIdleStatus(network: Network) {
@@ -169,8 +180,9 @@ export default class MyPlayer extends Player {
         this.playContainerBody.velocity.setLength(speed)
 
         if (vx !== 0 || vy !== 0) {
-          network.updatePlayer(this.x, this.y, this.anims.currentAnim!.key)
+          this.sendPosition(network)
           this.resetIdleTimer(network)
+          this.wasMoving = true
         } else {
           this.checkIdleStatus(network)
         }
@@ -185,8 +197,14 @@ export default class MyPlayer extends Player {
           const newAnim = parts.join('_')
           if (this.anims.currentAnim!.key !== newAnim) {
             this.play(parts.join('_'), true)
-            network.updatePlayer(this.x, this.y, this.anims.currentAnim!.key)
+            this.sendPosition(network)
           }
+        }
+
+        // The frame the player stops, send the final position once, even if the animation did not change.
+        if (vx === 0 && vy === 0 && (this.wasMoving || this.x !== this.lastSentX || this.y !== this.lastSentY)) {
+          this.sendPosition(network)
+          this.wasMoving = false
         }
         break
       }
