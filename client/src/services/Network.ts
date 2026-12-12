@@ -1,10 +1,11 @@
 import { Client, Session, Socket } from '@heroiclabs/nakama-js'
 import { templateById } from '../maps/templates'
+import type { TeamLayout } from '../maps/teamLayout'
 
-// Rooms record their map in the match label. Rooms made before maps existed have none.
-function mapIdFromLabel(label?: string): string | undefined {
+// Rooms record their map and team in the match label. Rooms made before maps existed have none.
+function labelField(label: string | undefined, field: 'mapId' | 'teamId'): string | undefined {
   try {
-    return JSON.parse(label ?? '{}').mapId
+    return JSON.parse(label ?? '{}')[field]
   } catch {
     return undefined
   }
@@ -119,9 +120,14 @@ export default class Network {
   private matchId?: string
   // Map of the room this client is in. Set on join, read when the game scene starts.
   roomMapId?: string
+  // Team that owns the room, when it is a team room.
+  roomTeamId?: string
   private listPollTimer?: ReturnType<typeof setInterval>
   private joinedPlayerIds = new Set<string>()
   private channelJoins = new Map<string, Promise<string>>()
+  // Everyone in the office except me, as the server last reported them. Kept so a game scene
+  // that starts after the join (and so misses the join events) can still draw every player.
+  private roster = new Map<string, IPlayer>()
 
   webRTC?: WebRTC
   mySessionId!: string
@@ -257,6 +263,17 @@ export default class Network {
     return team
   }
 
+  // The team's own layout for the team space, or null if it has not been saved yet.
+  async getTeamLayout(teamId: string): Promise<TeamLayout | null> {
+    const result = await this.nakamaClient.rpc(this.session, 'get_team_layout', { teamId })
+    const { layout } = parsePayload<{ layout: TeamLayout | null }>(result.payload, { layout: null })
+    return layout
+  }
+
+  async setTeamLayout(teamId: string, layout: TeamLayout) {
+    await this.nakamaClient.rpc(this.session, 'set_team_layout', { teamId, layout })
+  }
+
   async setTeamMap(teamId: string, mapId: string) {
     const result = await this.nakamaClient.rpc(this.session, 'set_team_map', { teamId, mapId })
     const { mapId: saved } = parsePayload<{ mapId: string }>(result.payload, { mapId })
@@ -373,7 +390,8 @@ export default class Network {
     // One peer per tab: a second peer with the same ID would be rejected.
     if (!this.webRTC) this.webRTC = new WebRTC(this.mySessionId, this)
     const match = await this.socket.joinMatch(matchId, undefined, metadata)
-    this.roomMapId = mapIdFromLabel(match.label)
+    this.roomMapId = labelField(match.label, 'mapId')
+    this.roomTeamId = labelField(match.label, 'teamId')
   }
 
   private handleMatchData(opCode: number, data: any) {
@@ -386,10 +404,12 @@ export default class Network {
         const state: IOfficeState = data
         const myId: string = data.mySessionId
 
+        this.roster.clear()
         for (const [sid, player] of Object.entries(state.players) as [string, IPlayer][]) {
           if (sid === myId) continue
+          this.roster.set(sid, player)
+          phaserEvents.emit(Event.PLAYER_JOINED, player, sid)
           if (player.name) {
-            phaserEvents.emit(Event.PLAYER_JOINED, player, sid)
             store.dispatch(setPlayerNameMap({ id: sid, name: player.name }))
             store.dispatch(pushPlayerJoinedMessage(player.name))
             this.joinedPlayerIds.add(sid)
@@ -425,6 +445,8 @@ export default class Network {
       case OpCode.PLAYER_ADDED: {
         const { sessionId, player } = data as { sessionId: string; player: IPlayer }
         if (sessionId === this.mySessionId) break
+        this.roster.set(sessionId, player)
+        phaserEvents.emit(Event.PLAYER_JOINED, player, sessionId)
         if (player.userId) store.dispatch(setPlayerUserId({ id: sessionId, userId: player.userId }))
         phaserEvents.emit(Event.PLAYER_UPDATED, 'x', player.x, sessionId)
         phaserEvents.emit(Event.PLAYER_UPDATED, 'y', player.y, sessionId)
@@ -435,6 +457,7 @@ export default class Network {
       case OpCode.PLAYER_REMOVED: {
         const { sessionId } = data as { sessionId: string }
         this.joinedPlayerIds.delete(sessionId)
+        this.roster.delete(sessionId)
         const nameMap = store.getState().user.playerNameMap
         const playerName = nameMap[sessionId] ?? ''
         phaserEvents.emit(Event.PLAYER_LEFT, sessionId)
@@ -450,12 +473,12 @@ export default class Network {
       case OpCode.PLAYER_UPDATED: {
         const { sessionId, field, value } = data as { sessionId: string; field: string; value: any }
         if (sessionId === this.mySessionId) break
+        const known = this.roster.get(sessionId)
+        if (known) this.roster.set(sessionId, { ...known, [field]: value } as IPlayer)
         phaserEvents.emit(Event.PLAYER_UPDATED, field, value, sessionId)
 
         if (field === 'name' && value !== '' && !this.joinedPlayerIds.has(sessionId)) {
           this.joinedPlayerIds.add(sessionId)
-          const player: Partial<IPlayer> = { name: value as string }
-          phaserEvents.emit(Event.PLAYER_JOINED, player, sessionId)
           store.dispatch(setPlayerNameMap({ id: sessionId, name: value as string }))
           store.dispatch(pushPlayerJoinedMessage(value as string))
           store.dispatch(addToast({ type: 'join', message: `${value} joined the office` }))
@@ -497,6 +520,14 @@ export default class Network {
   private send(opCode: number, data: unknown = {}) {
     if (!this.matchId) return
     this.socket.sendMatchState(this.matchId, opCode, JSON.stringify(data))
+  }
+
+  rosterEntries(): [string, IPlayer][] {
+    return [...this.roster.entries()]
+  }
+
+  getRosterPlayer(sessionId: string): IPlayer | undefined {
+    return this.roster.get(sessionId)
   }
 
   updatePlayer(currentX: number, currentY: number, currentAnim: string) {

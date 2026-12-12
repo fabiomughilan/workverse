@@ -265,6 +265,13 @@ const Composer = styled.div`
   }
 `
 
+// Stored by an earlier build before a name had arrived. It is never a real name.
+const LEGACY_PLACEHOLDER_NAME = 'Teammate'
+
+function isRealName(name: string | undefined): name is string {
+  return !!name && name !== LEGACY_PLACEHOLDER_NAME
+}
+
 // ─── Component ─────────────────────────────────────────────────────────────
 
 function formatTime(ms: number) {
@@ -307,22 +314,35 @@ export default function MessagesPanel({ embedded = false, pane }: { embedded?: b
     })
   }, [channels])
 
-  // People in the office (with a name) plus anyone you have messaged before.
+  // People in the office who have set a name, plus anyone you have messaged before.
   const people = useMemo(() => {
     const byUser = new Map<string, Contact>()
     for (const [sid, userId] of Object.entries(playerUserIdMap)) {
-      if (!userId || userId === myUserId) continue
-      const name = playerNameMap.get(sanitizeId(sid)) || 'Teammate'
+      const name = playerNameMap.get(sanitizeId(sid))
+      if (!userId || userId === myUserId || !isRealName(name)) continue
       byUser.set(userId, { userId, name })
     }
     for (const c of contacts) {
-      if (c.userId === myUserId || byUser.has(c.userId)) continue
+      if (c.userId === myUserId || byUser.has(c.userId) || !isRealName(c.name)) continue
       byUser.set(c.userId, c)
     }
     return [...byUser.values()]
   }, [playerUserIdMap, playerNameMap, contacts, myUserId])
 
   const activeConv = activeKey ? conversations[activeKey] : undefined
+
+  // A direct message shows the person's current name, not the name it was opened with.
+  const liveNameFor = (userId: string) => {
+    for (const [sid, uid] of Object.entries(playerUserIdMap)) {
+      if (uid === userId) return playerNameMap.get(sanitizeId(sid))
+    }
+    return undefined
+  }
+  const activeTitle = !activeConv
+    ? ''
+    : activeConv.kind === 'dm'
+      ? liveNameFor(activeConv.key.slice('dm:'.length)) ?? (isRealName(activeConv.title) ? activeConv.title : 'Direct message')
+      : activeConv.title
 
   useEffect(() => {
     if (!activeConv) return
@@ -415,7 +435,7 @@ export default function MessagesPanel({ embedded = false, pane }: { embedded?: b
           </Tooltip>
         )}
         <div className="title">
-          {activeConv ? (activeConv.kind === 'room' ? `# ${activeConv.title}` : activeConv.title) : 'Messages'}
+          {activeConv ? (activeConv.kind === 'room' ? `# ${activeTitle}` : activeTitle) : 'Messages'}
           {!activeConv && <div className="subtitle">Channels and direct messages</div>}
         </div>
         {!embedded && (
@@ -508,8 +528,8 @@ export default function MessagesPanel({ embedded = false, pane }: { embedded?: b
                 onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() } }}
                 onFocus={() => dispatch(setFocused(true))}
                 onBlur={() => dispatch(setFocused(false))}
-                placeholder={activeConv.kind === 'room' ? `Message #${activeConv.title}` : `Message ${activeConv.title}`}
-                inputProps={{ 'aria-label': `Message ${activeConv.title}`, maxLength: 1000 }}
+                placeholder={activeConv.kind === 'room' ? `Message #${activeTitle}` : `Message ${activeTitle}`}
+                inputProps={{ 'aria-label': `Message ${activeTitle}`, maxLength: 1000 }}
                 sx={{ fontSize: 14, color: 'var(--mp-text)' }}
               />
             </div>

@@ -21,7 +21,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
 
 // src/maps.ts
 var DEFAULT_MAP_ID = "office";
-var MAP_IDS = ["office", "open-floor"];
+var MAP_IDS = ["office", "open-floor", "team"];
 function isMapId(id) {
   return typeof id === "string" && MAP_IDS.indexOf(id) !== -1;
 }
@@ -597,6 +597,90 @@ var rpcJoinMeeting = (ctx, logger, nk, payload) => {
   return JSON.stringify({ roomId, teamId: record.teamId });
 };
 
+// src/teamLayout.ts
+var LAYOUT_WIDTH = 40;
+var LAYOUT_HEIGHT = 30;
+var LAYOUT_COLLECTION = "team_layouts";
+var GROUND_GIDS = { min: 1, max: 2560 };
+var RANGES = {
+  Chair: { min: 2561, max: 2583 },
+  Objects: { min: 2584, max: 3431 },
+  // Modern office, walkable decoration
+  ObjectsOnCollide: { min: 2584, max: 3431 },
+  // Modern office, solid furniture
+  Computer: { min: 4680, max: 4684 },
+  Whiteboard: { min: 4685, max: 4687 },
+  VendingMachine: { min: 5488, max: 5488 }
+};
+var CHAIR_DIRECTIONS = ["up", "down", "left", "right"];
+function isInt(v) {
+  return typeof v === "number" && Number.isInteger(v);
+}
+function validateLayout(value) {
+  const data = value;
+  if (!data || typeof data !== "object") throw new Error("The layout is missing");
+  if (data.width !== LAYOUT_WIDTH || data.height !== LAYOUT_HEIGHT) throw new Error("The layout has the wrong size");
+  if (!Array.isArray(data.ground) || data.ground.length !== LAYOUT_WIDTH * LAYOUT_HEIGHT) {
+    throw new Error("The floor is incomplete");
+  }
+  for (const g of data.ground) {
+    if (!isInt(g) || g !== 0 && (g < GROUND_GIDS.min || g > GROUND_GIDS.max)) throw new Error("The floor uses an unknown tile");
+  }
+  const spawn = data.spawn;
+  if (!spawn || !isInt(spawn.c) || !isInt(spawn.r) || spawn.c < 0 || spawn.r < 0 || spawn.c >= LAYOUT_WIDTH || spawn.r >= LAYOUT_HEIGHT) {
+    throw new Error("The spawn point is outside the room");
+  }
+  if (!Array.isArray(data.items)) throw new Error("The items are missing");
+  if (data.items.length > LAYOUT_WIDTH * LAYOUT_HEIGHT) throw new Error("There are too many items");
+  const cells = /* @__PURE__ */ new Set();
+  for (const item of data.items) {
+    if (!isInt(item.c) || !isInt(item.r) || item.c < 0 || item.r < 0 || item.c >= LAYOUT_WIDTH || item.r >= LAYOUT_HEIGHT) {
+      throw new Error("An item is outside the room");
+    }
+    const cell = item.r * LAYOUT_WIDTH + item.c;
+    if (cells.has(cell)) throw new Error("Two items share one tile");
+    cells.add(cell);
+    const range = RANGES[item.layer];
+    if (!range) throw new Error("An item uses an unknown layer");
+    if (!isInt(item.gid) || item.gid < range.min || item.gid > range.max) throw new Error("An item uses an unknown tile");
+    if (item.layer === "Chair") {
+      if (!item.dir || CHAIR_DIRECTIONS.indexOf(item.dir) === -1) throw new Error("A chair has no direction");
+    } else if (item.dir !== void 0) {
+      throw new Error("Only chairs have a direction");
+    }
+  }
+  return {
+    version: 1,
+    width: LAYOUT_WIDTH,
+    height: LAYOUT_HEIGHT,
+    spawn: { c: spawn.c, r: spawn.r },
+    ground: data.ground.map((g) => g | 0),
+    items: data.items.map((i) => __spreadValues({ c: i.c, r: i.r, layer: i.layer, gid: i.gid }, i.dir ? { dir: i.dir } : {}))
+  };
+}
+function readLayout(nk, teamId) {
+  const res = nk.storageRead([{ collection: LAYOUT_COLLECTION, key: teamId, userId: SYSTEM_USER }]);
+  return res && res.length > 0 ? res[0].value : null;
+}
+function parse2(payload) {
+  if (!payload) throw new Error("Missing payload");
+  return JSON.parse(payload);
+}
+var rpcGetTeamLayout = (ctx, _logger, nk, payload) => {
+  const { teamId } = parse2(payload);
+  requireMember(nk, teamId != null ? teamId : "", ctx.userId);
+  return JSON.stringify({ layout: readLayout(nk, teamId) });
+};
+var rpcSetTeamLayout = (ctx, _logger, nk, payload) => {
+  const { teamId, layout } = parse2(payload);
+  requireRole(nk, teamId != null ? teamId : "", ctx.userId, ["owner", "admin"]);
+  const clean = validateLayout(layout);
+  nk.storageWrite([
+    { collection: LAYOUT_COLLECTION, key: teamId, userId: SYSTEM_USER, value: clean, permissionRead: 0, permissionWrite: 0 }
+  ]);
+  return JSON.stringify({ success: true });
+};
+
 // src/index.ts
 var PROFILE_COLLECTION3 = "player_profiles";
 var PROFILE_KEY3 = "profile";
@@ -724,6 +808,8 @@ function InitModule(_ctx, logger, _nk, initializer) {
   initializer.registerRpc("remove_member", rpcRemoveMember);
   initializer.registerRpc("reset_invite_code", rpcResetInviteCode);
   initializer.registerRpc("set_team_map", rpcSetTeamMap);
+  initializer.registerRpc("get_team_layout", rpcGetTeamLayout);
+  initializer.registerRpc("set_team_layout", rpcSetTeamLayout);
   logger.info("Workverse Nakama module loaded");
 }
 globalThis["InitModule"] = InitModule;

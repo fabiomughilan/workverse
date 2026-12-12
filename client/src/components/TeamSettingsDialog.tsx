@@ -18,6 +18,7 @@ import Bootstrap from '../scenes/Bootstrap'
 import { useAppSelector } from '../hooks'
 import type { TeamMember } from '../services/Network'
 import { MAP_TEMPLATES, templateById } from '../maps/templates'
+import TeamSpaceBuilder from './TeamSpaceBuilder'
 import { getAvatarString, getColorByString } from '../util'
 
 interface Props {
@@ -48,6 +49,7 @@ export default function TeamSettingsDialog({ onClose, embedded = false }: Props)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [builderOpen, setBuilderOpen] = useState(false)
 
   const network = () => (phaserGame.scene.keys.bootstrap as Bootstrap).network
   const teamId = currentTeam?.id ?? ''
@@ -144,6 +146,14 @@ export default function TeamSettingsDialog({ onClose, embedded = false }: Props)
       {notice && <Alert severity="success" sx={{ mb: 2 }}>{notice}</Alert>}
 
       {canInvite && (
+        <Section title="Team space" description="Design your own office from the game's furniture. Use it by choosing Team space under Office map.">
+          <Button size="small" color="inherit" disabled={busy} onClick={() => setBuilderOpen(true)}>
+            Open the builder
+          </Button>
+        </Section>
+      )}
+
+      {canInvite && (
         <Section title="Invite code" description="People join with this code. A new code replaces the old one.">
           <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
             <Box sx={{ fontFamily: 'monospace', fontSize: 16, letterSpacing: 2, px: 1.5, py: 0.5, border: 1, borderColor: 'divider', borderRadius: 2 }}>
@@ -212,15 +222,25 @@ export default function TeamSettingsDialog({ onClose, embedded = false }: Props)
     </Stack>
   )
 
+  const builder = builderOpen ? (
+    <TeamSpaceBuilder teamId={teamId} teamName={currentTeam?.name ?? 'Team'} onClose={() => setBuilderOpen(false)} />
+  ) : null
+
   // In the workspace the shell's heading names the page, so no title is repeated here.
   if (embedded) {
-    return <Box sx={{ p: 3, maxWidth: 760, height: '100%', overflowY: 'auto' }}>{content}</Box>
+    return (
+      <Box sx={{ p: 3, maxWidth: 760, height: '100%', overflowY: 'auto' }}>
+        {content}
+        {builder}
+      </Box>
+    )
   }
 
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="sm" aria-labelledby="team-settings-title">
       <DialogTitle id="team-settings-title">{currentTeam?.name ?? 'Team'} settings</DialogTitle>
       <DialogContent>{content}</DialogContent>
+      {builder}
       <DialogActions>
         <Button onClick={onClose} color="secondary">Close</Button>
       </DialogActions>

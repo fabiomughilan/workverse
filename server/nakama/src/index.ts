@@ -9,6 +9,7 @@ import {
   rpcCreateTeam, rpcListMyTeams, rpcJoinTeam, rpcListTeamMembers,
   rpcSetMemberRole, rpcRemoveMember, rpcResetInviteCode, rpcSetTeamMap, requireMember, mapIdOfTeam,
 } from './teams'
+import { rpcGetTeamLayout, rpcSetTeamLayout } from './teamLayout'
 
 const PROFILE_COLLECTION = 'player_profiles'
 const PROFILE_KEY = 'profile'
@@ -132,6 +133,8 @@ function InitModule(
   initializer.registerRpc('remove_member', rpcRemoveMember)
   initializer.registerRpc('reset_invite_code', rpcResetInviteCode)
   initializer.registerRpc('set_team_map', rpcSetTeamMap)
+  initializer.registerRpc('get_team_layout', rpcGetTeamLayout)
+  initializer.registerRpc('set_team_layout', rpcSetTeamLayout)
 
   logger.info('Workverse Nakama module loaded')
 }
