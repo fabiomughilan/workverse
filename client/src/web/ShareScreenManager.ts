@@ -4,9 +4,15 @@ import { setMyStream, addVideoStream, removeVideoStream } from '../stores/Comput
 import phaserGame from '../PhaserGame'
 import Game from '../scenes/Game'
 
+const MAX_CALL_RETRIES = 10
+const CALL_RETRY_DELAY_MS = 1000
+
 export default class ShareScreenManager {
   private myPeer: Peer
   myStream?: MediaStream
+  // Players we share with, and how many times a call to each has been retried.
+  private callTargets = new Map<string, string>()
+  private callAttempts = new Map<string, number>()
 
   constructor(private userId: string) {
     const sanatizedId = this.makeId(userId)
@@ -14,6 +20,9 @@ export default class ShareScreenManager {
     this.myPeer.on('error', (err) => {
       console.log('ShareScreenWebRTC err.type', err.type)
       console.error('ShareScreenWebRTC', err)
+      // A call fails when the player's share connection is not registered yet. Retry it.
+      const match = /Could not connect to peer (\S+)/.exec(err.message ?? '')
+      if (err.type === 'peer-unavailable' && match) this.retryCall(match[1])
     })
 
     this.myPeer.on('call', (call) => {
@@ -90,16 +99,40 @@ export default class ShareScreenManager {
   }
 
   onUserJoined(userId: string) {
-    if (!this.myStream || userId === this.userId) return
+    if (userId === this.userId) return
 
     const sanatizedId = this.makeId(userId)
+    this.callTargets.set(sanatizedId, userId)
+    this.callAttempts.delete(sanatizedId)
+    this.placeCall(sanatizedId)
+  }
+
+  private placeCall(sanatizedId: string) {
+    if (!this.myStream) return
     this.myPeer.call(sanatizedId, this.myStream)
+  }
+
+  private retryCall(sanatizedId: string) {
+    const userId = this.callTargets.get(sanatizedId)
+    if (!userId) return
+    const attempts = this.callAttempts.get(sanatizedId) ?? 0
+    if (attempts >= MAX_CALL_RETRIES) {
+      this.callTargets.delete(sanatizedId)
+      this.callAttempts.delete(sanatizedId)
+      return
+    }
+    this.callAttempts.set(sanatizedId, attempts + 1)
+    setTimeout(() => {
+      if (this.callTargets.has(sanatizedId)) this.placeCall(sanatizedId)
+    }, CALL_RETRY_DELAY_MS)
   }
 
   onUserLeft(userId: string) {
     if (userId === this.userId) return
 
     const sanatizedId = this.makeId(userId)
+    this.callTargets.delete(sanatizedId)
+    this.callAttempts.delete(sanatizedId)
     store.dispatch(removeVideoStream(sanatizedId))
   }
 }
