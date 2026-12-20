@@ -1,6 +1,5 @@
-import React from 'react'
+import React, { useEffect } from 'react'
 import styled from 'styled-components'
-import IconButton from '@mui/material/IconButton'
 import CloseIcon from '@mui/icons-material/Close'
 import ScreenShareIcon from '@mui/icons-material/ScreenShare'
 import StopScreenShareIcon from '@mui/icons-material/StopScreenShare'
@@ -68,6 +67,46 @@ const Subtitle = styled.p`
   margin: 2px 0 0;
   font-size: 13px;
   color: #667085;
+`
+
+const CloseButton = styled.button`
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid #d0d5dd;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #0a0a0a;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+
+  &:hover {
+    background: #f2f4f7;
+  }
+  &:focus-visible {
+    outline: 2px solid #2563eb;
+    outline-offset: 2px;
+  }
+`
+
+const Kbd = styled.kbd`
+  margin-left: 4px;
+  padding: 0 6px;
+  height: 20px;
+  line-height: 18px;
+  border: 1px solid #d0d5dd;
+  border-bottom-width: 2px;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #475467;
+  font-family: inherit;
+  font-size: 12px;
 `
 
 const StatusChip = styled.span<{ $live: boolean }>`
@@ -231,6 +270,16 @@ export default function ComputerDialog() {
 
   const sharing = Boolean(shareScreenManager?.myStream)
   const hasStreams = Boolean(myStream) || peerStreams.size > 0
+  const close = () => dispatch(closeComputerDialog())
+
+  // Escape closes the dialog too, so it can always be left from the keyboard.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') dispatch(closeComputerDialog())
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [dispatch])
 
   return (
     <Backdrop>
@@ -257,9 +306,11 @@ export default function ComputerDialog() {
               Share screen
             </ShareButton>
           )}
-          <IconButton aria-label="close dialog" onClick={() => dispatch(closeComputerDialog())}>
-            <CloseIcon />
-          </IconButton>
+          <CloseButton type="button" aria-label="close dialog" onClick={close}>
+            <CloseIcon fontSize="small" />
+            Close
+            <Kbd>Esc</Kbd>
+          </CloseButton>
           </Actions>
         </Header>
 
