@@ -177,6 +177,13 @@ export default class WebRTC {
     this.deleteOnCalledVideoStream(userId)
   }
 
+  // Start a call with a nearby user now (the T key). Needs our webcam to be on.
+  startCallWith(userId: string) {
+    if (!this.myStream) return
+    this.clearHungUp(userId)
+    if (!this.isCalling(userId)) this.connectToNewUser(userId)
+  }
+
   // Cut call: end every call we have and tell everyone else to end theirs with us.
   hangUpAll() {
     const ids = [...new Set([...this.peers.keys(), ...this.onCalledPeers.keys()])]

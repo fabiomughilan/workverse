@@ -36,7 +36,8 @@ function isRealName(name: string | undefined): name is string {
   return !!name && name.trim() !== '' && name !== 'Someone'
 }
 
-// Shown when someone walks close enough to talk. Press T or choose Talk to open a direct message.
+// Shown when someone walks close enough to talk. Press T or choose Call to start a video call.
+// Chat opens the direct message panel.
 export default function NearbyTalk() {
   const dispatch = useAppDispatch()
   const nearbySid = useAppSelector((s) => s.user.nearbyPlayerId)
@@ -47,7 +48,7 @@ export default function NearbyTalk() {
   const userId = nearbySid ? playerUserIdMap[nearbySid] : undefined
   const canTalk = !!nearbySid && !!userId && isRealName(name)
 
-  const talk = () => {
+  const chat = () => {
     if (!userId || !isRealName(name)) return
     const info = { key: `dm:${userId}`, kind: 'dm' as const, title: name, target: userId }
     dispatch(ensureConversation(info))
@@ -56,16 +57,21 @@ export default function NearbyTalk() {
     ;(phaserGame.scene.keys.bootstrap as Bootstrap).network.openConversation(info)
   }
 
-  // The key handler reads the latest talk function, so it is registered once.
-  const talkRef = useRef(talk)
-  talkRef.current = talk
+  const call = () => {
+    if (!userId) return
+    ;(phaserGame.scene.keys.bootstrap as Bootstrap).network.webRTC?.startCallWith(userId)
+  }
+
+  // The key handler reads the latest call function, so it is registered once.
+  const callRef = useRef(call)
+  callRef.current = call
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key.toLowerCase() !== 't' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return
       const el = e.target as HTMLElement | null
       if (el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName))) return
-      talkRef.current()
+      callRef.current()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -76,10 +82,13 @@ export default function NearbyTalk() {
   return (
     <Prompt role="status" aria-live="polite">
       <span>{name} is nearby</span>
-      <Button size="small" variant="contained" color="secondary" onClick={talk}>
-        Talk
+      <Button size="small" variant="outlined" color="secondary" onClick={chat}>
+        Chat
       </Button>
-      <span className="hint">Press T</span>
+      <Button size="small" variant="contained" color="secondary" onClick={call}>
+        Call
+      </Button>
+      <span className="hint">Press T to call</span>
     </Prompt>
   )
 }
