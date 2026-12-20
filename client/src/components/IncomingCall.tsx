@@ -10,7 +10,7 @@ import { sanitizeId } from '../util'
 
 const Prompt = styled.div`
   position: fixed;
-  top: 16px;
+  top: 76px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 950;
