@@ -17,4 +17,6 @@ export enum Event {
   UPDATE_DIALOG_BUBBLE = 'update-dialog-bubble',
   SHOW_PLAYER_CARD = 'show-player-card',
   HIDE_PLAYER_CARD = 'hide-player-card',
+  INCOMING_CALL = 'incoming-call',
+  INCOMING_CALL_ENDED = 'incoming-call-ended',
 }

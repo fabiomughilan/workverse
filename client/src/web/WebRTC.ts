@@ -2,6 +2,7 @@ import Peer, { MediaConnection } from 'peerjs'
 import Network from '../services/Network'
 import store from '../stores'
 import { setVideoConnected } from '../stores/UserStore'
+import { Event, phaserEvents } from '../events/EventCenter'
 
 // Feather-style icons on a 24px grid, drawn with strokes so they follow the button colour.
 const ICONS = {
@@ -25,6 +26,8 @@ export default class WebRTC {
   // Users whose call we cut. The pair stays apart until they step out of talking range.
   private hungUp = new Set<string>()
   private cutButton?: HTMLButtonElement
+  // Incoming calls waiting for Accept or Decline, keyed by peer id.
+  private pendingCalls = new Map<string, MediaConnection>()
   private myVideo = document.createElement('video')
   private myStream?: MediaStream
   private network: Network
@@ -55,17 +58,18 @@ export default class WebRTC {
 
   initialize() {
     this.myPeer.on('call', (call) => {
-      if (!this.onCalledPeers.has(call.peer)) {
-        call.answer(this.myStream)
-        const video = document.createElement('video')
-        this.onCalledPeers.set(call.peer, { call, video })
-        this.syncCutButton()
-
-        call.on('stream', (userVideoStream) => {
-          this.addVideoStream(video, userVideoStream)
-        })
+      if (this.isCalling(call.peer)) {
+        this.answerCall(call)
+        return
       }
-      // on close is triggered manually with deleteOnCalledVideoStream()
+      if (this.hasHungUp(call.peer)) {
+        call.close()
+        return
+      }
+      // Ring the player and wait for Accept or Decline.
+      this.pendingCalls.set(call.peer, call)
+      call.on('close', () => this.dropPendingCall(call.peer, call))
+      phaserEvents.emit(Event.INCOMING_CALL, call.peer)
     })
   }
 
@@ -111,7 +115,7 @@ export default class WebRTC {
           this.addVideoStream(video, userVideoStream)
         })
 
-        // on close is triggered manually with deleteVideoStream()
+        call.on('close', () => this.onCallerClosed(sanitizedId, call))
       }
     }
   }
@@ -131,10 +135,10 @@ export default class WebRTC {
     const sanitizedId = this.replaceInvalidId(userId)
     if (this.peers.has(sanitizedId)) {
       const peer = this.peers.get(sanitizedId)
-      peer?.call.close()
-      peer?.video.remove()
       this.peers.delete(sanitizedId)
       this.syncCutButton()
+      peer?.call.close()
+      peer?.video.remove()
     }
   }
 
@@ -143,16 +147,64 @@ export default class WebRTC {
     const sanitizedId = this.replaceInvalidId(userId)
     if (this.onCalledPeers.has(sanitizedId)) {
       const onCalledPeer = this.onCalledPeers.get(sanitizedId)
-      onCalledPeer?.call.close()
-      onCalledPeer?.video.remove()
       this.onCalledPeers.delete(sanitizedId)
       this.syncCutButton()
+      onCalledPeer?.call.close()
+      onCalledPeer?.video.remove()
     }
   }
 
   // Cut call only shows while at least one call is live.
   private syncCutButton() {
     if (this.cutButton) this.cutButton.hidden = this.peers.size === 0 && this.onCalledPeers.size === 0
+  }
+
+  // Accept an incoming call.
+  acceptCall(peerId: string) {
+    const call = this.pendingCalls.get(peerId)
+    if (!call) return
+    this.pendingCalls.delete(peerId)
+    phaserEvents.emit(Event.INCOMING_CALL_ENDED, peerId)
+    this.answerCall(call)
+  }
+
+  // Decline an incoming call. The caller's side ends too, and the pair stays apart until they step out of range.
+  declineCall(peerId: string) {
+    const call = this.pendingCalls.get(peerId)
+    if (!call) return
+    this.pendingCalls.delete(peerId)
+    phaserEvents.emit(Event.INCOMING_CALL_ENDED, peerId)
+    this.hungUp.add(peerId)
+    call.close()
+  }
+
+  // The caller stopped ringing before we answered.
+  private dropPendingCall(peerId: string, call: MediaConnection) {
+    if (this.pendingCalls.get(peerId) !== call) return
+    this.pendingCalls.delete(peerId)
+    phaserEvents.emit(Event.INCOMING_CALL_ENDED, peerId)
+  }
+
+  private answerCall(call: MediaConnection) {
+    call.answer(this.myStream)
+    const video = document.createElement('video')
+    this.onCalledPeers.set(call.peer, { call, video })
+    this.syncCutButton()
+
+    call.on('stream', (userVideoStream) => {
+      this.addVideoStream(video, userVideoStream)
+    })
+    // on close is triggered manually with deleteOnCalledVideoStream()
+  }
+
+  // Our outgoing call ended on the other side (declined or cut), so we drop it too.
+  private onCallerClosed(peerId: string, call: MediaConnection) {
+    const entry = this.peers.get(peerId)
+    if (!entry || entry.call !== call) return
+    this.peers.delete(peerId)
+    entry.video.remove()
+    this.hungUp.add(peerId)
+    this.syncCutButton()
   }
 
   // Whether we have a live call with this user, in either direction.
