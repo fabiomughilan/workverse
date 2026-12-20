@@ -312,7 +312,13 @@ export default class Game extends Phaser.Scene {
       this.updateNearbyPlayer()
       // Calls follow distance, not touching: a call starts within range and ends once people part.
       for (const player of this.otherPlayerMap.values()) {
-        player.updateCall(this.myPlayer, this.network.webRTC, NEARBY_RANGE, CALL_END_MARGIN)
+        player.updateCall(
+          this.myPlayer,
+          this.network.webRTC,
+          NEARBY_RANGE,
+          CALL_END_MARGIN,
+          store.getState().user.playerUserIdMap[player.playerId]
+        )
       }
     }
   }
