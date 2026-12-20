@@ -8,6 +8,7 @@ import LoginDialog from './components/LoginDialog'
 import ComputerDialog from './components/ComputerDialog'
 import WhiteboardDialog from './components/WhiteboardDialog'
 import NearbyTalk from './components/NearbyTalk'
+import IncomingCall from './components/IncomingCall'
 import VideoConnectionDialog from './components/VideoConnectionDialog'
 import Chat from './components/Chat'
 import HelperButtonGroup from './components/HelperButtonGroup'
@@ -63,6 +64,7 @@ function OfficeOverlays() {
           <TeamSidebar />
           <MessagesPanel />
           <NearbyTalk />
+          <IncomingCall />
         </>
       )}
     </>
