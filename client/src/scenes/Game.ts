@@ -28,8 +28,6 @@ import { createZoneOverlays, getZoneAt, MeetingZone } from './MeetingZones'
 
 // How close two people must be (in pixels) before they can talk or call. Tiles are 32 pixels.
 const NEARBY_RANGE = 64
-// A call ends only after people are this far beyond the range, so it does not flicker.
-const CALL_END_MARGIN = 24
 
 export default class Game extends Phaser.Scene {
   network!: Network
@@ -310,13 +308,12 @@ export default class Game extends Phaser.Scene {
       this.updateZoneDetection()
       this.updateHoverDetection()
       this.updateNearbyPlayer()
-      // Calls follow distance, not touching: a call starts within range and ends once people part.
+      // A call starts within range and stays up until someone presses Cut call.
       for (const player of this.otherPlayerMap.values()) {
         player.updateCall(
           this.myPlayer,
           this.network.webRTC,
           NEARBY_RANGE,
-          CALL_END_MARGIN,
           store.getState().user.playerUserIdMap[player.playerId]
         )
       }

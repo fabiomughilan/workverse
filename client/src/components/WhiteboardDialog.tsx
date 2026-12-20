@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react'
+import React, { useEffect, useState } from 'react'
 import styled from 'styled-components'
 import CloseIcon from '@mui/icons-material/Close'
 
@@ -9,39 +9,53 @@ const Backdrop = styled.div`
   position: fixed;
   top: 0;
   left: 0;
-  width: 100vw;
-  height: 100vh;
-  overflow: hidden;
-  padding: 16px 180px 16px 16px;
   width: 100%;
   height: 100%;
+  overflow: hidden;
+  padding: 16px 180px 16px 16px;
   z-index: 1000;
 `
+
 const Wrapper = styled.div`
   width: 100%;
   height: 100%;
   background: #ffffff;
+  border: 1px solid #e5e5e5;
   border-radius: 16px;
-  padding: 16px;
   color: #0a0a0a;
-  position: relative;
   display: flex;
   flex-direction: column;
-  min-width: max-content;
+  min-height: 0;
+  overflow: hidden;
+  box-shadow: 0 8px 24px -12px rgba(0, 0, 0, 0.12);
 `
 
-// The close control sits in its own row above the board, so the board never covers it.
+// The title and close control sit in their own row above the board, so the board never covers them.
 const Header = styled.div`
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 12px;
   flex-shrink: 0;
-  margin-bottom: 12px;
+  padding: 14px 12px 14px 20px;
+  border-bottom: 1px solid #f0f0f0;
 `
 
-const Title = styled.span`
-  font-size: 15px;
+const TitleBlock = styled.div`
+  flex: 1;
+  min-width: 0;
+`
+
+const Title = styled.h2`
+  margin: 0;
+  font-size: 16px;
   font-weight: 600;
+  line-height: 1.3;
+`
+
+const Subtitle = styled.p`
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: #667085;
 `
 
 const CloseButton = styled.button`
@@ -49,13 +63,15 @@ const CloseButton = styled.button`
   align-items: center;
   gap: 6px;
   height: 36px;
-  padding: 0 14px;
+  padding: 0 12px 0 12px;
   border: 1px solid #d0d5dd;
   border-radius: 999px;
   background: #ffffff;
   color: #0a0a0a;
   font: inherit;
   font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
 
   &:hover {
@@ -67,24 +83,60 @@ const CloseButton = styled.button`
   }
 `
 
-const WhiteboardWrapper = styled.div`
+const Kbd = styled.kbd`
+  margin-left: 4px;
+  padding: 0 6px;
+  height: 20px;
+  line-height: 18px;
+  border: 1px solid #d0d5dd;
+  border-bottom-width: 2px;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #475467;
+  font-family: inherit;
+  font-size: 12px;
+`
+
+const Board = styled.div`
+  position: relative;
   flex: 1;
-  border-radius: 25px;
+  min-height: 0;
+  margin: 12px;
+  border: 1px solid #e5e5e5;
+  border-radius: 12px;
   overflow: hidden;
-  margin-right: 25px;
+  background: #ffffff;
 
   iframe {
+    display: block;
     width: 100%;
     height: 100%;
-    background: #fff;
+    border: 0;
   }
+`
+
+const Loading = styled.div`
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  color: #667085;
+  background: #ffffff;
 `
 
 export default function WhiteboardDialog() {
   const whiteboardUrl = useAppSelector((state) => state.whiteboard.whiteboardUrl)
   const dispatch = useAppDispatch()
+  const [loaded, setLoaded] = useState(false)
 
   const close = () => dispatch(closeWhiteboardDialog())
+
+  // A new board URL starts loading again.
+  useEffect(() => {
+    setLoaded(false)
+  }, [whiteboardUrl])
 
   // Escape closes the board too, so the dialog can always be left from the keyboard.
   useEffect(() => {
@@ -99,16 +151,21 @@ export default function WhiteboardDialog() {
     <Backdrop>
       <Wrapper>
         <Header>
-          <Title>Whiteboard</Title>
+          <TitleBlock>
+            <Title>Whiteboard</Title>
+            <Subtitle>Sketch ideas here. Press Esc to close.</Subtitle>
+          </TitleBlock>
           <CloseButton type="button" aria-label="close dialog" onClick={close}>
             <CloseIcon fontSize="small" />
             Close
+            <Kbd>Esc</Kbd>
           </CloseButton>
         </Header>
         {whiteboardUrl && (
-          <WhiteboardWrapper>
-            <iframe title="white board" src={whiteboardUrl} />
-          </WhiteboardWrapper>
+          <Board>
+            {!loaded && <Loading role="status">Loading whiteboard…</Loading>}
+            <iframe title="white board" src={whiteboardUrl} onLoad={() => setLoaded(true)} />
+          </Board>
         )}
       </Wrapper>
     </Backdrop>
