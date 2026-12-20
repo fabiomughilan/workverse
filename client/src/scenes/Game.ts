@@ -26,8 +26,10 @@ import { phaserEvents, Event } from '../events/EventCenter'
 import { NavKeys, Keyboard } from '../../../types/KeyboardState'
 import { createZoneOverlays, getZoneAt, MeetingZone } from './MeetingZones'
 
-// How close two people must be (in pixels) before they can talk. Tiles are 32 pixels.
-const NEARBY_RANGE = 56
+// How close two people must be (in pixels) before they can talk or call. Tiles are 32 pixels.
+const NEARBY_RANGE = 64
+// A call ends only after people are this far beyond the range, so it does not flicker.
+const CALL_END_MARGIN = 24
 
 export default class Game extends Phaser.Scene {
   network!: Network
@@ -163,14 +165,6 @@ export default class Game extends Phaser.Scene {
       this
     )
 
-    this.physics.add.overlap(
-      this.myPlayer,
-      this.otherPlayers,
-      this.handlePlayersOverlap,
-      undefined,
-      this
-    )
-
     // Draw meeting zone overlays
     createZoneOverlays(this)
 
@@ -248,6 +242,9 @@ export default class Game extends Phaser.Scene {
     if (newPlayer.anim) otherPlayer.updateOtherPlayer('anim', newPlayer.anim)
     if (newPlayer.status) otherPlayer.updateOtherPlayer('status', newPlayer.status)
     if (newPlayer.jobTitle) otherPlayer.updateOtherPlayer('jobTitle', newPlayer.jobTitle)
+    // Call readiness is sent only when it changes, so a player who arrives later must get it here.
+    if (newPlayer.readyToConnect) otherPlayer.updateOtherPlayer('readyToConnect', true)
+    if (newPlayer.videoConnected) otherPlayer.updateOtherPlayer('videoConnected', true)
   }
 
   // function to remove the player who left from the otherPlayer group
@@ -279,10 +276,6 @@ export default class Game extends Phaser.Scene {
       otherPlayer = this.otherPlayerMap.get(id)
     }
     otherPlayer?.updateOtherPlayer(field, value)
-  }
-
-  private handlePlayersOverlap(myPlayer, otherPlayer) {
-    otherPlayer.makeCall(myPlayer, this.network?.webRTC)
   }
 
   private handleItemUserAdded(playerId: string, itemId: string, itemType: ItemType) {
@@ -317,6 +310,10 @@ export default class Game extends Phaser.Scene {
       this.updateZoneDetection()
       this.updateHoverDetection()
       this.updateNearbyPlayer()
+      // Calls follow distance, not touching: a call starts within range and ends once people part.
+      for (const player of this.otherPlayerMap.values()) {
+        player.updateCall(this.myPlayer, this.network.webRTC, NEARBY_RANGE, CALL_END_MARGIN)
+      }
     }
   }
 

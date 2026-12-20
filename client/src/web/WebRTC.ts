@@ -9,6 +9,7 @@ export default class WebRTC {
   private onCalledPeers = new Map<string, { call: MediaConnection; video: HTMLVideoElement }>()
   private videoGrid = document.querySelector('.video-grid')
   private buttonGrid = document.querySelector('.button-grid')
+  private buttonsReady = false
   private myVideo = document.createElement('video')
   private myStream?: MediaStream
   private network: Network
@@ -229,7 +230,10 @@ export default class WebRTC {
   }
 
   // method to set up mute/unmute and video on/off buttons
+  // Runs on every successful getUserMedia call, so it creates the buttons only once.
   setUpButtons() {
+    if (this.buttonsReady) return
+    this.buttonsReady = true
     this.injectStyles()
 
     const audioButton = document.createElement('button')

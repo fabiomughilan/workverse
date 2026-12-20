@@ -45,6 +45,28 @@ export default class OtherPlayer extends Player {
     }
   }
 
+  // Starts a call while the two are within talking range. Once they are further apart than
+  // the range plus a margin, the call ends. The margin stops a call flickering at the edge.
+  updateCall(myPlayer: MyPlayer, webRTC: WebRTC | undefined, range: number, endMargin: number) {
+    if (!webRTC) return
+    const distance = Phaser.Math.Distance.Between(myPlayer.x, myPlayer.y, this.x, this.y)
+    if (distance <= range) {
+      this.makeCall(myPlayer, webRTC)
+      return
+    }
+    if (
+      this.connected &&
+      distance > range + endMargin &&
+      this.connectionBufferTime >= 750
+    ) {
+      // The two stay connected while both are inside the meeting zone at the bottom left.
+      if (this.x < 610 && this.y > 515 && myPlayer.x < 610 && myPlayer.y > 515) return
+      phaserEvents.emit(Event.PLAYER_DISCONNECTED, this.playerId)
+      this.connectionBufferTime = 0
+      this.connected = false
+    }
+  }
+
   updateOtherPlayer(field: string, value: number | string | boolean) {
     switch (field) {
       case 'name':
@@ -122,17 +144,6 @@ export default class OtherPlayer extends Player {
     this.playContainerBody.velocity.setLength(speed)
 
     this.connectionBufferTime += dt
-    if (
-      this.connected &&
-      !this.body!.embedded &&
-      this.body!.touching.none &&
-      this.connectionBufferTime >= 750
-    ) {
-      if (this.x < 610 && this.y > 515 && this.myPlayer!.x < 610 && this.myPlayer!.y > 515) return
-      phaserEvents.emit(Event.PLAYER_DISCONNECTED, this.playerId)
-      this.connectionBufferTime = 0
-      this.connected = false
-    }
   }
 }
 
