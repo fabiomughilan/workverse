@@ -24,6 +24,7 @@ export default class WebRTC {
   private buttonsReady = false
   // Users whose call we cut. The pair stays apart until they step out of talking range.
   private hungUp = new Set<string>()
+  private cutButton?: HTMLButtonElement
   private myVideo = document.createElement('video')
   private myStream?: MediaStream
   private network: Network
@@ -58,6 +59,7 @@ export default class WebRTC {
         call.answer(this.myStream)
         const video = document.createElement('video')
         this.onCalledPeers.set(call.peer, { call, video })
+        this.syncCutButton()
 
         call.on('stream', (userVideoStream) => {
           this.addVideoStream(video, userVideoStream)
@@ -103,6 +105,7 @@ export default class WebRTC {
         const call = this.myPeer.call(sanitizedId, this.myStream)
         const video = document.createElement('video')
         this.peers.set(sanitizedId, { call, video })
+        this.syncCutButton()
 
         call.on('stream', (userVideoStream) => {
           this.addVideoStream(video, userVideoStream)
@@ -131,6 +134,7 @@ export default class WebRTC {
       peer?.call.close()
       peer?.video.remove()
       this.peers.delete(sanitizedId)
+      this.syncCutButton()
     }
   }
 
@@ -142,7 +146,13 @@ export default class WebRTC {
       onCalledPeer?.call.close()
       onCalledPeer?.video.remove()
       this.onCalledPeers.delete(sanitizedId)
+      this.syncCutButton()
     }
+  }
+
+  // Cut call only shows while at least one call is live.
+  private syncCutButton() {
+    if (this.cutButton) this.cutButton.hidden = this.peers.size === 0 && this.onCalledPeers.size === 0
   }
 
   // Whether we have a live call with this user, in either direction.
@@ -249,6 +259,9 @@ export default class WebRTC {
         outline: none;
         transition: background 0.15s, color 0.15s, border-color 0.15s;
       }
+      .webrtc-btn[hidden] {
+        display: none;
+      }
       .webrtc-btn:hover {
         background: #f2f4f7;
       }
@@ -344,6 +357,8 @@ export default class WebRTC {
     this.renderControl(cutButton, ICONS.cut, 'Cut call', false)
     cutButton.addEventListener('click', () => this.hangUpAll())
 
+    this.cutButton = cutButton
+    this.syncCutButton()
     this.buttonGrid?.append(micButton, videoButton, cutButton)
   }
 }
