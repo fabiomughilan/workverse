@@ -3,6 +3,18 @@ import Network from '../services/Network'
 import store from '../stores'
 import { setVideoConnected } from '../stores/UserStore'
 
+// Feather-style icons on a 24px grid, drawn with strokes so they follow the button colour.
+const ICONS = {
+  mic: '<path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/>',
+  micOff:
+    '<line x1="1" y1="1" x2="23" y2="23"/><path d="M9 9v3a3 3 0 0 0 5.12 2.12M15 9.34V4a3 3 0 0 0-5.94-.6"/><path d="M17 16.95A7 7 0 0 1 5 12v-2m14 0v2a7 7 0 0 1-.11 1.23"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/>',
+  video: '<polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/>',
+  videoOff:
+    '<path d="M16 16v1a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2m5.66 0H14a2 2 0 0 1 2 2v3.34l1 1L23 7v10"/><line x1="1" y1="1" x2="23" y2="23"/>',
+  cut: '<path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91"/><line x1="1" y1="1" x2="23" y2="23"/>',
+}
+
+
 export default class WebRTC {
   private myPeer: Peer
   private peers = new Map<string, { call: MediaConnection; video: HTMLVideoElement }>()
@@ -10,6 +22,8 @@ export default class WebRTC {
   private videoGrid = document.querySelector('.video-grid')
   private buttonGrid = document.querySelector('.button-grid')
   private buttonsReady = false
+  // Users whose call we cut. The pair stays apart until they step out of talking range.
+  private hungUp = new Set<string>()
   private myVideo = document.createElement('video')
   private myStream?: MediaStream
   private network: Network
@@ -131,12 +145,42 @@ export default class WebRTC {
     }
   }
 
+  // Whether we have a live call with this user, in either direction.
+  isCalling(userId: string) {
+    const id = this.replaceInvalidId(userId)
+    return this.peers.has(id) || this.onCalledPeers.has(id)
+  }
+
+  hasHungUp(userId: string) {
+    return this.hungUp.has(this.replaceInvalidId(userId))
+  }
+
+  clearHungUp(userId: string) {
+    this.hungUp.delete(this.replaceInvalidId(userId))
+  }
+
+  // Ends our calls with one user. If we had a call with them, the pair stays apart until they
+  // step out of talking range, so they are not reconnected at once.
+  hangUpFrom(userId: string) {
+    if (this.isCalling(userId)) this.hungUp.add(this.replaceInvalidId(userId))
+    this.deleteVideoStream(userId)
+    this.deleteOnCalledVideoStream(userId)
+  }
+
+  // Cut call: end every call we have and tell everyone else to end theirs with us.
+  hangUpAll() {
+    const ids = [...new Set([...this.peers.keys(), ...this.onCalledPeers.keys()])]
+    if (ids.length === 0) return
+    ids.forEach((id) => this.hangUpFrom(id))
+    this.network.hangUpCall()
+  }
+
   private injectStyles() {
     if (document.getElementById('webrtc-styles')) return
     const style = document.createElement('style')
     style.id = 'webrtc-styles'
-    // QuiverAI palette (DESIGN.md): white surfaces, hairline borders, ink controls,
-    // destructive red only for the muted and camera-off states.
+    // QuiverAI palette (DESIGN.md): white surfaces, hairline borders, ink text.
+    // Muted and camera-off get a soft red tint; Cut call is the one solid red control.
     style.textContent = `
       /* Peer video tiles: top-right of the office pane. Hidden when the office is not on screen. */
       .video-grid {
@@ -164,7 +208,7 @@ export default class WebRTC {
       body > .button-grid {
         display: none !important;
       }
-      /* Call controls: a single floating bar at the bottom centre of the office pane. */
+      /* Call controls: one floating bar at the bottom centre of the office pane. */
       .button-grid {
         position: fixed !important;
         bottom: 24px !important;
@@ -173,52 +217,71 @@ export default class WebRTC {
         top: auto !important;
         display: flex;
         flex-direction: row;
-        gap: 8px;
+        align-items: center;
+        gap: 6px;
         padding: 6px;
         z-index: 50;
         pointer-events: none;
         background: #ffffff;
         border: 1px solid #e5e5e5;
         border-radius: 999px;
-        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 24px -12px rgba(0, 0, 0, 0.07);
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 24px -12px rgba(0, 0, 0, 0.12);
       }
       .button-grid:empty {
         display: none;
       }
       .webrtc-btn {
         pointer-events: auto;
-        width: 44px;
-        height: 44px;
-        border-radius: 50%;
-        border: 1px solid #e5e5e5;
-        background: #ffffff;
+        height: 40px;
+        padding: 0 16px 0 12px;
+        border: 1px solid transparent;
+        border-radius: 999px;
+        background: transparent;
         color: #262626;
-        display: flex;
+        display: inline-flex;
         align-items: center;
-        justify-content: center;
+        gap: 8px;
+        font: inherit;
+        font-size: 14px;
+        font-weight: 500;
+        white-space: nowrap;
         cursor: pointer;
-        transition: background 0.15s, color 0.15s;
         outline: none;
+        transition: background 0.15s, color 0.15s, border-color 0.15s;
       }
       .webrtc-btn:hover {
-        background: #f0f0f0;
+        background: #f2f4f7;
       }
       .webrtc-btn:focus-visible {
-        outline: 2px solid #0a0a0a;
+        outline: 2px solid #2563eb;
         outline-offset: 2px;
       }
-      .webrtc-btn .material-icons {
-        font-size: 20px;
-        line-height: 1;
-        user-select: none;
+      .webrtc-btn svg {
+        width: 18px;
+        height: 18px;
+        flex-shrink: 0;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
       }
       .webrtc-btn--off {
-        background: #d42c02;
-        border-color: #d42c02;
-        color: #ffffff;
+        background: #fef3f2;
+        border-color: #fecdca;
+        color: #b42318;
       }
       .webrtc-btn--off:hover {
-        background: #b92500;
+        background: #fee4e2;
+      }
+      .webrtc-btn--cut {
+        margin-left: 4px;
+        padding: 0 18px 0 14px;
+        background: #d92d20;
+        color: #ffffff;
+      }
+      .webrtc-btn--cut:hover {
+        background: #b42318;
       }
       @media (prefers-reduced-motion: reduce) {
         .webrtc-btn {
@@ -229,56 +292,58 @@ export default class WebRTC {
     document.head.appendChild(style)
   }
 
-  // method to set up mute/unmute and video on/off buttons
-  // Runs on every successful getUserMedia call, so it creates the buttons only once.
+  private renderControl(button: HTMLButtonElement, icon: string, label: string, off: boolean) {
+    button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${icon}</svg><span>${label}</span>`
+    button.setAttribute('aria-label', label)
+    button.title = label
+    button.classList.toggle('webrtc-btn--off', off)
+  }
+
+  // Mic, camera and Cut call controls. Runs on every successful getUserMedia call, so it
+  // creates the controls only once.
   setUpButtons() {
     if (this.buttonsReady) return
     this.buttonsReady = true
     this.injectStyles()
 
-    const audioButton = document.createElement('button')
-    audioButton.className = 'webrtc-btn'
-    audioButton.innerHTML = '<span class="material-icons">mic</span>'
-    audioButton.title = 'Mute microphone'
-    audioButton.addEventListener('click', () => {
-      if (this.myStream) {
-        const track = this.myStream.getAudioTracks()[0]
-        if (track.enabled) {
-          track.enabled = false
-          audioButton.innerHTML = '<span class="material-icons">mic_off</span>'
-          audioButton.title = 'Unmute microphone'
-          audioButton.classList.add('webrtc-btn--off')
-        } else {
-          track.enabled = true
-          audioButton.innerHTML = '<span class="material-icons">mic</span>'
-          audioButton.title = 'Mute microphone'
-          audioButton.classList.remove('webrtc-btn--off')
-        }
-      }
+    const micButton = document.createElement('button')
+    micButton.type = 'button'
+    micButton.className = 'webrtc-btn'
+    this.renderControl(micButton, ICONS.mic, 'Mute', false)
+    micButton.addEventListener('click', () => {
+      const track = this.myStream?.getAudioTracks()[0]
+      if (!track) return
+      track.enabled = !track.enabled
+      this.renderControl(
+        micButton,
+        track.enabled ? ICONS.mic : ICONS.micOff,
+        track.enabled ? 'Mute' : 'Unmute',
+        !track.enabled
+      )
     })
 
     const videoButton = document.createElement('button')
+    videoButton.type = 'button'
     videoButton.className = 'webrtc-btn'
-    videoButton.innerHTML = '<span class="material-icons">videocam</span>'
-    videoButton.title = 'Turn off camera'
+    this.renderControl(videoButton, ICONS.video, 'Stop video', false)
     videoButton.addEventListener('click', () => {
-      if (this.myStream) {
-        const track = this.myStream.getVideoTracks()[0]
-        if (track.enabled) {
-          track.enabled = false
-          videoButton.innerHTML = '<span class="material-icons">videocam_off</span>'
-          videoButton.title = 'Turn on camera'
-          videoButton.classList.add('webrtc-btn--off')
-        } else {
-          track.enabled = true
-          videoButton.innerHTML = '<span class="material-icons">videocam</span>'
-          videoButton.title = 'Turn off camera'
-          videoButton.classList.remove('webrtc-btn--off')
-        }
-      }
+      const track = this.myStream?.getVideoTracks()[0]
+      if (!track) return
+      track.enabled = !track.enabled
+      this.renderControl(
+        videoButton,
+        track.enabled ? ICONS.video : ICONS.videoOff,
+        track.enabled ? 'Stop video' : 'Start video',
+        !track.enabled
+      )
     })
 
-    this.buttonGrid?.append(audioButton)
-    this.buttonGrid?.append(videoButton)
+    const cutButton = document.createElement('button')
+    cutButton.type = 'button'
+    cutButton.className = 'webrtc-btn webrtc-btn--cut'
+    this.renderControl(cutButton, ICONS.cut, 'Cut call', false)
+    cutButton.addEventListener('click', () => this.hangUpAll())
+
+    this.buttonGrid?.append(micButton, videoButton, cutButton)
   }
 }

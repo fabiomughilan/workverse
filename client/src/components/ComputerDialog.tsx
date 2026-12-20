@@ -1,8 +1,9 @@
 import React from 'react'
 import styled from 'styled-components'
-import Button from '@mui/material/Button'
 import IconButton from '@mui/material/IconButton'
 import CloseIcon from '@mui/icons-material/Close'
+import ScreenShareIcon from '@mui/icons-material/ScreenShare'
+import StopScreenShareIcon from '@mui/icons-material/StopScreenShare'
 
 import { useAppSelector, useAppDispatch } from '../hooks'
 import { closeComputerDialog } from '../stores/ComputerStore'
@@ -18,36 +19,126 @@ const Backdrop = styled.div`
   overflow: hidden;
   padding: 16px 180px 16px 16px;
 `
+
 const Wrapper = styled.div`
   width: 100%;
   height: 100%;
   background: #ffffff;
+  border: 1px solid #e5e5e5;
   border-radius: 16px;
-  padding: 16px;
   color: #0a0a0a;
-  position: relative;
   display: flex;
   flex-direction: column;
-  box-shadow: 0px 0px 5px #0000006f;
+  min-height: 0;
+  overflow: hidden;
+  box-shadow: 0 8px 24px -12px rgba(0, 0, 0, 0.12);
+`
 
-  .close {
-    position: absolute;
-    top: 0px;
-    right: 0px;
+const Header = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+  padding: 14px 12px 14px 20px;
+  border-bottom: 1px solid #f0f0f0;
+`
+
+const TitleBlock = styled.div`
+  flex: 1 1 220px;
+  min-width: 0;
+`
+
+// Status, share and close stay together on the right, and never shrink out of view.
+const Actions = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+`
+
+const Title = styled.h2`
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.3;
+`
+
+const Subtitle = styled.p`
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: #667085;
+`
+
+const StatusChip = styled.span<{ $live: boolean }>`
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  background: ${(p) => (p.$live ? '#ecfdf3' : '#f2f4f7')};
+  color: ${(p) => (p.$live ? '#067647' : '#475467')};
+
+  &::before {
+    content: '';
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: ${(p) => (p.$live ? '#12b76a' : '#98a2b3')};
   }
 `
 
-const VideoGrid = styled.div`
+const ShareButton = styled.button<{ $stop?: boolean }>`
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid ${(p) => (p.$stop ? '#fecdca' : '#0a0a0a')};
+  background: ${(p) => (p.$stop ? '#fef3f2' : '#0a0a0a')};
+  color: ${(p) => (p.$stop ? '#b42318' : '#ffffff')};
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+
+  &:hover {
+    background: ${(p) => (p.$stop ? '#fee4e2' : '#262626')};
+  }
+  &:focus-visible {
+    outline: 2px solid #2563eb;
+    outline-offset: 2px;
+  }
+  svg {
+    width: 18px;
+    height: 18px;
+  }
+`
+
+const Body = styled.div`
   flex: 1;
   min-height: 0;
+  padding: 16px;
+  overflow: auto;
+`
+
+const VideoGrid = styled.div`
   display: grid;
-  grid-gap: 10px;
-  grid-template-columns: repeat(auto-fit, minmax(40%, 1fr));
+  gap: 12px;
+  align-content: start;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
 
   .video-container {
     position: relative;
-    background: black;
-    border-radius: 8px;
+    aspect-ratio: 16 / 9;
+    background: #0a0a0a;
+    border-radius: 12px;
     overflow: hidden;
 
     video {
@@ -63,15 +154,63 @@ const VideoGrid = styled.div`
 
     .player-name {
       position: absolute;
-      bottom: 16px;
-      left: 16px;
-      color: #fff;
+      left: 10px;
+      bottom: 10px;
+      max-width: calc(100% - 20px);
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.92);
+      color: #0a0a0a;
+      font-size: 12px;
+      font-weight: 500;
       overflow: hidden;
       text-overflow: ellipsis;
-      text-shadow: 0 1px 2px rgb(0 0 0 / 60%), 0 0 2px rgb(0 0 0 / 30%);
       white-space: nowrap;
     }
   }
+`
+
+const EmptyState = styled.div`
+  height: 100%;
+  min-height: 240px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  text-align: center;
+  color: #475467;
+`
+
+const EmptyIcon = styled.div`
+  width: 56px;
+  height: 56px;
+  margin-bottom: 6px;
+  border-radius: 50%;
+  background: #f2f4f7;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #475467;
+
+  svg {
+    width: 28px;
+    height: 28px;
+  }
+`
+
+const EmptyTitle = styled.p`
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: #0a0a0a;
+`
+
+const EmptyText = styled.p`
+  margin: 0;
+  max-width: 340px;
+  font-size: 14px;
+  line-height: 1.5;
 `
 
 function VideoContainer({ playerName, stream }) {
@@ -90,41 +229,59 @@ export default function ComputerDialog() {
   const myStream = useAppSelector((state) => state.computer.myStream)
   const peerStreams = useAppSelector((state) => state.computer.peerStreams)
 
+  const sharing = Boolean(shareScreenManager?.myStream)
+  const hasStreams = Boolean(myStream) || peerStreams.size > 0
+
   return (
     <Backdrop>
       <Wrapper>
-        <IconButton
-          aria-label="close dialog"
-          className="close"
-          onClick={() => dispatch(closeComputerDialog())}
-        >
-          <CloseIcon />
-        </IconButton>
+        <Header>
+          <TitleBlock>
+            <Title>Screen share</Title>
+            <Subtitle>
+              {sharing
+                ? 'People at this computer can see your screen.'
+                : 'Share your screen with people at this computer.'}
+            </Subtitle>
+          </TitleBlock>
+          <Actions>
+          <StatusChip $live={sharing}>{sharing ? 'Live' : 'Not sharing'}</StatusChip>
+          {sharing ? (
+            <ShareButton type="button" $stop onClick={() => shareScreenManager?.stopScreenShare()}>
+              <StopScreenShareIcon />
+              Stop sharing
+            </ShareButton>
+          ) : (
+            <ShareButton type="button" onClick={() => shareScreenManager?.startScreenShare()}>
+              <ScreenShareIcon />
+              Share screen
+            </ShareButton>
+          )}
+          <IconButton aria-label="close dialog" onClick={() => dispatch(closeComputerDialog())}>
+            <CloseIcon />
+          </IconButton>
+          </Actions>
+        </Header>
 
-        <div className="toolbar">
-          <Button
-            variant="contained"
-            color="secondary"
-            onClick={() => {
-              if (shareScreenManager?.myStream) {
-                shareScreenManager?.stopScreenShare()
-              } else {
-                shareScreenManager?.startScreenShare()
-              }
-            }}
-          >
-            {shareScreenManager?.myStream ? 'Stop sharing' : 'Share Screen'}
-          </Button>
-        </div>
-
-        <VideoGrid>
-          {myStream && <VideoContainer stream={myStream} playerName="You" />}
-
-          {[...peerStreams.entries()].map(([id, { stream }]) => {
-            const playerName = playerNameMap.get(id)
-            return <VideoContainer key={id} playerName={playerName} stream={stream} />
-          })}
-        </VideoGrid>
+        <Body>
+          {hasStreams ? (
+            <VideoGrid>
+              {myStream && <VideoContainer stream={myStream} playerName="You" />}
+              {[...peerStreams.entries()].map(([id, { stream }]) => {
+                const playerName = playerNameMap.get(id)
+                return <VideoContainer key={id} playerName={playerName} stream={stream} />
+              })}
+            </VideoGrid>
+          ) : (
+            <EmptyState>
+              <EmptyIcon>
+                <ScreenShareIcon />
+              </EmptyIcon>
+              <EmptyTitle>Nobody is sharing yet</EmptyTitle>
+              <EmptyText>When someone shares their screen, it appears here.</EmptyText>
+            </EmptyState>
+          )}
+        </Body>
       </Wrapper>
     </Backdrop>
   )

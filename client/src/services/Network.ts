@@ -152,7 +152,6 @@ export default class Network {
     this.restoreSession().catch(() => store.dispatch(setAuthStatus('signedOut')))
     phaserEvents.on(Event.MY_PLAYER_NAME_CHANGE, this.updatePlayerName, this)
     phaserEvents.on(Event.MY_PLAYER_TEXTURE_CHANGE, this.updatePlayer, this)
-    phaserEvents.on(Event.PLAYER_DISCONNECTED, this.playerStreamDisconnect, this)
     phaserEvents.on(Event.MY_PLAYER_STATUS_CHANGE, this.updateStatus, this)
     phaserEvents.on(Event.MY_PLAYER_JOB_TITLE_CHANGE, this.updateJobTitle, this)
   }
@@ -565,7 +564,7 @@ export default class Network {
         break
       case OpCode.DISCONNECT_STREAM: {
         const streamUserId = store.getState().user.playerUserIdMap[data.clientId]
-        if (streamUserId) this.webRTC?.deleteOnCalledVideoStream(streamUserId)
+        if (streamUserId) this.webRTC?.hangUpFrom(streamUserId)
         break
       }
       case OpCode.STOP_SCREEN_SHARE: {
@@ -636,9 +635,9 @@ export default class Network {
     phaserEvents.emit(Event.MY_PLAYER_VIDEO_CONNECTED)
   }
 
-  playerStreamDisconnect(id: string) {
-    this.send(OpCode.DISCONNECT_STREAM, { clientId: id })
-    this.webRTC?.deleteVideoStream(id)
+  // Cut call: the server relays this to everyone, and each of them ends their calls with us.
+  hangUpCall() {
+    this.send(OpCode.DISCONNECT_STREAM)
   }
 
   enterZone(zone: MeetingZone) {

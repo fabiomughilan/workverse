@@ -3,13 +3,11 @@ import Player from './Player'
 import MyPlayer from './MyPlayer'
 import { sittingShiftData } from './Player'
 import WebRTC from '../web/WebRTC'
-import { Event, phaserEvents } from '../events/EventCenter'
 
 export default class OtherPlayer extends Player {
   private targetPosition: [number, number]
   private lastUpdateTimestamp?: number
   private connectionBufferTime = 0
-  private connected = false
   private playContainerBody: Phaser.Physics.Arcade.Body
   private myPlayer?: MyPlayer
 
@@ -29,11 +27,14 @@ export default class OtherPlayer extends Player {
   }
 
   // Calls are addressed by user id, the same id each side registers with WebRTC.
+  // A call starts once the two are within talking range. It then stays up after they walk apart;
+  // only Cut call ends it.
   makeCall(myPlayer: MyPlayer, webRTC: WebRTC, otherUserId: string) {
     this.myPlayer = myPlayer
     const myPlayerId = myPlayer.playerId
     if (
-      !this.connected &&
+      !webRTC.isCalling(otherUserId) &&
+      !webRTC.hasHungUp(otherUserId) &&
       this.connectionBufferTime >= 750 &&
       myPlayer.readyToConnect &&
       this.readyToConnect &&
@@ -41,30 +42,19 @@ export default class OtherPlayer extends Player {
       myPlayerId > otherUserId
     ) {
       webRTC.connectToNewUser(otherUserId)
-      this.connected = true
       this.connectionBufferTime = 0
     }
   }
 
-  // Starts a call while the two are within talking range. Once they are further apart than
-  // the range plus a margin, the call ends. The margin stops a call flickering at the edge.
-  updateCall(myPlayer: MyPlayer, webRTC: WebRTC | undefined, range: number, endMargin: number, otherUserId: string | undefined) {
+  // Called every frame for each other player. Starts a call inside the range. Outside it, the
+  // hang-up block is lifted, so stepping back into range later can start a new call.
+  updateCall(myPlayer: MyPlayer, webRTC: WebRTC | undefined, range: number, otherUserId: string | undefined) {
     if (!webRTC || !otherUserId) return
     const distance = Phaser.Math.Distance.Between(myPlayer.x, myPlayer.y, this.x, this.y)
     if (distance <= range) {
       this.makeCall(myPlayer, webRTC, otherUserId)
-      return
-    }
-    if (
-      this.connected &&
-      distance > range + endMargin &&
-      this.connectionBufferTime >= 750
-    ) {
-      // The two stay connected while both are inside the meeting zone at the bottom left.
-      if (this.x < 610 && this.y > 515 && myPlayer.x < 610 && myPlayer.y > 515) return
-      phaserEvents.emit(Event.PLAYER_DISCONNECTED, otherUserId)
-      this.connectionBufferTime = 0
-      this.connected = false
+    } else {
+      webRTC.clearHungUp(otherUserId)
     }
   }
 
