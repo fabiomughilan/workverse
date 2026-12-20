@@ -28,7 +28,8 @@ export default class OtherPlayer extends Player {
     this.playContainerBody = this.playerContainer.body as Phaser.Physics.Arcade.Body
   }
 
-  makeCall(myPlayer: MyPlayer, webRTC: WebRTC) {
+  // Calls are addressed by user id, the same id each side registers with WebRTC.
+  makeCall(myPlayer: MyPlayer, webRTC: WebRTC, otherUserId: string) {
     this.myPlayer = myPlayer
     const myPlayerId = myPlayer.playerId
     if (
@@ -37,9 +38,9 @@ export default class OtherPlayer extends Player {
       myPlayer.readyToConnect &&
       this.readyToConnect &&
       myPlayer.videoConnected &&
-      myPlayerId > this.playerId
+      myPlayerId > otherUserId
     ) {
-      webRTC.connectToNewUser(this.playerId)
+      webRTC.connectToNewUser(otherUserId)
       this.connected = true
       this.connectionBufferTime = 0
     }
@@ -47,11 +48,11 @@ export default class OtherPlayer extends Player {
 
   // Starts a call while the two are within talking range. Once they are further apart than
   // the range plus a margin, the call ends. The margin stops a call flickering at the edge.
-  updateCall(myPlayer: MyPlayer, webRTC: WebRTC | undefined, range: number, endMargin: number) {
-    if (!webRTC) return
+  updateCall(myPlayer: MyPlayer, webRTC: WebRTC | undefined, range: number, endMargin: number, otherUserId: string | undefined) {
+    if (!webRTC || !otherUserId) return
     const distance = Phaser.Math.Distance.Between(myPlayer.x, myPlayer.y, this.x, this.y)
     if (distance <= range) {
-      this.makeCall(myPlayer, webRTC)
+      this.makeCall(myPlayer, webRTC, otherUserId)
       return
     }
     if (
@@ -61,7 +62,7 @@ export default class OtherPlayer extends Player {
     ) {
       // The two stay connected while both are inside the meeting zone at the bottom left.
       if (this.x < 610 && this.y > 515 && myPlayer.x < 610 && myPlayer.y > 515) return
-      phaserEvents.emit(Event.PLAYER_DISCONNECTED, this.playerId)
+      phaserEvents.emit(Event.PLAYER_DISCONNECTED, otherUserId)
       this.connectionBufferTime = 0
       this.connected = false
     }

@@ -501,8 +501,12 @@ export default class Network {
         const nameMap = store.getState().user.playerNameMap
         const playerName = nameMap[sessionId] ?? ''
         phaserEvents.emit(Event.PLAYER_LEFT, sessionId)
-        this.webRTC?.deleteVideoStream(sessionId)
-        this.webRTC?.deleteOnCalledVideoStream(sessionId)
+        // Video is keyed by user id, so map the departing session to its user first.
+        const leavingUserId = store.getState().user.playerUserIdMap[sessionId]
+        if (leavingUserId) {
+          this.webRTC?.deleteVideoStream(leavingUserId)
+          this.webRTC?.deleteOnCalledVideoStream(leavingUserId)
+        }
         store.dispatch(pushPlayerLeftMessage(playerName))
         store.dispatch(removePlayerNameMap(sessionId))
         store.dispatch(removePlayerData(sessionId))
@@ -559,9 +563,11 @@ export default class Network {
       case OpCode.ADD_CHAT_MESSAGE:
         phaserEvents.emit(Event.UPDATE_DIALOG_BUBBLE, data.clientId, data.content)
         break
-      case OpCode.DISCONNECT_STREAM:
-        this.webRTC?.deleteOnCalledVideoStream(data.clientId)
+      case OpCode.DISCONNECT_STREAM: {
+        const streamUserId = store.getState().user.playerUserIdMap[data.clientId]
+        if (streamUserId) this.webRTC?.deleteOnCalledVideoStream(streamUserId)
         break
+      }
       case OpCode.STOP_SCREEN_SHARE: {
         const computerState = store.getState().computer
         computerState.shareScreenManager?.onUserLeft(data.clientId)
