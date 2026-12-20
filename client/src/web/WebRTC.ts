@@ -4,6 +4,9 @@ import store from '../stores'
 import { setVideoConnected } from '../stores/UserStore'
 import { Event, phaserEvents } from '../events/EventCenter'
 
+// How long we ring someone before we stop.
+const OUTGOING_CALL_TIMEOUT_MS = 30000
+
 // Feather-style icons on a 24px grid, drawn with strokes so they follow the button colour.
 const ICONS = {
   mic: '<path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/>',
@@ -62,10 +65,6 @@ export default class WebRTC {
         this.answerCall(call)
         return
       }
-      if (this.hasHungUp(call.peer)) {
-        call.close()
-        return
-      }
       // Ring the player and wait for Accept or Decline.
       this.pendingCalls.set(call.peer, call)
       call.on('close', () => this.dropPendingCall(call.peer, call))
@@ -110,12 +109,22 @@ export default class WebRTC {
         const video = document.createElement('video')
         this.peers.set(sanitizedId, { call, video })
         this.syncCutButton()
+        phaserEvents.emit(Event.OUTGOING_CALL, sanitizedId)
 
+        let answered = false
         call.on('stream', (userVideoStream) => {
+          answered = true
+          phaserEvents.emit(Event.OUTGOING_CALL_ENDED, sanitizedId)
           this.addVideoStream(video, userVideoStream)
         })
-
-        call.on('close', () => this.onCallerClosed(sanitizedId, call))
+        call.on('close', () => {
+          phaserEvents.emit(Event.OUTGOING_CALL_ENDED, sanitizedId)
+          this.onCallerClosed(sanitizedId, call)
+        })
+        // Stop ringing after a while if nobody answers.
+        setTimeout(() => {
+          if (!answered && this.peers.get(sanitizedId)?.call === call) this.hangUpFrom(sanitizedId)
+        }, OUTGOING_CALL_TIMEOUT_MS)
       }
     }
   }
@@ -227,6 +236,12 @@ export default class WebRTC {
     if (this.isCalling(userId)) this.hungUp.add(this.replaceInvalidId(userId))
     this.deleteVideoStream(userId)
     this.deleteOnCalledVideoStream(userId)
+  }
+
+  // Cancel a call we are ringing someone with.
+  cancelOutgoingCall(userId: string) {
+    this.hangUpFrom(userId)
+    phaserEvents.emit(Event.OUTGOING_CALL_ENDED, this.replaceInvalidId(userId))
   }
 
   // Start a call with a nearby user now (the T key). Needs our webcam to be on.

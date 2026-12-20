@@ -19,4 +19,6 @@ export enum Event {
   HIDE_PLAYER_CARD = 'hide-player-card',
   INCOMING_CALL = 'incoming-call',
   INCOMING_CALL_ENDED = 'incoming-call-ended',
+  OUTGOING_CALL = 'outgoing-call',
+  OUTGOING_CALL_ENDED = 'outgoing-call-ended',
 }
