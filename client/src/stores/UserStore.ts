@@ -33,6 +33,8 @@ export const userSlice = createSlice({
     playerStatusMap: {} as Record<string, string>,
     playerJobTitleMap: {} as Record<string, string>,
     playerUserIdMap: {} as Record<string, string>,
+    // Session id of the person close enough to talk to, or null.
+    nearbyPlayerId: null as string | null,
   },
   reducers: {
     toggleBackgroundMode: (state) => {
@@ -81,6 +83,9 @@ export const userSlice = createSlice({
     setPlayerUserId: (state, action: PayloadAction<{ id: string; userId: string }>) => {
       state.playerUserIdMap[action.payload.id] = action.payload.userId
     },
+    setNearbyPlayerId: (state, action: PayloadAction<string | null>) => {
+      state.nearbyPlayerId = action.payload
+    },
     removePlayerData: (state, action: PayloadAction<string>) => {
       delete state.playerStatusMap[action.payload]
       delete state.playerJobTitleMap[action.payload]
@@ -105,6 +110,7 @@ export const {
   setPlayerJobTitle,
   setPlayerUserId,
   removePlayerData,
+  setNearbyPlayerId,
 } = userSlice.actions
 
 export default userSlice.reducer

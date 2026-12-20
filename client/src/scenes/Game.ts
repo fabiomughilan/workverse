@@ -21,9 +21,13 @@ import { ItemType } from '../../../types/Items'
 
 import store from '../stores'
 import { setFocused, setShowChat } from '../stores/ChatStore'
+import { setNearbyPlayerId } from '../stores/UserStore'
 import { phaserEvents, Event } from '../events/EventCenter'
 import { NavKeys, Keyboard } from '../../../types/KeyboardState'
 import { createZoneOverlays, getZoneAt, MeetingZone } from './MeetingZones'
+
+// How close two people must be (in pixels) before they can talk. Tiles are 32 pixels.
+const NEARBY_RANGE = 56
 
 export default class Game extends Phaser.Scene {
   network!: Network
@@ -35,6 +39,7 @@ export default class Game extends Phaser.Scene {
   private playerSelector!: Phaser.GameObjects.Zone
   private otherPlayers!: Phaser.Physics.Arcade.Group
   private otherPlayerMap = new Map<string, OtherPlayer>()
+  private nearbyPlayerId: string | null = null
   computerMap = new Map<string, Computer>()
   private whiteboardMap = new Map<string, Whiteboard>()
   private currentZone: MeetingZone | null = null
@@ -311,6 +316,25 @@ export default class Game extends Phaser.Scene {
       this.myPlayer.update(this.playerSelector, this.cursors, this.keyE, this.keyR, this.network)
       this.updateZoneDetection()
       this.updateHoverDetection()
+      this.updateNearbyPlayer()
+    }
+  }
+
+  // The closest person within talking range. The office offers to talk to them.
+  private updateNearbyPlayer() {
+    let nearest: OtherPlayer | null = null
+    let best = NEARBY_RANGE
+    for (const player of this.otherPlayerMap.values()) {
+      const d = Phaser.Math.Distance.Between(this.myPlayer.x, this.myPlayer.y, player.x, player.y)
+      if (d < best) {
+        best = d
+        nearest = player
+      }
+    }
+    const id = nearest?.playerId ?? null
+    if (id !== this.nearbyPlayerId) {
+      this.nearbyPlayerId = id
+      store.dispatch(setNearbyPlayerId(id))
     }
   }
 

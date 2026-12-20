@@ -168,7 +168,6 @@ for (let i = avatars.length - 1; i > 0; i--) {
 
 export default function LoginDialog() {
   const [name, setName] = useState<string>('')
-  const [jobTitle, setJobTitle] = useState<string>('')
   const [avatarIndex, setAvatarIndex] = useState<number>(0)
   const [nameFieldEmpty, setNameFieldEmpty] = useState<boolean>(false)
   const dispatch = useAppDispatch()
@@ -182,15 +181,16 @@ export default function LoginDialog() {
   // Auto-fill from saved profile
   useEffect(() => {
     if (savedProfile?.name && !name) setName(savedProfile.name)
-    if (savedProfile?.jobTitle && !jobTitle) setJobTitle(savedProfile.jobTitle)
   }, [savedProfile])
 
-  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (name === '') {
       setNameFieldEmpty(true)
     } else if (roomJoined) {
       const avatarKey = avatars[avatarIndex].name
+      // The title is assigned by the team's owner or admin, so nobody types one here.
+      const jobTitle = await game.network.loadMyJobTitle()
       game.registerKeys()
       game.myPlayer.setPlayerName(name)
       game.myPlayer.setPlayerTexture(avatarKey)
@@ -201,7 +201,7 @@ export default function LoginDialog() {
       }
       game.network.readyToConnect()
       // Save profile to Nakama storage
-      game.network.saveProfile(name, jobTitle, avatarKey)
+      game.network.saveProfile(name, avatarKey)
       dispatch(setLoggedIn(true))
     }
   }
@@ -246,15 +246,6 @@ export default function LoginDialog() {
             error={nameFieldEmpty}
             helperText={nameFieldEmpty && 'Name is required'}
             onInput={(e) => setName((e.target as HTMLInputElement).value)}
-          />
-          <TextField
-            fullWidth
-            label="Job Title (optional)"
-            variant="outlined"
-            color="secondary"
-            value={jobTitle}
-            placeholder="e.g. Frontend Engineer"
-            onInput={(e) => setJobTitle((e.target as HTMLInputElement).value)}
           />
           {!videoConnected && (
             <Warning>
