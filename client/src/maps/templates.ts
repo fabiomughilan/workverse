@@ -30,6 +30,13 @@ export const MAP_TEMPLATES: MapTemplate[] = [
     file: 'assets/map/open_floor.json',
   },
   {
+    id: 'campus',
+    name: 'Campus',
+    description: 'A lounge, two meeting rooms with whiteboards, and open desks.',
+    tilemapKey: 'tilemap_campus',
+    file: 'assets/map/campus.json',
+  },
+  {
     id: 'team',
     name: 'Team space',
     description: 'The office your team designs in the team space builder.',
