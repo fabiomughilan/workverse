@@ -21,7 +21,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
 
 // src/maps.ts
 var DEFAULT_MAP_ID = "office";
-var MAP_IDS = ["office", "open-floor", "team"];
+var MAP_IDS = ["office", "open-floor", "campus", "team"];
 function isMapId(id) {
   return typeof id === "string" && MAP_IDS.indexOf(id) !== -1;
 }
