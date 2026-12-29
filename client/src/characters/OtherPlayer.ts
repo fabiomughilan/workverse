@@ -3,6 +3,7 @@ import Player from './Player'
 import MyPlayer from './MyPlayer'
 import { sittingShiftData } from './Player'
 import WebRTC from '../web/WebRTC'
+import { IStatusNote } from '../../../types/IOfficeState'
 
 export default class OtherPlayer extends Player {
   private targetPosition: [number, number]
@@ -58,7 +59,7 @@ export default class OtherPlayer extends Player {
     }
   }
 
-  updateOtherPlayer(field: string, value: number | string | boolean) {
+  updateOtherPlayer(field: string, value: number | string | boolean | IStatusNote) {
     switch (field) {
       case 'name':
         if (typeof value === 'string') this.playerName.setText(value)
@@ -80,6 +81,9 @@ export default class OtherPlayer extends Player {
         break
       case 'status':
         if (typeof value === 'string') this.setStatusBadge(value)
+        break
+      case 'statusNote':
+        if (typeof value === 'object') this.setStatusNote(value)
         break
       case 'jobTitle':
         if (typeof value === 'string') this.setJobTitleText(value)

@@ -30,6 +30,12 @@ const Prompt = styled.div`
     color: #667085;
     font-size: 12px;
   }
+
+  @media (max-width: 760px) {
+    .hint {
+      display: none;
+    }
+  }
 `
 
 function isRealName(name: string | undefined): name is string {
@@ -82,10 +88,10 @@ export default function NearbyTalk() {
   return (
     <Prompt role="status" aria-live="polite">
       <span>{name} is nearby</span>
-      <Button size="small" variant="outlined" color="secondary" onClick={chat}>
+      <Button size="small" variant="outlined" color="inherit" onClick={chat}>
         Chat
       </Button>
-      <Button size="small" variant="contained" color="secondary" onClick={call}>
+      <Button size="small" variant="contained" color="info" onClick={call}>
         Call
       </Button>
       <span className="hint">Press T to call</span>

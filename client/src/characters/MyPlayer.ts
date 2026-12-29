@@ -7,7 +7,6 @@ import Network from '../services/Network'
 import Chair from '../items/Chair'
 import Computer from '../items/Computer'
 import Whiteboard from '../items/Whiteboard'
-import { PlayerStatus } from '../../../types/PlayerStatus'
 
 import { phaserEvents, Event } from '../events/EventCenter'
 import store from '../stores'
@@ -15,9 +14,18 @@ import { pushPlayerJoinedMessage } from '../stores/ChatStore'
 import { ItemType } from '../../../types/Items'
 import { NavKeys } from '../../../types/KeyboardState'
 import { JoystickMovement } from '../components/Joystick'
+import { Point } from '../utils/pathfinding'
 
 // 5 minutes of no movement → auto-away
 const IDLE_TIMEOUT_MS = 5 * 60 * 1000
+
+const WALK_SPEED = 200
+// Close enough to a corner of the route to turn towards the next one.
+const CORNER_REACHED = 3
+// A walk that gets no closer for this long is blocked.
+const WALK_STUCK_MS = 500
+
+export type WalkEnd = 'arrived' | 'blocked' | 'cancelled'
 
 export default class MyPlayer extends Player {
   private playContainerBody: Phaser.Physics.Arcade.Body
@@ -30,6 +38,7 @@ export default class MyPlayer extends Player {
   private lastSentX = NaN
   private lastSentY = NaN
   private wasMoving = false
+  private walk: { path: Point[]; onEnd: (end: WalkEnd) => void; closest: number; stuckMs: number } | null = null
 
   constructor(
     scene: Phaser.Scene,
@@ -55,9 +64,56 @@ export default class MyPlayer extends Player {
     phaserEvents.emit(Event.MY_PLAYER_TEXTURE_CHANGE, this.x, this.y, this.anims.currentAnim!.key)
   }
 
-  setPlayerStatus(status: PlayerStatus) {
-    this.setStatusBadge(status)
-    phaserEvents.emit(Event.MY_PLAYER_STATUS_CHANGE, status)
+  // Follows a route without key presses. Any movement key cancels it.
+  startWalk(path: Point[], onEnd: (end: WalkEnd) => void) {
+    this.walk = { path: [...path], onEnd, closest: Infinity, stuckMs: 0 }
+  }
+
+  cancelWalk() {
+    this.endWalk('cancelled')
+  }
+
+  private endWalk(end: WalkEnd) {
+    const walk = this.walk
+    this.walk = null
+    walk?.onEnd(end)
+  }
+
+  facePoint(p: Point) {
+    const dx = p.x - this.x
+    const dy = p.y - this.y
+    const dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up'
+    this.play(`${this.playerTexture}_idle_${dir}`, true)
+  }
+
+  // Velocity towards the next corner of the route. Null once the walk is over.
+  private walkVelocity(dt: number): Point | null {
+    const walk = this.walk
+    if (!walk) return null
+    while (walk.path.length && Math.hypot(walk.path[0].x - this.x, walk.path[0].y - this.y) <= CORNER_REACHED) {
+      walk.path.shift()
+      walk.closest = Infinity
+    }
+    if (!walk.path.length) {
+      this.endWalk('arrived')
+      return null
+    }
+    const dx = walk.path[0].x - this.x
+    const dy = walk.path[0].y - this.y
+    const left = Math.hypot(dx, dy)
+    if (left < walk.closest - 0.5) {
+      walk.closest = left
+      walk.stuckMs = 0
+    } else {
+      walk.stuckMs += dt
+      if (walk.stuckMs > WALK_STUCK_MS) {
+        this.endWalk('blocked')
+        return null
+      }
+    }
+    // Slow down for the last step, so a low frame rate does not carry the avatar past the corner.
+    const speed = Math.min(WALK_SPEED, (left / dt) * 1000)
+    return { x: (dx / left) * speed, y: (dy / left) * speed }
   }
 
   setPlayerJobTitle(jobTitle: string) {
@@ -79,16 +135,14 @@ export default class MyPlayer extends Player {
     const now = Date.now()
     if (!this.isAway && now - this.lastMoveTime > IDLE_TIMEOUT_MS) {
       this.isAway = true
-      this.setPlayerStatus(PlayerStatus.AWAY)
-      network.updateStatus(PlayerStatus.AWAY)
+      network.setIdle(true)
     }
   }
 
   private resetIdleTimer(network: Network) {
     if (this.isAway) {
       this.isAway = false
-      this.setPlayerStatus(PlayerStatus.AVAILABLE)
-      network.updateStatus(PlayerStatus.AVAILABLE)
+      network.setIdle(false)
     }
     this.lastMoveTime = Date.now()
   }
@@ -154,7 +208,7 @@ export default class MyPlayer extends Player {
           return
         }
 
-        const speed = 200
+        const speed = WALK_SPEED
         let vx = 0
         let vy = 0
         let joystickLeft = false
@@ -174,10 +228,23 @@ export default class MyPlayer extends Player {
         if (cursors.up?.isDown || cursors.W?.isDown || joystickUp) { vy -= speed; this.setDepth(this.y) }
         if (cursors.down?.isDown || cursors.S?.isDown || joystickDown) { vy += speed; this.setDepth(this.y) }
 
+        let currentSpeed = speed
+        if (vx !== 0 || vy !== 0) {
+          this.cancelWalk()
+        } else {
+          const step = this.walkVelocity(this.scene.game.loop.delta)
+          if (step) {
+            vx = step.x
+            vy = step.y
+            currentSpeed = Math.hypot(vx, vy)
+            this.setDepth(this.y)
+          }
+        }
+
         this.setVelocity(vx, vy)
-        this.body!.velocity.setLength(speed)
+        this.body!.velocity.setLength(currentSpeed)
         this.playContainerBody.setVelocity(vx, vy)
-        this.playContainerBody.velocity.setLength(speed)
+        this.playContainerBody.velocity.setLength(currentSpeed)
 
         if (vx !== 0 || vy !== 0) {
           this.sendPosition(network)
@@ -187,7 +254,9 @@ export default class MyPlayer extends Player {
           this.checkIdleStatus(network)
         }
 
-        if (vx > 0) this.play(`${this.playerTexture}_run_right`, true)
+        // A route can lean slightly off its axis, so the longer side decides which way to face.
+        if (Math.abs(vx) < Math.abs(vy) && this.walk) this.play(`${this.playerTexture}_run_${vy > 0 ? 'down' : 'up'}`, true)
+        else if (vx > 0) this.play(`${this.playerTexture}_run_right`, true)
         else if (vx < 0) this.play(`${this.playerTexture}_run_left`, true)
         else if (vy > 0) this.play(`${this.playerTexture}_run_down`, true)
         else if (vy < 0) this.play(`${this.playerTexture}_run_up`, true)
@@ -210,7 +279,8 @@ export default class MyPlayer extends Player {
       }
 
       case PlayerBehavior.SITTING:
-        if (Phaser.Input.Keyboard.JustDown(keyE)) {
+        // Walking to someone also stands up first.
+        if (Phaser.Input.Keyboard.JustDown(keyE) || this.walk) {
           const parts = this.anims.currentAnim!.key.split('_')
           parts[1] = 'idle'
           this.play(parts.join('_'), true)

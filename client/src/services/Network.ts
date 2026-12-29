@@ -19,15 +19,16 @@ function parsePayload<T>(payload: unknown, fallback: T): T {
 import { IComputer, IOfficeState, IPlayer, IWhiteboard } from '../../../types/IOfficeState'
 import { IRoomData } from '../../../types/Rooms'
 import { ItemType } from '../../../types/Items'
-import { PlayerStatus } from '../../../types/PlayerStatus'
+import { ChosenStatus, DEFAULT_STATUS, shownStatus } from '../utils/status'
 import WebRTC from '../web/WebRTC'
 import { phaserEvents, Event } from '../events/EventCenter'
 import type { MeetingZone } from '../scenes/MeetingZones'
 import store from '../stores'
-import { setSessionId, setPlayerNameMap, removePlayerNameMap, setMyStatus, setMyJobTitle, setSavedProfile, setCurrentZone, setPlayerStatus, setPlayerJobTitle, setPlayerUserId, removePlayerData, SavedProfile } from '../stores/UserStore'
+import { setSessionId, setPlayerNameMap, removePlayerNameMap, setMyStatus, setMyJobTitle, setSavedProfile, setCurrentZone, setPlayerStatus, setPlayerStatusNote, setPlayerJobTitle, setPlayerUserId, removePlayerData, SavedProfile } from '../stores/UserStore'
 import { setLobbyJoined, setJoinedRoomData, setAvailableRooms } from '../stores/RoomStore'
 import { pushChatMessage, pushPlayerJoinedMessage, pushPlayerLeftMessage } from '../stores/ChatStore'
 import { addToast } from '../stores/ToastStore'
+import { sanitizeId } from '../util'
 import { setWhiteboardUrls } from '../stores/WhiteboardStore'
 import type { MeetingItem } from '../utils/meetings'
 import { claimOffice, OFFICE_OPEN_ELSEWHERE } from './OfficeClaim'
@@ -63,6 +64,8 @@ const OpCode = {
   SEND_ROOM_DATA: 11,
   UPDATE_STATUS: 12,
   UPDATE_JOB_TITLE: 13,
+  // Sent with { to }; the server answers both people with { from, to, blocked }.
+  WAVE: 14,
   FULL_STATE: 50,
   PLAYER_ADDED: 51,
   PLAYER_REMOVED: 52,
@@ -143,6 +146,11 @@ export default class Network {
   // Everyone in the office except me, as the server last reported them. Kept so a game scene
   // that starts after the join (and so misses the join events) can still draw every player.
   private roster = new Map<string, IPlayer>()
+  // The status I picked, and the things that change what others see for a while.
+  private chosenStatus: ChosenStatus = DEFAULT_STATUS
+  private statusEndTimer?: ReturnType<typeof setTimeout>
+  private inMeetingRoom = false
+  private idle = false
 
   webRTC?: WebRTC
   mySessionId!: string
@@ -152,7 +160,6 @@ export default class Network {
     this.restoreSession().catch(() => store.dispatch(setAuthStatus('signedOut')))
     phaserEvents.on(Event.MY_PLAYER_NAME_CHANGE, this.updatePlayerName, this)
     phaserEvents.on(Event.MY_PLAYER_TEXTURE_CHANGE, this.updatePlayer, this)
-    phaserEvents.on(Event.MY_PLAYER_STATUS_CHANGE, this.updateStatus, this)
     phaserEvents.on(Event.MY_PLAYER_JOB_TITLE_CHANGE, this.updateJobTitle, this)
   }
 
@@ -461,6 +468,10 @@ export default class Network {
             phaserEvents.emit(Event.PLAYER_UPDATED, 'status', player.status, sid)
             store.dispatch(setPlayerStatus({ id: sid, status: player.status }))
           }
+          if (player.statusNote) {
+            phaserEvents.emit(Event.PLAYER_UPDATED, 'statusNote', player.statusNote, sid)
+            store.dispatch(setPlayerStatusNote({ id: sid, note: player.statusNote }))
+          }
           if (player.jobTitle) {
             phaserEvents.emit(Event.PLAYER_UPDATED, 'jobTitle', player.jobTitle, sid)
             store.dispatch(setPlayerJobTitle({ id: sid, jobTitle: player.jobTitle }))
@@ -540,6 +551,7 @@ export default class Network {
           store.dispatch(addToast({ type: 'join', message: `${value} joined the office` }))
         }
         if (field === 'status') store.dispatch(setPlayerStatus({ id: sessionId, status: value as string }))
+        if (field === 'statusNote') store.dispatch(setPlayerStatusNote({ id: sessionId, note: value }))
         if (field === 'jobTitle') store.dispatch(setPlayerJobTitle({ id: sessionId, jobTitle: value as string }))
         break
       }
@@ -565,6 +577,16 @@ export default class Network {
       case OpCode.DISCONNECT_STREAM: {
         const streamUserId = store.getState().user.playerUserIdMap[data.clientId]
         if (streamUserId) this.webRTC?.hangUpFrom(streamUserId)
+        break
+      }
+      case OpCode.WAVE: {
+        const { from, to, blocked } = data as { from: string; to: string; blocked: boolean }
+        if (from !== this.matchSessionId) {
+          phaserEvents.emit(Event.WAVE_RECEIVED, from)
+          break
+        }
+        const name = store.getState().user.playerNameMap.get(sanitizeId(to)) || 'them'
+        store.dispatch(addToast({ type: 'info', message: blocked ? `${name} has Do Not Disturb on` : `You waved to ${name}` }))
         break
       }
       case OpCode.STOP_SCREEN_SHARE: {
@@ -615,9 +637,37 @@ export default class Network {
     this.send(OpCode.UPDATE_PLAYER_NAME, { name: currentName })
   }
 
-  updateStatus(status: PlayerStatus) {
-    this.send(OpCode.UPDATE_STATUS, { status })
-    store.dispatch(setMyStatus(status))
+  // My own pick, from the status menu. It shows at once, even in a meeting room; walking in or
+  // out of a room, or going idle, takes over again from there.
+  chooseStatus(chosen: ChosenStatus) {
+    this.chosenStatus = chosen
+    this.inMeetingRoom = false
+    this.idle = false
+    clearTimeout(this.statusEndTimer)
+    const { until } = chosen.note
+    if (until) {
+      this.statusEndTimer = setTimeout(() => {
+        this.chosenStatus = DEFAULT_STATUS
+        this.shareStatus()
+      }, Math.max(0, until - Date.now()))
+    }
+    this.shareStatus()
+  }
+
+  setIdle(idle: boolean) {
+    this.idle = idle
+    this.shareStatus()
+  }
+
+  private shareStatus() {
+    const shown = shownStatus(this.chosenStatus, this.inMeetingRoom, this.idle)
+    this.send(OpCode.UPDATE_STATUS, { status: shown.status, statusNote: shown.note })
+    store.dispatch(setMyStatus(shown))
+    phaserEvents.emit(Event.MY_PLAYER_STATUS_CHANGE, shown)
+  }
+
+  wave(sessionId: string) {
+    this.send(OpCode.WAVE, { to: sessionId })
   }
 
   updateJobTitle(jobTitle: string) {
@@ -627,6 +677,8 @@ export default class Network {
 
   readyToConnect() {
     this.send(OpCode.READY_TO_CONNECT)
+    // The server starts everyone as Available, so a status kept from an earlier room is sent again.
+    this.shareStatus()
     phaserEvents.emit(Event.MY_PLAYER_READY)
   }
 
@@ -642,14 +694,14 @@ export default class Network {
 
   enterZone(zone: MeetingZone) {
     store.dispatch(setCurrentZone({ id: zone.id, label: zone.label }))
-    store.dispatch(setMyStatus(PlayerStatus.IN_MEETING))
-    this.send(OpCode.UPDATE_STATUS, { status: PlayerStatus.IN_MEETING })
+    this.inMeetingRoom = true
+    this.shareStatus()
   }
 
   leaveZone() {
     store.dispatch(setCurrentZone(null))
-    store.dispatch(setMyStatus(PlayerStatus.AVAILABLE))
-    this.send(OpCode.UPDATE_STATUS, { status: PlayerStatus.AVAILABLE })
+    this.inMeetingRoom = false
+    this.shareStatus()
   }
 
   async joinById(matchId: string) {

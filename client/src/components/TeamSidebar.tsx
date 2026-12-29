@@ -9,6 +9,8 @@ import WorkIcon from '@mui/icons-material/Work'
 import { useAppSelector } from '../hooks'
 import { STATUS_CONFIG, PlayerStatus } from '../../../types/PlayerStatus'
 import { getColorByString } from '../util'
+import { usePeople } from '../utils/people'
+import { noteLabel } from '../utils/status'
 
 const slideIn = keyframes`
   from { transform: translateX(100%); }
@@ -173,34 +175,16 @@ const STATUS_ORDER: PlayerStatus[] = [
 export default function TeamSidebar() {
   const [open, setOpen] = useState(false)
   const loggedIn = useAppSelector((s) => s.user.loggedIn)
-  const playerNameMap = useAppSelector((s) => s.user.playerNameMap)
-  const playerStatusMap = useAppSelector((s) => s.user.playerStatusMap)
-  const playerJobTitleMap = useAppSelector((s) => s.user.playerJobTitleMap)
+  const others = usePeople()
   const myName = useAppSelector((s) => s.user.savedProfile?.name ?? '')
   const myStatus = useAppSelector((s) => s.user.myStatus)
+  const myNote = useAppSelector((s) => s.user.myStatusNote)
   const myJobTitle = useAppSelector((s) => s.user.myJobTitle)
 
   if (!loggedIn) return null
 
-  // Build roster: others from map + myself
-  const others: Array<{ id: string; name: string; status: PlayerStatus; jobTitle: string }> = []
-
-  const nameEntries: [string, string][] = playerNameMap instanceof Map
-    ? Array.from(playerNameMap.entries())
-    : Object.entries(playerNameMap as unknown as Record<string, string>)
-
-  for (const [id, name] of nameEntries) {
-    if (!name) continue
-    others.push({
-      id,
-      name,
-      status: (playerStatusMap[id] ?? PlayerStatus.AVAILABLE) as PlayerStatus,
-      jobTitle: playerJobTitleMap[id] ?? '',
-    })
-  }
-
   const me = myName
-    ? [{ id: 'me', name: `${myName} (you)`, status: myStatus, jobTitle: myJobTitle }]
+    ? [{ id: 'me', name: `${myName} (you)`, status: myStatus, note: myNote, jobTitle: myJobTitle }]
     : []
 
   const all = [...me, ...others]
@@ -250,6 +234,7 @@ export default function TeamSidebar() {
                       </Avatar>
                       <PlayerInfo>
                         <PlayerName>{p.name}</PlayerName>
+                        {noteLabel(p.note) && <PlayerJobTitle>{noteLabel(p.note)}</PlayerJobTitle>}
                         {p.jobTitle && (
                           <PlayerJobTitle>
                             <WorkIcon sx={{ fontSize: 9 }} />

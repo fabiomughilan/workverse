@@ -8,20 +8,60 @@ export interface MeetingZone {
   color: number
 }
 
-// Zones mapped to actual floor tile areas (map is 1280x960, 32px tiles)
+// Office building, also used by Open floor (map is 1280x960, 32px tiles)
 // Upper-left rooms: rows 4-7, cols 5-18  → x=160-607, y=128-256
 // Upper-right rooms: rows 1-7, cols 19-33 → x=608-1056, y=32-256
 // Lower-right area: rows 25-29, cols 19-39 → x=608-1248, y=800-928
-export const MEETING_ZONES: MeetingZone[] = [
+const OFFICE_ZONES: MeetingZone[] = [
   { id: 'zone-a', label: 'Meeting Room A', x: 180, y: 135, w: 380, h: 110, color: 0x3498db },
   { id: 'zone-b', label: 'Meeting Room B', x: 630, y: 42,  w: 380, h: 210, color: 0x9b59b6 },
   { id: 'break',  label: 'Break Room',     x: 645, y: 818, w: 560, h: 100, color: 0x27ae60 },
 ]
 
-export function createZoneOverlays(scene: Phaser.Scene) {
+// Campus: each zone is the floor of one meeting room, wall to wall.
+const CAMPUS_ZONES: MeetingZone[] = [
+  { id: 'zone-a', label: 'Meeting Room A', x: 32, y: 64, w: 416, h: 224, color: 0x3498db },
+  { id: 'zone-b', label: 'Meeting Room B', x: 480, y: 64, w: 416, h: 224, color: 0x9b59b6 },
+]
+
+// A team space has no zones, because its walls are wherever the team put them.
+const ZONES_BY_MAP: Record<string, MeetingZone[]> = {
+  office: OFFICE_ZONES,
+  'open-floor': OFFICE_ZONES,
+  campus: CAMPUS_ZONES,
+}
+
+export function zonesForMap(mapId: string): MeetingZone[] {
+  return ZONES_BY_MAP[mapId] ?? []
+}
+
+interface Area {
+  label: string
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+// Places with a name but no meeting zone. Used to say where someone is.
+const CAMPUS_AREAS: Area[] = [
+  { label: 'Café', x: 928, y: 64, w: 576, h: 256 },
+  { label: 'Lounge', x: 128, y: 416, w: 448, h: 256 },
+  { label: 'Library', x: 32, y: 736, w: 480, h: 320 },
+  { label: 'Team area 1', x: 768, y: 448, w: 736, h: 224 },
+  { label: 'Team area 2', x: 768, y: 768, w: 736, h: 224 },
+]
+
+export function placeName(mapId: string, x: number, y: number): string {
+  const areas: Area[] = [...zonesForMap(mapId), ...(mapId === 'campus' ? CAMPUS_AREAS : [])]
+  const area = areas.find((a) => x >= a.x && x <= a.x + a.w && y >= a.y && y <= a.y + a.h)
+  return area?.label ?? 'In the office'
+}
+
+export function createZoneOverlays(scene: Phaser.Scene, zones: MeetingZone[]) {
   const graphics = scene.add.graphics()
 
-  for (const zone of MEETING_ZONES) {
+  for (const zone of zones) {
     // Semi-transparent fill
     graphics.fillStyle(zone.color, 0.08)
     graphics.fillRect(zone.x, zone.y, zone.w, zone.h)
@@ -45,8 +85,8 @@ export function createZoneOverlays(scene: Phaser.Scene) {
   }
 }
 
-export function getZoneAt(x: number, y: number): MeetingZone | null {
-  for (const zone of MEETING_ZONES) {
+export function getZoneAt(zones: MeetingZone[], x: number, y: number): MeetingZone | null {
+  for (const zone of zones) {
     if (x >= zone.x && x <= zone.x + zone.w && y >= zone.y && y <= zone.y + zone.h) {
       return zone
     }

@@ -11,23 +11,30 @@ import Whiteboard from '../items/Whiteboard'
 import VendingMachine from '../items/VendingMachine'
 import '../characters/MyPlayer'
 import '../characters/OtherPlayer'
-import MyPlayer from '../characters/MyPlayer'
+import MyPlayer, { WalkEnd } from '../characters/MyPlayer'
 import OtherPlayer from '../characters/OtherPlayer'
 import PlayerSelector from '../characters/PlayerSelector'
 import Network from '../services/Network'
-import { IPlayer } from '../../../types/IOfficeState'
+import { IPlayer, IStatusNote } from '../../../types/IOfficeState'
+import { ChosenStatus } from '../utils/status'
+import { buildWalkGrid, findPathBeside, Point, Rect, WalkGrid } from '../utils/pathfinding'
 import { PlayerBehavior } from '../../../types/PlayerBehavior'
 import { ItemType } from '../../../types/Items'
 
 import store from '../stores'
 import { setFocused, setShowChat } from '../stores/ChatStore'
-import { setNearbyPlayerId } from '../stores/UserStore'
+import { setNearbyPlayerId, setWalkingToId } from '../stores/UserStore'
+import { addToast } from '../stores/ToastStore'
 import { phaserEvents, Event } from '../events/EventCenter'
 import { NavKeys, Keyboard } from '../../../types/KeyboardState'
-import { createZoneOverlays, getZoneAt, MeetingZone } from './MeetingZones'
+import { createZoneOverlays, getZoneAt, zonesForMap, MeetingZone } from './MeetingZones'
 
 // How close two people must be (in pixels) before they can talk or call. Tiles are 32 pixels.
 const NEARBY_RANGE = 64
+// How close the pointer must be to a person to point at them.
+const POINTER_RANGE = 24
+// When the person being walked to has moved this far, the route is planned again.
+const REPLAN_DISTANCE = 48
 
 export default class Game extends Phaser.Scene {
   network!: Network
@@ -42,8 +49,12 @@ export default class Game extends Phaser.Scene {
   private nearbyPlayerId: string | null = null
   computerMap = new Map<string, Computer>()
   private whiteboardMap = new Map<string, Whiteboard>()
+  private zones: MeetingZone[] = []
   private currentZone: MeetingZone | null = null
   private hoveredPlayerId: string | null = null
+  private solids: Rect[] = []
+  private walkGrid?: WalkGrid
+  private walkTarget: { id: string; seenAt: Point; retried: boolean } | null = null
 
   constructor() {
     super('game')
@@ -70,6 +81,8 @@ export default class Game extends Phaser.Scene {
   }
 
   disableKeys() {
+    // A key held now would never report its release, and the avatar would keep running.
+    this.input.keyboard!.resetKeys()
     this.input.keyboard!.enabled = false
   }
 
@@ -85,12 +98,25 @@ export default class Game extends Phaser.Scene {
     }
 
     createCharacterAnims(this.anims)
+    this.solids = []
+    this.walkGrid = undefined
+    this.walkTarget = null
 
     this.map = this.make.tilemap({ key: templateById(data.mapId).tilemapKey })
     const FloorAndGround = this.map.addTilesetImage('FloorAndGround', 'tiles_wall')!
 
     const groundLayer = this.map.createLayer('Ground', FloorAndGround)!
     groundLayer.setCollisionByProperty({ collides: true })
+
+    // Rugs lie on the floor, so they need no collision. Not every map has them.
+    if (this.map.getLayer('Rugs')) {
+      this.map.createLayer('Rugs', this.map.addTilesetImage('Generic', 'generic')!)
+    }
+
+    // The ground only fills the building, so an empty tile is as solid as a wall for route finding.
+    groundLayer.forEachTile((tile) => {
+      if (tile.index === -1 || tile.collides) this.solids.push({ x: tile.pixelX, y: tile.pixelY, w: tile.width, h: tile.height })
+    })
 
     // debugDraw(groundLayer, this)
 
@@ -137,6 +163,7 @@ export default class Game extends Phaser.Scene {
     const vendingMachineLayer = this.map.getObjectLayer('VendingMachine')!
     vendingMachineLayer.objects.forEach((obj, i) => {
       this.addObjectFromTiled(vendingMachines, obj, 'vendingmachines', 'vendingmachine')
+      this.addSolid(obj)
     })
 
     // import other objects from Tiled map to Phaser
@@ -146,6 +173,7 @@ export default class Game extends Phaser.Scene {
     this.addGroupFromTiled('GenericObjects', 'generic', 'Generic', false)
     this.addGroupFromTiled('GenericObjectsOnCollide', 'generic', 'Generic', true)
     this.addGroupFromTiled('Basement', 'basement', 'Basement', true)
+    if (this.map.getObjectLayer('Library')) this.addGroupFromTiled('Library', 'library', 'Library', true)
 
     this.otherPlayers = this.physics.add.group({ classType: OtherPlayer })
 
@@ -164,9 +192,18 @@ export default class Game extends Phaser.Scene {
     )
 
     // Draw meeting zone overlays
-    createZoneOverlays(this)
+    this.zones = zonesForMap(templateById(data.mapId).id)
+    createZoneOverlays(this, this.zones)
+
+    // Clicking a person opens their card; clicking anywhere else in the office closes it.
+    this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+      const player = this.playerAtPointer(pointer)
+      if (player) phaserEvents.emit(Event.PIN_PLAYER_CARD, player.playerId, pointer.x, pointer.y)
+      else phaserEvents.emit(Event.UNPIN_PLAYER_CARD)
+    })
 
     // register network event listeners
+    phaserEvents.on(Event.MY_PLAYER_STATUS_CHANGE, this.handleMyStatusChange, this)
     this.network.onPlayerJoined(this.handlePlayerJoined, this)
     this.network.onPlayerLeft(this.handlePlayerLeft, this)
     this.network.onMyPlayerReady(this.handleMyPlayerReady, this)
@@ -225,9 +262,71 @@ export default class Game extends Phaser.Scene {
       group
         .get(actualX, actualY, key, object.gid! - this.map.getTileset(tilesetName)!.firstgid)
         .setDepth(actualY)
+      if (collidable) this.addSolid(object)
     })
     if (this.myPlayer && collidable)
       this.physics.add.collider([this.myPlayer, this.myPlayer.playerContainer], group)
+  }
+
+  // Remembers something that blocks the way, for route finding. Tiled anchors objects at the bottom left.
+  private addSolid(object: Phaser.Types.Tilemaps.TiledObject) {
+    this.solids.push({ x: object.x!, y: object.y! - object.height!, w: object.width!, h: object.height! })
+  }
+
+  private handleMyStatusChange({ status, note }: ChosenStatus) {
+    this.myPlayer.setStatusBadge(status)
+    this.myPlayer.setStatusNote(note)
+  }
+
+  // Walk my avatar to a spot beside this person. Movement keys, or stopWalking, cancel it.
+  walkToPlayer(id: string) {
+    const target = this.otherPlayerMap.get(id)
+    if (!target) return
+    this.walkTarget = { id, seenAt: { x: target.x, y: target.y }, retried: false }
+    store.dispatch(setWalkingToId(id))
+    this.planWalk(target)
+  }
+
+  stopWalking() {
+    this.myPlayer.cancelWalk()
+  }
+
+  private planWalk(target: OtherPlayer) {
+    this.walkGrid ??= buildWalkGrid(this.map.widthInPixels, this.map.heightInPixels, this.solids)
+    const path = findPathBeside(this.walkGrid, this.myPlayer, target)
+    if (!path) {
+      this.finishWalk()
+      store.dispatch(addToast({ type: 'info', message: 'There is no way to walk there' }))
+      return
+    }
+    this.walkTarget!.seenAt = { x: target.x, y: target.y }
+    this.myPlayer.startWalk(path, (end) => this.handleWalkEnd(end))
+  }
+
+  private handleWalkEnd(end: WalkEnd) {
+    const target = this.walkTarget && this.otherPlayerMap.get(this.walkTarget.id)
+    if (end === 'blocked' && target && !this.walkTarget!.retried) {
+      this.walkTarget!.retried = true
+      this.planWalk(target)
+      return
+    }
+    if (end === 'arrived' && target) this.myPlayer.facePoint(target)
+    this.finishWalk()
+  }
+
+  private finishWalk() {
+    this.walkTarget = null
+    store.dispatch(setWalkingToId(null))
+  }
+
+  private updateWalkTarget() {
+    if (!this.walkTarget) return
+    const target = this.otherPlayerMap.get(this.walkTarget.id)
+    if (!target) {
+      this.myPlayer.cancelWalk()
+    } else if (Phaser.Math.Distance.BetweenPoints(this.walkTarget.seenAt, target) > REPLAN_DISTANCE) {
+      this.planWalk(target)
+    }
   }
 
   // function to add a player to the otherPlayer group; each player is drawn once
@@ -239,6 +338,7 @@ export default class Game extends Phaser.Scene {
     // Catch the new sprite up on what the player was doing when it was drawn.
     if (newPlayer.anim) otherPlayer.updateOtherPlayer('anim', newPlayer.anim)
     if (newPlayer.status) otherPlayer.updateOtherPlayer('status', newPlayer.status)
+    if (newPlayer.statusNote) otherPlayer.updateOtherPlayer('statusNote', newPlayer.statusNote)
     if (newPlayer.jobTitle) otherPlayer.updateOtherPlayer('jobTitle', newPlayer.jobTitle)
     // Call readiness is sent only when it changes, so a player who arrives later must get it here.
     if (newPlayer.readyToConnect) otherPlayer.updateOtherPlayer('readyToConnect', true)
@@ -264,7 +364,7 @@ export default class Game extends Phaser.Scene {
   }
 
   // function to update target position upon receiving player updates
-  private handlePlayerUpdated(field: string, value: number | string, id: string) {
+  private handlePlayerUpdated(field: string, value: number | string | IStatusNote, id: string) {
     let otherPlayer = this.otherPlayerMap.get(id)
     if (!otherPlayer) {
       // An update can arrive before the player was drawn; draw them now from the roster.
@@ -304,6 +404,7 @@ export default class Game extends Phaser.Scene {
   update(t: number, dt: number) {
     if (this.myPlayer && this.network) {
       this.playerSelector.update(this.myPlayer, this.cursors)
+      this.updateWalkTarget()
       this.myPlayer.update(this.playerSelector, this.cursors, this.keyE, this.keyR, this.network)
       this.updateZoneDetection()
       this.updateHoverDetection()
@@ -338,18 +439,20 @@ export default class Game extends Phaser.Scene {
     }
   }
 
+  private playerAtPointer(pointer: Phaser.Input.Pointer): OtherPlayer | null {
+    for (const player of this.otherPlayerMap.values()) {
+      if (Phaser.Math.Distance.Between(pointer.worldX, pointer.worldY, player.x, player.y) < POINTER_RANGE) return player
+    }
+    return null
+  }
+
   private updateHoverDetection() {
     const pointer = this.input.activePointer
-    let found: OtherPlayer | null = null
-    for (const player of this.otherPlayerMap.values()) {
-      if (Phaser.Math.Distance.Between(pointer.worldX, pointer.worldY, player.x, player.y) < 24) {
-        found = player
-        break
-      }
-    }
+    const found = this.playerAtPointer(pointer)
     const newId = found?.playerId ?? null
     if (newId !== this.hoveredPlayerId) {
       this.hoveredPlayerId = newId
+      this.input.setDefaultCursor(newId ? 'pointer' : 'default')
       if (newId) {
         phaserEvents.emit(Event.SHOW_PLAYER_CARD, newId, pointer.x, pointer.y)
       } else {
@@ -362,7 +465,7 @@ export default class Game extends Phaser.Scene {
   }
 
   private updateZoneDetection() {
-    const zone = getZoneAt(this.myPlayer.x, this.myPlayer.y)
+    const zone = getZoneAt(this.zones, this.myPlayer.x, this.myPlayer.y)
     const newId = zone?.id ?? null
     const oldId = this.currentZone?.id ?? null
     if (newId !== oldId) {
