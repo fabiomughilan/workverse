@@ -10,7 +10,6 @@ import WhiteboardDialog from './components/WhiteboardDialog'
 import NearbyTalk from './components/NearbyTalk'
 import IncomingCall from './components/IncomingCall'
 import OutgoingCall from './components/OutgoingCall'
-import VideoConnectionDialog from './components/VideoConnectionDialog'
 import Chat from './components/Chat'
 import HelperButtonGroup from './components/HelperButtonGroup'
 import MobileVirtualJoystick from './components/MobileVirtualJoystick'
@@ -35,7 +34,6 @@ function OfficeOverlays() {
   const loggedIn = useAppSelector((state) => state.user.loggedIn)
   const computerDialogOpen = useAppSelector((state) => state.computer.computerDialogOpen)
   const whiteboardDialogOpen = useAppSelector((state) => state.whiteboard.whiteboardDialogOpen)
-  const videoConnected = useAppSelector((state) => state.user.videoConnected)
 
   let ui: React.ReactElement
   if (!loggedIn) {
@@ -48,7 +46,6 @@ function OfficeOverlays() {
     ui = (
       <>
         <Chat />
-        {!videoConnected && <VideoConnectionDialog />}
         <MobileVirtualJoystick />
       </>
     )

@@ -1,16 +1,6 @@
-import React, { useState, useEffect } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import styled from 'styled-components'
-import TextField from '@mui/material/TextField'
 import Button from '@mui/material/Button'
-import Avatar from '@mui/material/Avatar'
-import Alert from '@mui/material/Alert'
-import AlertTitle from '@mui/material/AlertTitle'
-import ArrowRightIcon from '@mui/icons-material/ArrowRight'
-
-import { Swiper, SwiperSlide } from 'swiper/react'
-import { Navigation } from 'swiper/modules'
-import 'swiper/css'
-import 'swiper/css/navigation'
 
 import Adam from '../images/login/Adam_login.png'
 import Ash from '../images/login/Ash_login.png'
@@ -18,258 +8,366 @@ import Lucy from '../images/login/Lucy_login.png'
 import Nancy from '../images/login/Nancy_login.png'
 import { useAppSelector, useAppDispatch } from '../hooks'
 import { setLoggedIn, setMyJobTitle } from '../stores/UserStore'
-import { getAvatarString, getColorByString } from '../util'
+import { quiver } from '../theme/quiver'
+import DeviceButton from './DeviceButton'
 
 import phaserGame from '../PhaserGame'
+import Bootstrap from '../scenes/Bootstrap'
 import Game from '../scenes/Game'
 
-// The join card on the Aura glass treatment: dark, translucent, with a bright rim.
-const Wrapper = styled.form`
+// Fills the office pane and hides the game behind it until you join.
+const Screen = styled.div`
   position: fixed;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  color: #fafafa;
-  background: rgba(12, 12, 12, 0.88);
-  backdrop-filter: blur(18px) saturate(1.2);
-  border-radius: 20px;
-  padding: 36px 48px;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12), 0 24px 64px rgba(0, 0, 0, 0.55);
-  max-width: calc(100vw - 32px);
-
-  @media (max-width: 640px) {
-    padding: 24px 20px;
-    top: calc(50% - 20px);
-    max-height: calc(100vh - 260px);
-    overflow-y: auto;
-  }
-`
-
-const Title = styled.p`
-  margin: 5px;
-  font-size: 20px;
-  color: #a3a3a3;
-  text-align: center;
-`
-
-const RoomName = styled.div`
-  max-width: 500px;
-  max-height: 120px;
-  overflow-wrap: anywhere;
+  inset: 0;
+  z-index: 1000;
   overflow-y: auto;
   display: flex;
-  gap: 10px;
-  justify-content: center;
+  background: ${quiver.background};
+  color: ${quiver.foreground};
+  container-type: inline-size;
+`
+
+const Layout = styled.form`
+  margin: auto;
+  width: 100%;
+  max-width: 1240px;
+  padding: 32px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.9fr) minmax(280px, 1fr);
+  gap: clamp(32px, 7cqw, 96px);
   align-items: center;
 
-  h3 {
-    font-size: 24px;
-    font-weight: 600;
-    color: #fafafa;
+  /* The pane is narrower than the window, so its own width decides. */
+  @container (max-width: 760px) {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 480px;
+    padding: 16px;
+    gap: 20px;
   }
 `
 
-const RoomDescription = styled.div`
-  max-width: 500px;
-  max-height: 150px;
-  overflow-wrap: anywhere;
-  overflow-y: auto;
-  font-size: 16px;
-  color: #a3a3a3;
-  display: flex;
-  justify-content: center;
-`
+const Preview = styled.div`
+  position: relative;
+  aspect-ratio: 3 / 2;
+  border-radius: 24px;
+  overflow: hidden;
+  background: #262626;
 
-const SubTitle = styled.h3`
-  width: 160px;
-  font-size: 16px;
-  font-weight: 600;
-  color: #fafafa;
-  text-align: center;
-`
+  video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    /* Like a mirror. Others see it the right way round. */
+    transform: scaleX(-1);
+  }
 
-const Content = styled.div`
-  display: flex;
-  margin: 36px 0;
-
-  @media (max-width: 640px) {
+  .camera-off {
+    position: absolute;
+    inset: 0 0 76px;
+    display: flex;
     flex-direction: column;
     align-items: center;
-    margin: 24px 0;
-  }
-`
-
-const Left = styled.div`
-  margin-right: 48px;
-
-  --swiper-navigation-size: 24px;
-  --swiper-navigation-color: #fafafa;
-
-  @media (max-width: 640px) {
-    margin-right: 0;
+    justify-content: center;
+    gap: 16px;
+    color: #d4d4d4;
+    font-size: 18px;
   }
 
-  .swiper {
-    width: 160px;
-    height: 220px;
-    border-radius: 8px;
-    overflow: hidden;
+  .camera-off img {
+    width: 96px;
+    height: 144px;
+    image-rendering: pixelated;
   }
 
-  .swiper-slide {
-    width: 160px;
-    height: 220px;
-    background: rgba(255, 255, 255, 0.04);
-    border: 1px solid #262626;
+  .controls {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 18px;
     display: flex;
     justify-content: center;
-    align-items: center;
+    gap: 8px;
   }
 
-  .swiper-slide img {
+  @container (max-width: 760px) {
+    aspect-ratio: 16 / 9;
+    border-radius: 18px;
+
+    .camera-off {
+      gap: 8px;
+      font-size: 15px;
+    }
+
+    .camera-off img {
+      width: 48px;
+      height: 72px;
+    }
+
+    .controls {
+      bottom: 12px;
+    }
+  }
+`
+
+const DeviceMessage = styled.p`
+  margin: 12px 4px 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #fca5a5;
+`
+
+const Details = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+
+  h1 {
+    margin: 0;
+    font-size: 26px;
+    font-weight: 600;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+
+  .about {
+    margin: -12px 0 0;
+    font-size: 14px;
+    line-height: 1.5;
+    color: ${quiver.mutedForeground};
+    overflow-wrap: anywhere;
+  }
+
+  label,
+  legend {
     display: block;
-    width: 95px;
-    height: 136px;
-    object-fit: contain;
+    padding: 0;
+    margin-bottom: 8px;
+    font-size: 14px;
+    font-weight: 500;
+  }
+
+  input[type='text'] {
+    width: 100%;
+    height: 46px;
+    padding: 0 14px;
+    border: 1px solid #404040;
+    border-radius: 12px;
+    background: ${quiver.card};
+    color: inherit;
+    font: inherit;
+    font-size: 16px;
+  }
+
+  input[type='text']:focus-visible {
+    outline: 2px solid ${quiver.ring};
+    outline-offset: 1px;
+  }
+
+  input[aria-invalid='true'] {
+    border-color: #f87171;
+  }
+
+  .error {
+    margin: 6px 0 0;
+    font-size: 13px;
+    color: #fca5a5;
+  }
+
+  fieldset {
+    margin: 0;
+    padding: 0;
+    border: none;
+    min-width: 0;
   }
 `
 
-const Right = styled.div`
-  width: 300px;
-  max-width: 100%;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
+const Characters = styled.div`
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+
+  label {
+    position: relative;
+    margin: 0;
+    padding: 10px 4px 8px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    border-radius: 12px;
+    background: ${quiver.card};
+    box-shadow: inset 0 0 0 1px ${quiver.border};
+    color: ${quiver.mutedForeground};
+    font-size: 13px;
+    cursor: pointer;
+  }
+
+  label:hover {
+    background: ${quiver.accent};
+  }
+
+  /* The radio covers the card, so arrow keys and screen readers work as usual. */
+  input {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+
+  label:has(input:checked) {
+    background: ${quiver.accent};
+    box-shadow: inset 0 0 0 2px ${quiver.foreground};
+    color: ${quiver.foreground};
+  }
+
+  label:has(input:focus-visible) {
+    outline: 2px solid ${quiver.ring};
+    outline-offset: 3px;
+  }
+
+  img {
+    width: 48px;
+    height: 72px;
+    image-rendering: pixelated;
+  }
 `
 
-const Bottom = styled.div`
-  display: flex;
-  align-items: center;
-  justify-content: center;
-`
-
-const Warning = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-`
-
-const avatars = [
-  { name: 'adam', img: Adam },
-  { name: 'ash', img: Ash },
-  { name: 'lucy', img: Lucy },
-  { name: 'nancy', img: Nancy },
+const characters = [
+  { key: 'adam', label: 'Adam', img: Adam },
+  { key: 'ash', label: 'Ash', img: Ash },
+  { key: 'lucy', label: 'Lucy', img: Lucy },
+  { key: 'nancy', label: 'Nancy', img: Nancy },
 ]
 
-for (let i = avatars.length - 1; i > 0; i--) {
-  const j = Math.floor(Math.random() * (i + 1))
-  ;[avatars[i], avatars[j]] = [avatars[j], avatars[i]]
-}
-
+// The screen before you enter the office: check your camera and mic, your name and your character.
 export default function LoginDialog() {
-  const [name, setName] = useState<string>('')
-  const [avatarIndex, setAvatarIndex] = useState<number>(0)
-  const [nameFieldEmpty, setNameFieldEmpty] = useState<boolean>(false)
   const dispatch = useAppDispatch()
-  const videoConnected = useAppSelector((state) => state.user.videoConnected)
+  const savedProfile = useAppSelector((state) => state.user.savedProfile)
+  const micOn = useAppSelector((state) => state.user.micOn)
+  const cameraOn = useAppSelector((state) => state.user.cameraOn)
   const roomJoined = useAppSelector((state) => state.room.roomJoined)
   const roomName = useAppSelector((state) => state.room.roomName)
   const roomDescription = useAppSelector((state) => state.room.roomDescription)
-  const savedProfile = useAppSelector((state) => state.user.savedProfile)
-  const game = phaserGame.scene.keys.game as Game
+  const teamName = useAppSelector((state) => state.account.currentTeam?.name)
 
-  // Auto-fill from saved profile
+  // Until they are changed here, the name and character are the ones used last time.
+  const [typedName, setTypedName] = useState<string | null>(null)
+  const [picked, setPicked] = useState<string | null>(null)
+  const [firstTime] = useState(() => characters[Math.floor(Math.random() * characters.length)])
+  const [nameMissing, setNameMissing] = useState(false)
+  const [joining, setJoining] = useState(false)
+  const [deviceMessage, setDeviceMessage] = useState<string | null>(null)
+  const nameRef = useRef<HTMLInputElement>(null)
+  const videoRef = useRef<HTMLVideoElement>(null)
+
+  const game = phaserGame.scene.keys.game as Game
+  const webRTC = (phaserGame.scene.keys.bootstrap as Bootstrap).network.webRTC
+  const name = typedName ?? savedProfile?.name ?? ''
+  const character = characters.find((c) => c.key === (picked ?? savedProfile?.avatarKey)) ?? firstTime
+  // The team's shared office is called "Public Lobby" on the server. Rooms people made have their own name.
+  const customRoom = roomName !== '' && roomName !== 'Public Lobby'
+
   useEffect(() => {
-    if (savedProfile?.name && !name) setName(savedProfile.name)
-  }, [savedProfile])
+    if (cameraOn && videoRef.current && webRTC) videoRef.current.srcObject = webRTC.stream
+  }, [cameraOn, webRTC])
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (name === '') {
-      setNameFieldEmpty(true)
-    } else if (roomJoined) {
-      const avatarKey = avatars[avatarIndex].name
-      // The title is assigned by the team's owner or admin, so nobody types one here.
-      const jobTitle = await game.network.loadMyJobTitle()
-      game.registerKeys()
-      game.myPlayer.setPlayerName(name)
-      game.myPlayer.setPlayerTexture(avatarKey)
-      if (jobTitle) {
-        game.myPlayer.setPlayerJobTitle(jobTitle)
-        game.network.updateJobTitle(jobTitle)
-        dispatch(setMyJobTitle(jobTitle))
-      }
-      game.network.readyToConnect()
-      // Save profile to Nakama storage
-      game.network.saveProfile(name, avatarKey)
-      dispatch(setLoggedIn(true))
+    if (joining || !roomJoined) return
+    const finalName = name.trim()
+    if (!finalName) {
+      setNameMissing(true)
+      nameRef.current?.focus()
+      return
     }
+    setJoining(true)
+    // The title is assigned by the team's owner or admin, so nobody types one here.
+    const jobTitle = await game.network.loadMyJobTitle()
+    game.registerKeys()
+    game.myPlayer.setPlayerName(finalName)
+    game.myPlayer.setPlayerTexture(character.key)
+    if (jobTitle) {
+      game.myPlayer.setPlayerJobTitle(jobTitle)
+      game.network.updateJobTitle(jobTitle)
+      dispatch(setMyJobTitle(jobTitle))
+    }
+    game.network.readyToConnect()
+    // Save profile to Nakama storage
+    game.network.saveProfile(finalName, character.key)
+    dispatch(setLoggedIn(true))
   }
 
   return (
-    <Wrapper onSubmit={handleSubmit}>
-      <Title>Joining</Title>
-      <RoomName>
-        <Avatar style={{ background: getColorByString(roomName) }}>
-          {getAvatarString(roomName)}
-        </Avatar>
-        <h3>{roomName}</h3>
-      </RoomName>
-      <RoomDescription>
-        <ArrowRightIcon /> {roomDescription}
-      </RoomDescription>
-      <Content>
-        <Left>
-          <SubTitle>Select an avatar</SubTitle>
-          <Swiper
-            modules={[Navigation]}
-            navigation
-            spaceBetween={0}
-            slidesPerView={1}
-            onSlideChange={(swiper) => setAvatarIndex(swiper.activeIndex)}
-          >
-            {avatars.map((avatar) => (
-              <SwiperSlide key={avatar.name}>
-                <img src={avatar.img} alt={avatar.name} />
-              </SwiperSlide>
-            ))}
-          </Swiper>
-        </Left>
-        <Right>
-          <TextField
-            autoFocus
-            fullWidth
-            label="Name"
-            variant="outlined"
-            color="secondary"
-            value={name}
-            error={nameFieldEmpty}
-            helperText={nameFieldEmpty && 'Name is required'}
-            onInput={(e) => setName((e.target as HTMLInputElement).value)}
-          />
-          {!videoConnected && (
-            <Warning>
-              <Alert variant="outlined" severity="warning">
-                <AlertTitle>Warning</AlertTitle>
-                No webcam/mic connected - <strong>connect one for best experience!</strong>
-              </Alert>
-              <Button variant="outlined" color="secondary" onClick={() => game.network.webRTC?.getUserMedia()}>
-                Connect Webcam
-              </Button>
-            </Warning>
-          )}
-          {videoConnected && (
-            <Warning>
-              <Alert variant="outlined">Webcam connected!</Alert>
-            </Warning>
-          )}
-        </Right>
-      </Content>
-      <Bottom>
-        <Button variant="contained" color="secondary" size="large" type="submit">
-          Join
-        </Button>
-      </Bottom>
-    </Wrapper>
+    <Screen>
+      <Layout onSubmit={handleSubmit} noValidate>
+        <div>
+          <Preview>
+            {cameraOn ? (
+              <video ref={videoRef} autoPlay muted playsInline aria-label="Your camera preview" />
+            ) : (
+              <div className="camera-off">
+                <img src={character.img} alt="" />
+                Your camera is off
+              </div>
+            )}
+            <div className="controls">
+              <DeviceButton kind="mic" on={micOn} webRTC={webRTC} onError={setDeviceMessage} />
+              <DeviceButton kind="camera" on={cameraOn} webRTC={webRTC} onError={setDeviceMessage} />
+            </div>
+          </Preview>
+          {deviceMessage && <DeviceMessage role="alert">{deviceMessage}</DeviceMessage>}
+        </div>
+
+        <Details>
+          <h1>Welcome to {customRoom ? roomName : teamName ?? 'your office'}</h1>
+          {customRoom && roomDescription && <p className="about">{roomDescription}</p>}
+          <div>
+            <label htmlFor="join-name">Your name</label>
+            <input
+              ref={nameRef}
+              id="join-name"
+              type="text"
+              autoFocus
+              autoComplete="name"
+              value={name}
+              aria-invalid={nameMissing}
+              aria-describedby={nameMissing ? 'join-name-error' : undefined}
+              onChange={(e) => {
+                setTypedName(e.target.value)
+                setNameMissing(false)
+              }}
+            />
+            {nameMissing && (
+              <p className="error" id="join-name-error">
+                Enter your name so your team knows who you are.
+              </p>
+            )}
+          </div>
+          <fieldset>
+            <legend>Choose your character</legend>
+            <Characters>
+              {characters.map((c) => (
+                <label key={c.key}>
+                  <input
+                    type="radio"
+                    name="character"
+                    value={c.key}
+                    checked={c.key === character.key}
+                    onChange={() => setPicked(c.key)}
+                  />
+                  <img src={c.img} alt="" />
+                  {c.label}
+                </label>
+              ))}
+            </Characters>
+          </fieldset>
+          <Button type="submit" variant="contained" color="info" size="large" fullWidth disabled={joining} sx={{ height: 46, borderRadius: '12px' }}>
+            {joining ? 'Joining…' : 'Join'}
+          </Button>
+        </Details>
+      </Layout>
+    </Screen>
   )
 }

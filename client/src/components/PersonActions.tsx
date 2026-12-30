@@ -2,7 +2,7 @@ import React from 'react'
 import Button from '@mui/material/Button'
 import Stack from '@mui/material/Stack'
 
-import { useAppDispatch, useAppSelector } from '../hooks'
+import { useAppDispatch } from '../hooks'
 import { ensureConversation, setActiveConversation, setMessagesOpen } from '../stores/MessagesStore'
 import { PlayerStatus } from '../../../types/PlayerStatus'
 import { gameScene, Person } from '../utils/people'
@@ -15,7 +15,6 @@ interface Props {
 // What you can do with someone in the office. Used by the person card and people search.
 export default function PersonActions({ person, onDone }: Props) {
   const dispatch = useAppDispatch()
-  const cameraOn = useAppSelector((s) => s.user.videoConnected)
   const doNotDisturb = person.status === PlayerStatus.DND
 
   const run = (action: () => void) => () => {
@@ -31,11 +30,6 @@ export default function PersonActions({ person, onDone }: Props) {
     gameScene().network.openConversation(info)
   }
 
-  const reasons = [
-    doNotDisturb && `${person.name} has Do Not Disturb on, so you can only chat.`,
-    !doNotDisturb && !cameraOn && 'Turn on your camera to call.',
-  ].filter(Boolean)
-
   return (
     <div>
       <Stack direction="row" spacing={0.75} sx={{ '& .MuiButton-root': { px: 1.5, minWidth: 0, whiteSpace: 'nowrap' } }}>
@@ -48,7 +42,7 @@ export default function PersonActions({ person, onDone }: Props) {
         <Button
           size="small"
           variant="outlined"
-          disabled={doNotDisturb || !cameraOn}
+          disabled={doNotDisturb}
           onClick={run(() => gameScene().network.webRTC?.startCallWith(person.userId))}
         >
           Call
@@ -57,7 +51,11 @@ export default function PersonActions({ person, onDone }: Props) {
           Chat
         </Button>
       </Stack>
-      {reasons.length > 0 && <div style={{ marginTop: 6, fontSize: 12, color: '#a3a3a3' }}>{reasons[0]}</div>}
+      {doNotDisturb && (
+        <div style={{ marginTop: 6, fontSize: 12, color: '#a3a3a3' }}>
+          {person.name} has Do Not Disturb on, so you can only chat.
+        </div>
+      )}
     </div>
   )
 }

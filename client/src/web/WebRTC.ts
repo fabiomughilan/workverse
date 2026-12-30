@@ -1,7 +1,9 @@
 import Peer, { MediaConnection } from 'peerjs'
 import Network from '../services/Network'
 import store from '../stores'
-import { setVideoConnected } from '../stores/UserStore'
+import { setMicOn, setCameraOn } from '../stores/UserStore'
+import { addToast } from '../stores/ToastStore'
+import { deviceError, silentAudioTrack, cameraOffTrack, MediaKind } from './media'
 import { Event, phaserEvents } from '../events/EventCenter'
 
 // How long we ring someone before we stop.
@@ -25,14 +27,22 @@ export default class WebRTC {
   private onCalledPeers = new Map<string, { call: MediaConnection; video: HTMLVideoElement }>()
   private videoGrid = document.querySelector('.video-grid')
   private buttonGrid = document.querySelector('.button-grid')
-  private buttonsReady = false
   // Users whose call we cut. The pair stays apart until they step out of talking range.
   private hungUp = new Set<string>()
-  private cutButton?: HTMLButtonElement
+  private micButton = document.createElement('button')
+  private cameraButton = document.createElement('button')
+  private cutButton = document.createElement('button')
   // Incoming calls waiting for Accept or Decline, keyed by peer id.
   private pendingCalls = new Map<string, MediaConnection>()
   private myVideo = document.createElement('video')
-  private myStream?: MediaStream
+  // Always holds one audio and one video track, so a call made with the camera or mic off can still
+  // get them later. While a device is off or was never turned on, a stand-in track takes its place.
+  private readonly myStream = new MediaStream()
+  // Real device tracks that are in use now.
+  private devices: Partial<Record<MediaKind, MediaStreamTrack>> = {}
+  // Devices the browser is opening now, so a second click does not open them twice.
+  private opening = new Set<MediaKind>()
+  private announced = false
   private network: Network
 
   constructor(userId: string, network: Network) {
@@ -48,6 +58,8 @@ export default class WebRTC {
 
     // mute your own video stream (you don't want to hear yourself)
     this.myVideo.muted = true
+
+    this.setUpButtons()
 
     // config peerJS
     this.initialize()
@@ -72,61 +84,133 @@ export default class WebRTC {
     })
   }
 
-  // check if permission has been granted before
-  checkPreviousPermission() {
-    const permissionName = 'microphone' as PermissionName
-    navigator.permissions?.query({ name: permissionName }).then((result) => {
-      if (result.state === 'granted') this.getUserMedia(false)
-    })
+  // Your own picture and sound. The join screen shows it as a preview.
+  get stream() {
+    this.fillStream()
+    return this.myStream
   }
 
-  getUserMedia(alertOnError = true) {
-    // ask the browser to get user media
-    navigator.mediaDevices
-      ?.getUserMedia({
-        video: true,
-        audio: true,
+  // Turns on the devices this site was already allowed to use.
+  checkPreviousPermission() {
+    const names: [MediaKind, string][] = [['mic', 'microphone'], ['camera', 'camera']]
+    for (const [kind, name] of names) {
+      navigator.permissions
+        ?.query({ name: name as PermissionName })
+        .then((result) => {
+          if (result.state === 'granted') this.setDevice(kind, true)
+        })
+        .catch(() => {}) // Firefox cannot be asked about these
+    }
+  }
+
+  // Turns the mic or camera on or off, or switches to another device. Resolves to a message for
+  // the user when the device could not be opened.
+  async setDevice(kind: MediaKind, on: boolean, deviceId?: string): Promise<string | null> {
+    if (this.opening.has(kind)) return null
+    const current = this.devices[kind]
+
+    if (!on) {
+      if (kind === 'mic') {
+        // Kept open, so unmuting is instant.
+        if (current) current.enabled = false
+      } else {
+        // Closed for real, so the camera light goes off.
+        delete this.devices.camera
+        this.useTrack(cameraOffTrack())
+      }
+      this.deviceChanged(kind, false)
+      return null
+    }
+
+    if (current && !deviceId) {
+      current.enabled = true
+      this.deviceChanged(kind, true)
+      return null
+    }
+
+    this.opening.add(kind)
+    try {
+      const wanted = deviceId ? { deviceId: { exact: deviceId } } : true
+      const opened = await navigator.mediaDevices.getUserMedia(kind === 'mic' ? { audio: wanted } : { video: wanted })
+      const track = opened.getTracks()[0]
+      this.devices[kind] = track
+      // Unplugged, or permission taken away.
+      track.addEventListener('ended', () => {
+        if (this.devices[kind] !== track) return
+        delete this.devices[kind]
+        this.useTrack(kind === 'mic' ? silentAudioTrack() : cameraOffTrack())
+        this.deviceChanged(kind, false)
       })
-      .then((stream) => {
-        this.myStream = stream
-        this.addVideoStream(this.myVideo, this.myStream)
-        this.setUpButtons()
-        store.dispatch(setVideoConnected(true))
-        this.network.videoConnected()
-      })
-      .catch((error) => {
-        if (alertOnError) window.alert('No webcam or microphone found, or permission is blocked')
-      })
+      this.useTrack(track)
+      this.deviceChanged(kind, true)
+      return null
+    } catch (error) {
+      return deviceError(kind, error)
+    } finally {
+      this.opening.delete(kind)
+    }
+  }
+
+  // The id of the device in use, to mark it in the device menu.
+  deviceId(kind: MediaKind) {
+    return this.devices[kind]?.getSettings().deviceId
+  }
+
+  private fillStream() {
+    if (this.myStream.getAudioTracks().length === 0) this.myStream.addTrack(silentAudioTrack())
+    if (this.myStream.getVideoTracks().length === 0) this.myStream.addTrack(cameraOffTrack())
+  }
+
+  // Puts a track in our stream and in every call, in place of the one it had.
+  private useTrack(track: MediaStreamTrack) {
+    for (const old of this.myStream.getTracks()) {
+      if (old.kind !== track.kind) continue
+      this.myStream.removeTrack(old)
+      old.stop()
+    }
+    this.myStream.addTrack(track)
+    for (const { call } of [...this.peers.values(), ...this.onCalledPeers.values()]) {
+      const sender = call.peerConnection?.getSenders().find((s) => s.track?.kind === track.kind)
+      sender?.replaceTrack(track).catch((err) => console.error(err))
+    }
+  }
+
+  private deviceChanged(kind: MediaKind, on: boolean) {
+    store.dispatch(kind === 'mic' ? setMicOn(on) : setCameraOn(on))
+    this.syncDeviceButtons()
+    if (!on) return
+    if (!this.myVideo.isConnected) this.addVideoStream(this.myVideo, this.stream)
+    if (!this.announced) {
+      this.announced = true
+      this.network.videoConnected()
+    }
   }
 
   // method to call a peer
   connectToNewUser(userId: string) {
-    if (this.myStream) {
-      const sanitizedId = this.replaceInvalidId(userId)
-      if (!this.peers.has(sanitizedId)) {
-        console.log('calling', sanitizedId)
-        const call = this.myPeer.call(sanitizedId, this.myStream)
-        const video = document.createElement('video')
-        this.peers.set(sanitizedId, { call, video })
-        this.syncCutButton()
-        phaserEvents.emit(Event.OUTGOING_CALL, sanitizedId)
+    const sanitizedId = this.replaceInvalidId(userId)
+    if (this.peers.has(sanitizedId)) return
+    console.log('calling', sanitizedId)
+    const call = this.myPeer.call(sanitizedId, this.stream)
+    const video = document.createElement('video')
+    this.peers.set(sanitizedId, { call, video })
+    this.syncCutButton()
+    phaserEvents.emit(Event.OUTGOING_CALL, sanitizedId)
 
-        let answered = false
-        call.on('stream', (userVideoStream) => {
-          answered = true
-          phaserEvents.emit(Event.OUTGOING_CALL_ENDED, sanitizedId)
-          this.addVideoStream(video, userVideoStream)
-        })
-        call.on('close', () => {
-          phaserEvents.emit(Event.OUTGOING_CALL_ENDED, sanitizedId)
-          this.onCallerClosed(sanitizedId, call)
-        })
-        // Stop ringing after a while if nobody answers.
-        setTimeout(() => {
-          if (!answered && this.peers.get(sanitizedId)?.call === call) this.hangUpFrom(sanitizedId)
-        }, OUTGOING_CALL_TIMEOUT_MS)
-      }
-    }
+    let answered = false
+    call.on('stream', (userVideoStream) => {
+      answered = true
+      phaserEvents.emit(Event.OUTGOING_CALL_ENDED, sanitizedId)
+      this.addVideoStream(video, userVideoStream)
+    })
+    call.on('close', () => {
+      phaserEvents.emit(Event.OUTGOING_CALL_ENDED, sanitizedId)
+      this.onCallerClosed(sanitizedId, call)
+    })
+    // Stop ringing after a while if nobody answers.
+    setTimeout(() => {
+      if (!answered && this.peers.get(sanitizedId)?.call === call) this.hangUpFrom(sanitizedId)
+    }, OUTGOING_CALL_TIMEOUT_MS)
   }
 
   // method to add new video stream to videoGrid div
@@ -165,7 +249,7 @@ export default class WebRTC {
 
   // Cut call only shows while at least one call is live.
   private syncCutButton() {
-    if (this.cutButton) this.cutButton.hidden = this.peers.size === 0 && this.onCalledPeers.size === 0
+    this.cutButton.hidden = this.peers.size === 0 && this.onCalledPeers.size === 0
   }
 
   // Accept an incoming call.
@@ -195,7 +279,7 @@ export default class WebRTC {
   }
 
   private answerCall(call: MediaConnection) {
-    call.answer(this.myStream)
+    call.answer(this.stream)
     const video = document.createElement('video')
     this.onCalledPeers.set(call.peer, { call, video })
     this.syncCutButton()
@@ -244,9 +328,8 @@ export default class WebRTC {
     phaserEvents.emit(Event.OUTGOING_CALL_ENDED, this.replaceInvalidId(userId))
   }
 
-  // Start a call with a nearby user now (the T key). Needs our webcam to be on.
+  // Start a call with a nearby user now (the T key). Works with the mic and camera off too.
   startCallWith(userId: string) {
-    if (!this.myStream) return
     this.clearHungUp(userId)
     if (!this.isCalling(userId)) this.connectToNewUser(userId)
   }
@@ -269,7 +352,7 @@ export default class WebRTC {
       /* Peer video tiles: top-right of the office pane. Hidden when the office is not on screen. */
       .video-grid {
         position: fixed !important;
-        top: 16px;
+        top: 60px; /* below the team chip */
         right: 16px;
         display: flex;
         flex-direction: column;
@@ -370,6 +453,29 @@ export default class WebRTC {
       .webrtc-btn--cut:hover {
         background: #b42318;
       }
+      /* Too narrow to fit beside the row of round buttons, so it goes above them. */
+      @media (max-width: 1280px) {
+        .button-grid {
+          bottom: 72px !important;
+        }
+      }
+      /* Phones: icons only, and smaller tiles. */
+      @media (max-width: 760px) {
+        .video-grid video {
+          width: 112px;
+          height: 84px;
+        }
+        .webrtc-btn,
+        .webrtc-btn--cut {
+          width: 44px;
+          height: 44px;
+          padding: 0;
+          justify-content: center;
+        }
+        .webrtc-btn span {
+          display: none;
+        }
+      }
       @media (prefers-reduced-motion: reduce) {
         .webrtc-btn {
           transition: none;
@@ -386,53 +492,38 @@ export default class WebRTC {
     button.classList.toggle('webrtc-btn--off', off)
   }
 
-  // Mic, camera and Cut call controls. Runs on every successful getUserMedia call, so it
-  // creates the controls only once.
-  setUpButtons() {
-    if (this.buttonsReady) return
-    this.buttonsReady = true
+  private syncDeviceButtons() {
+    const { micOn, cameraOn } = store.getState().user
+    this.renderControl(this.micButton, micOn ? ICONS.mic : ICONS.micOff, micOn ? 'Mute' : 'Unmute', !micOn)
+    this.renderControl(
+      this.cameraButton,
+      cameraOn ? ICONS.video : ICONS.videoOff,
+      cameraOn ? 'Stop video' : 'Start video',
+      !cameraOn
+    )
+  }
+
+  private async toggleDevice(kind: MediaKind) {
+    const { micOn, cameraOn } = store.getState().user
+    const error = await this.setDevice(kind, kind === 'mic' ? !micOn : !cameraOn)
+    if (error) store.dispatch(addToast({ type: 'info', message: error }))
+  }
+
+  // Mic, camera and Cut call controls, shown in the office even when both devices are off.
+  private setUpButtons() {
     this.injectStyles()
-
-    const micButton = document.createElement('button')
-    micButton.type = 'button'
-    micButton.className = 'webrtc-btn'
-    this.renderControl(micButton, ICONS.mic, 'Mute', false)
-    micButton.addEventListener('click', () => {
-      const track = this.myStream?.getAudioTracks()[0]
-      if (!track) return
-      track.enabled = !track.enabled
-      this.renderControl(
-        micButton,
-        track.enabled ? ICONS.mic : ICONS.micOff,
-        track.enabled ? 'Mute' : 'Unmute',
-        !track.enabled
-      )
-    })
-
-    const videoButton = document.createElement('button')
-    videoButton.type = 'button'
-    videoButton.className = 'webrtc-btn'
-    this.renderControl(videoButton, ICONS.video, 'Stop video', false)
-    videoButton.addEventListener('click', () => {
-      const track = this.myStream?.getVideoTracks()[0]
-      if (!track) return
-      track.enabled = !track.enabled
-      this.renderControl(
-        videoButton,
-        track.enabled ? ICONS.video : ICONS.videoOff,
-        track.enabled ? 'Stop video' : 'Start video',
-        !track.enabled
-      )
-    })
-
-    const cutButton = document.createElement('button')
-    cutButton.type = 'button'
-    cutButton.className = 'webrtc-btn webrtc-btn--cut'
-    this.renderControl(cutButton, ICONS.cut, 'Cut call', false)
-    cutButton.addEventListener('click', () => this.hangUpAll())
-
-    this.cutButton = cutButton
+    for (const button of [this.micButton, this.cameraButton, this.cutButton]) {
+      button.type = 'button'
+      button.className = 'webrtc-btn'
+    }
+    this.cutButton.classList.add('webrtc-btn--cut')
+    this.renderControl(this.cutButton, ICONS.cut, 'Cut call', false)
+    this.syncDeviceButtons()
     this.syncCutButton()
-    this.buttonGrid?.append(micButton, videoButton, cutButton)
+
+    this.micButton.addEventListener('click', () => this.toggleDevice('mic'))
+    this.cameraButton.addEventListener('click', () => this.toggleDevice('camera'))
+    this.cutButton.addEventListener('click', () => this.hangUpAll())
+    this.buttonGrid?.append(this.micButton, this.cameraButton, this.cutButton)
   }
 }
