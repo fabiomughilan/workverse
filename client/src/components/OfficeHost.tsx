@@ -18,7 +18,7 @@ const Host = styled.div`
 
 // Elements the game draws outside React. They move into the pane while it is mounted
 // and go back to the page body when it unmounts, so the game keeps running either way.
-const GAME_ELEMENTS = ['#phaser-container', '.video-grid', '.button-grid']
+const GAME_ELEMENTS = ['#phaser-container', '.video-grid']
 
 export default function OfficeHost({ children }: { children: ReactNode }) {
   const hostRef = useRef<HTMLDivElement>(null)

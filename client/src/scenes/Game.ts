@@ -126,11 +126,18 @@ export default class Game extends Phaser.Scene {
     // import chair objects from Tiled map to Phaser
     const chairs = this.physics.add.staticGroup({ classType: Chair })
     const chairLayer = this.map.getObjectLayer('Chair')!
+    // The seat itself is solid, so you stop beside it. The chair's own body is larger: it is the
+    // area where "Press E to sit" shows.
+    const seats = this.physics.add.staticGroup()
     chairLayer.objects.forEach((chairObj) => {
       const item = this.addObjectFromTiled(chairs, chairObj, 'chairs', 'chair') as Chair
       // custom properties[0] is the object direction specified in Tiled
       item.itemDirection = chairObj.properties[0].value
+      const seat = item.seatBox()
+      seats.add(this.add.zone(seat.x + seat.w / 2, seat.y + seat.h / 2, seat.w, seat.h))
+      this.solids.push(seat)
     })
+    this.physics.add.collider([this.myPlayer, this.myPlayer.playerContainer], seats)
 
     // import computers objects from Tiled map to Phaser
     const computers = this.physics.add.staticGroup({ classType: Computer })
@@ -218,6 +225,10 @@ export default class Game extends Phaser.Scene {
   }
 
   private handleItemSelectorOverlap(playerSelector, selectionItem) {
+    if (selectionItem.itemType === ItemType.CHAIR) {
+      this.selectChair(selectionItem as Chair)
+      return
+    }
     const currentItem = playerSelector.selectedItem as Item
     // currentItem is undefined if nothing was perviously selected
     if (currentItem) {
@@ -232,6 +243,21 @@ export default class Game extends Phaser.Scene {
     // set selected item and set up new dialog
     playerSelector.selectedItem = selectionItem
     selectionItem.onOverlapDialog()
+  }
+
+  // Chairs are chosen apart from computers and whiteboards, so E sits down even at a desk.
+  private selectChair(chair: Chair) {
+    if (this.myPlayer.playerBehavior === PlayerBehavior.SITTING) return
+    const selector = this.playerSelector as PlayerSelector
+    const current = selector.selectedChair
+    if (current === chair) return
+    if (current) {
+      const distance = Phaser.Math.Distance.BetweenPoints
+      if (distance(selector, current) <= distance(selector, chair)) return
+      current.clearDialogBox()
+    }
+    selector.selectedChair = chair
+    chair.onOverlapDialog()
   }
 
   private addObjectFromTiled(
@@ -282,6 +308,8 @@ export default class Game extends Phaser.Scene {
   walkToPlayer(id: string) {
     const target = this.otherPlayerMap.get(id)
     if (!target) return
+    // The route starts beside the seat, not in it.
+    this.myPlayer.standUp(this.playerSelector as PlayerSelector, this.network)
     this.walkTarget = { id, seenAt: { x: target.x, y: target.y }, retried: false }
     store.dispatch(setWalkingToId(id))
     this.planWalk(target)
