@@ -1,3 +1,5 @@
+import type { Place } from '../studio/layout'
+
 export interface MeetingZone {
   id: string
   label: string
@@ -24,14 +26,21 @@ const CAMPUS_ZONES: MeetingZone[] = [
   { id: 'zone-b', label: 'Meeting Room B', x: 480, y: 64, w: 416, h: 224, color: 0x9b59b6 },
 ]
 
-// A team space has no zones, because its walls are wherever the team put them.
 const ZONES_BY_MAP: Record<string, MeetingZone[]> = {
   office: OFFICE_ZONES,
   'open-floor': OFFICE_ZONES,
   campus: CAMPUS_ZONES,
 }
 
+// The named rooms of the team space that is loaded. They are wherever the team put them.
+let teamPlaces: Place[] = []
+
+export function setTeamPlaces(places: Place[]) {
+  teamPlaces = places
+}
+
 export function zonesForMap(mapId: string): MeetingZone[] {
+  if (mapId === 'team') return teamPlaces.filter((p) => p.meeting).map((p) => ({ ...p, color: 0x3498db }))
   return ZONES_BY_MAP[mapId] ?? []
 }
 
@@ -53,7 +62,7 @@ const CAMPUS_AREAS: Area[] = [
 ]
 
 export function placeName(mapId: string, x: number, y: number): string {
-  const areas: Area[] = [...zonesForMap(mapId), ...(mapId === 'campus' ? CAMPUS_AREAS : [])]
+  const areas: Area[] = mapId === 'team' ? teamPlaces : [...zonesForMap(mapId), ...(mapId === 'campus' ? CAMPUS_AREAS : [])]
   const area = areas.find((a) => x >= a.x && x <= a.x + a.w && y >= a.y && y <= a.y + a.h)
   return area?.label ?? 'In the office'
 }

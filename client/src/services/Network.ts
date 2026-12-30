@@ -1,6 +1,7 @@
 import { Client, Session, Socket } from '@heroiclabs/nakama-js'
 import { templateById } from '../maps/templates'
 import type { TeamLayout } from '../maps/teamLayout'
+import type { StudioLayout } from '../studio/layout'
 
 // Rooms record their map and team in the match label. Rooms made before maps existed have none.
 function labelField(label: string | undefined, field: 'mapId' | 'teamId'): string | undefined {
@@ -285,13 +286,13 @@ export default class Network {
   }
 
   // The team's own layout for the team space, or null if it has not been saved yet.
-  async getTeamLayout(teamId: string): Promise<TeamLayout | null> {
+  async getTeamLayout(teamId: string): Promise<TeamLayout | StudioLayout | null> {
     const result = await this.nakamaClient.rpc(this.session, 'get_team_layout', { teamId })
-    const { layout } = parsePayload<{ layout: TeamLayout | null }>(result.payload, { layout: null })
+    const { layout } = parsePayload<{ layout: TeamLayout | StudioLayout | null }>(result.payload, { layout: null })
     return layout
   }
 
-  async setTeamLayout(teamId: string, layout: TeamLayout) {
+  async setTeamLayout(teamId: string, layout: StudioLayout) {
     await this.nakamaClient.rpc(this.session, 'set_team_layout', { teamId, layout })
   }
 
