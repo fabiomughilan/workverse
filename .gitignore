@@ -2,6 +2,5 @@
 /dist
 node_modules
 /.DS_Store
-/server/lib
 .vercel
 .env*.local

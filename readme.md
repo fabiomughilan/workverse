@@ -3,7 +3,7 @@
 A 2D virtual office for remote teams — walk around, chat, share screens, and collaborate in real-time.
 
 
-> Workverse works on all PC browsers. Mobile browsers are currently not supported.
+> Workverse runs in the browser, on computers and phones. Phones get an on-screen joystick. A computer is better for sharing your screen.
 
 ---
 
@@ -29,31 +29,35 @@ Set your availability — **Available**, **Busy**, **In Meeting**, **Away**, or 
 Your name and job title are saved to Nakama's storage engine and restored automatically on every login.
 
 ### Meeting Zones
-Three named zones on the map (Meeting Room A, Meeting Room B, Break Room). Entering a zone automatically sets your status to **In Meeting** and shows a banner notification.
+Named rooms on the map, such as Meeting Room A. Entering one shows a banner and sets your status to **In Meeting**, unless you are on **Do Not Disturb**.
+
+### Teams
+Make a team and share its code so others can join. Each team has its own offices, chat, meetings and settings.
+
+### Office Studio
+Build your own office: rooms, desks, chairs, plants and more. Ready-made maps are included too.
 
 ### Invite Links
-Share a direct link to your current room via the invite button. Recipients auto-join on page load — no room-browsing required.
+Copy a link to the office you are in from the **More** menu. People who open it go to the same office.
 
-### Redesigned Chat
-- Message grouping by author with colored avatar initials
-- Timestamps on each message group
-- Unread count badge on the chat FAB
-- Inline emoji picker
+### Chat
+- **Office chat:** messages to everyone in the office you are in, with an emoji picker and an unread count
+- **Messages:** team channels and direct messages, with reactions, replies, editing, mentions, search and pins
 
 ### Toast Notifications
-Slide-in notifications (top-right) for player join, player leave, and zone entry events — auto-dismiss after 3.5 seconds.
+Short notes for things such as people joining or leaving and messages that could not be sent. They close after 3.5 seconds.
 
 ### Player Card
-Hover any player on the map to see a floating card with their name, job title, and current status.
+Point at any person on the map to see their name, job title and status. Click them to keep the card open.
 
 ### Team Roster Sidebar
-A slide-in panel listing all online players grouped by status, with their name and job title. Toggle with the team button (top-right).
+A panel listing everyone online, grouped by status, with their name and job title.
 
-### Proximity Chat
-Video chat starts automatically when you get close to another player.
+### Video Calls
+Walk up to someone, within two tiles, and press `T` or choose **Call**. The call starts when they accept. It carries on if you walk away, and ends when one of you cuts it.
 
 ### Screen Sharing & Whiteboards
-Share your screen or collaborate on an embedded whiteboard from any computer object on the map.
+Share your screen from a computer on the map, or draw together on a whiteboard.
 
 ---
 
@@ -63,9 +67,10 @@ Share your screen or collaborate on an embedded whiteboard from any computer obj
 |---|---|
 | `W A S D` or Arrow keys | Move |
 | `E` | Sit down |
-| `R` | Use computer (screen sharing) |
-| `Enter` | Open chat |
-| `ESC` | Close chat |
+| `R` | Use a computer or whiteboard |
+| `T` | Call the person next to you |
+| `Enter` | Open office chat |
+| `ESC` | Close office chat |
 
 ---
 
@@ -124,13 +129,19 @@ workverse/
 │       ├── characters/   # MyPlayer, OtherPlayer sprites
 │       ├── components/   # React UI components
 │       ├── scenes/       # Phaser scenes + meeting zones
+│       ├── landing/      # Landing page
 │       ├── services/     # Network (Nakama client)
-│       └── stores/       # Redux slices
+│       ├── stores/       # Redux slices
+│       ├── studio/       # Office Studio: layouts, objects, drawing
+│       └── web/          # Video calls and screen sharing
 ├── server/
 │   └── nakama/      # Nakama TypeScript server module
 │       └── src/
-│           ├── index.ts  # RPC functions + match handler registration
-│           └── match.ts  # Match loop logic
+│           ├── index.ts     # RPC functions + match handler registration
+│           ├── match.ts     # Match loop logic
+│           ├── teams.ts     # Teams and roles
+│           ├── chat.ts      # Channels and reactions
+│           └── meetings.ts  # Meetings
 ├── types/           # Shared TypeScript types
 └── docker-compose.yml
 ```
