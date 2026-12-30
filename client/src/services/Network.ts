@@ -34,7 +34,12 @@ import { setWhiteboardUrls } from '../stores/WhiteboardStore'
 import type { MeetingItem } from '../utils/meetings'
 import { claimOffice, OFFICE_OPEN_ELSEWHERE } from './OfficeClaim'
 import { setAuthStatus, setMyTeams, setCurrentTeam, MyTeam, TeamRole, TeamSummary } from '../stores/AccountStore'
-import { ChatItem, ConversationInfo, ensureConversation, receiveMessage, setChannelId, setHistory, STARTER_CHANNELS, readChannelList, roomKey, roomTarget } from '../stores/MessagesStore'
+import {
+  ChannelEntry, ChatItem, ConversationInfo, Quote, STARTER_CHANNELS, channelsStorageKey, ensureConversation, readChannelList,
+  receiveMessage, removeMessage, roomKey, roomTarget, setChannelId, setChatMemory, setHistory, setTeamChannels, toggleReaction, updateMessage,
+} from '../stores/MessagesStore'
+import { keepChatMemory, readChatMemory } from '../utils/chatMemory'
+import { directMessageInfo, readContacts, rememberContact } from '../utils/directMessages'
 
 function toChatItem(m: any): ChatItem {
   let content: any = m.content ?? {}
@@ -47,7 +52,24 @@ function toChatItem(m: any): ChatItem {
     name: content.name || m.username || 'Someone',
     text: String(content.text ?? ''),
     createdAt: Date.parse(m.create_time) || Date.now(),
+    reactions: content.reactions,
+    replyTo: content.replyTo,
+    edited: content.edited === true,
   }
+}
+
+// What a chat message on the server is about.
+const MESSAGE_NEW = 0
+const MESSAGE_CHANGED = 1
+const MESSAGE_REMOVED = 2
+// Nakama tells you with this notification that somebody opened a direct message with you.
+const DIRECT_MESSAGE_OPENED = -1
+const HISTORY_PAGE = 50
+const MAX_DIRECT_CHATS = 60
+
+// Nakama names a direct message after both people, in order.
+function directChannelId(a: string, b: string) {
+  return `4.${a < b ? `${a}.${b}` : `${b}.${a}`}.`
 }
 
 const OpCode = {
@@ -226,17 +248,24 @@ export default class Network {
     this.socket.onchannelmessage = (channelMessage) => {
       const myUserId = this.session.user_id!
       const myName = store.getState().user.savedProfile?.name ?? ''
-      store.dispatch(receiveMessage({
-        channelId: channelMessage.channel_id,
-        item: toChatItem(channelMessage),
-        myUserId,
-        myName,
-      }))
+      const channelId = channelMessage.channel_id
+      const code = channelMessage.code ?? MESSAGE_NEW
+      if (code === MESSAGE_CHANGED) store.dispatch(updateMessage({ channelId, item: toChatItem(channelMessage) }))
+      else if (code === MESSAGE_REMOVED) store.dispatch(removeMessage({ channelId, id: channelMessage.message_id }))
+      else if (code === MESSAGE_NEW) {
+        store.dispatch(receiveMessage({ channelId, item: toChatItem(channelMessage), myUserId, myName, away: document.hidden }))
+      }
+    }
+
+    this.socket.onnotification = (notification) => {
+      if (notification.code === DIRECT_MESSAGE_OPENED && notification.sender_id) this.answerDirectMessage(notification.sender_id)
     }
 
     await this.socket.connect(this.session, false)
     this.mySessionId = this.session.user_id!
     store.dispatch(setSessionId(this.mySessionId))
+    store.dispatch(setChatMemory(readChatMemory(this.mySessionId)))
+    keepChatMemory(this.mySessionId)
 
     // Load saved profile and populate store for LoginDialog auto-fill
     await this.loadProfileFromServer()
@@ -266,7 +295,7 @@ export default class Network {
     if (!entry) throw new Error('You are not a member of that team')
     store.dispatch(setCurrentTeam({ id: entry.team.id, name: entry.team.name, role: entry.role, mapId: templateById(entry.team.mapId).id }))
     localStorage.setItem(LAST_TEAM_KEY, teamId)
-    this.joinStarterChannels(teamId)
+    this.loadTeamChats(teamId)
     if (this.listPollTimer) clearInterval(this.listPollTimer)
     await this.refreshRoomList()
     this.listPollTimer = setInterval(() => this.refreshRoomList(), 3000)
@@ -768,43 +797,117 @@ export default class Network {
     return join
   }
 
-  private joinStarterChannels(teamId: string) {
-    const seen = new Set<string>()
-    for (const c of [...STARTER_CHANNELS, ...readChannelList(teamId)]) {
-      if (seen.has(c.slug)) continue
-      seen.add(c.slug)
-      this.joinChannel({ key: roomKey(teamId, c.slug), kind: 'room', title: c.title, target: roomTarget(teamId, c.slug) }).catch(() => {})
+  // Loads the team's channels and every direct message that has something in it, so the chat list
+  // and the unread counts are right before you open Chat.
+  private async loadTeamChats(teamId: string) {
+    this.refreshChannels(teamId)
+    const myUserId = this.session.user_id!
+    const members = await this.listTeamMembers(teamId).catch(() => [])
+    const people = new Map(readContacts().map((c) => [c.userId, c.name]))
+    for (const m of members) people.set(m.userId, m.name)
+    people.delete(myUserId)
+    const waiting = [...people].slice(-MAX_DIRECT_CHATS)
+    const next = async (): Promise<void> => {
+      const person = waiting.shift()
+      if (!person) return
+      const [userId, name] = person
+      try {
+        const list = await this.nakamaClient.listChannelMessages(this.session, directChannelId(myUserId, userId), 1, false)
+        if (list.messages?.length) await this.openConversation(directMessageInfo({ userId, name }), true)
+      } catch (e) {
+        console.warn('Could not check a direct message', e)
+      }
+      return next()
     }
+    await Promise.all([next(), next(), next(), next()])
   }
 
-  // Called with people in the office and saved contacts, so their DMs arrive in realtime.
-  joinDirectMessages(people: { userId: string; name: string }[]) {
-    for (const p of people) {
-      this.joinChannel({ key: `dm:${p.userId}`, kind: 'dm', title: p.name, target: p.userId }).catch(() => {})
+  // The team's channels: the starter ones, those on the server, and any this browser made before
+  // channels were shared.
+  async refreshChannels(teamId: string) {
+    let shared: ChannelEntry[] = []
+    try {
+      const result = await this.nakamaClient.rpc(this.session, 'list_channels', { teamId })
+      shared = parsePayload<ChannelEntry[]>(result.payload, [])
+    } catch (e) {
+      // 404: a server without shared channels.
+      if (!(e instanceof Response && e.status === 404)) console.warn('Could not load channels', e)
     }
+    this.rememberChannels(teamId, [...shared, ...readChannelList(teamId)])
   }
 
-  // Opens a persistent channel (room) or direct message and loads its recent history.
-  async openConversation(info: ConversationInfo & { target: string }) {
+  private rememberChannels(teamId: string, list: ChannelEntry[]) {
+    const bySlug = new Map<string, ChannelEntry>()
+    for (const c of [...STARTER_CHANNELS, ...list]) if (!bySlug.has(c.slug)) bySlug.set(c.slug, c)
+    const channels = [...bySlug.values()]
+    localStorage.setItem(channelsStorageKey(teamId), JSON.stringify(channels.slice(STARTER_CHANNELS.length)))
+    store.dispatch(setTeamChannels({ teamId, channels }))
+    for (const c of channels) this.openConversation(this.channelInfo(teamId, c), true)
+  }
+
+  channelInfo(teamId: string, c: ChannelEntry) {
+    return { key: roomKey(teamId, c.slug), kind: 'room' as const, title: c.title, target: roomTarget(teamId, c.slug) }
+  }
+
+  async createChannel(teamId: string, title: string): Promise<ChannelEntry> {
+    const result = await this.nakamaClient.rpc(this.session, 'create_channel', { teamId, title })
+    const entry = parsePayload<ChannelEntry | null>(result.payload, null)
+    if (!entry) throw new Error('No channel came back')
+    this.rememberChannels(teamId, [...readChannelList(teamId), entry])
+    return entry
+  }
+
+  // Somebody on the team wrote to you for the first time.
+  private async answerDirectMessage(userId: string) {
+    const teamId = store.getState().account.currentTeam?.id
+    if (!teamId || store.getState().messages.conversations[`dm:${userId}`]) return
+    const member = (await this.listTeamMembers(teamId).catch(() => [])).find((m) => m.userId === userId)
+    if (member) await this.openConversation(directMessageInfo({ userId, name: member.name }), true)
+  }
+
+  // Joins a channel (room) or direct message and loads its recent history.
+  async openConversation(info: ConversationInfo & { target: string }, quiet = false) {
     if (store.getState().messages.conversations[info.key]?.loaded) return
     try {
       const channelId = await this.joinChannel(info)
-      const list = await this.nakamaClient.listChannelMessages(this.session, channelId, 50, false)
-      const messages = (list.messages ?? []).map(toChatItem).reverse()
-      store.dispatch(setHistory({ key: info.key, messages }))
+      await this.loadHistory(info.key, channelId)
     } catch (e) {
       console.warn('Failed to open conversation', e)
-      store.dispatch(addToast({ type: 'info', message: `Could not open ${info.title}. Try again.` }))
+      if (!quiet) store.dispatch(addToast({ type: 'info', message: `Could not open ${info.title}. Try again.` }))
     }
   }
 
-  async sendChatMessage(key: string, text: string) {
+  private async loadHistory(key: string, channelId: string, cursor?: string) {
+    const list = await this.nakamaClient.listChannelMessages(this.session, channelId, HISTORY_PAGE, false, cursor)
+    store.dispatch(setHistory({
+      key,
+      messages: (list.messages ?? []).map(toChatItem),
+      older: list.next_cursor ?? '',
+      more: !!cursor,
+      myUserId: this.session.user_id!,
+      myName: store.getState().user.savedProfile?.name ?? '',
+    }))
+  }
+
+  async loadOlderMessages(key: string) {
+    const conv = store.getState().messages.conversations[key]
+    if (!conv?.channelId || !conv.older) return
+    try {
+      await this.loadHistory(key, conv.channelId, conv.older)
+    } catch (e) {
+      console.warn('Failed to load older messages', e)
+      store.dispatch(addToast({ type: 'info', message: 'Could not load older messages. Try again.' }))
+    }
+  }
+
+  // Resolves to false when it could not be sent, so the text can be kept.
+  async sendChatMessage(key: string, text: string, replyTo?: Quote): Promise<boolean> {
     const conv = store.getState().messages.conversations[key]
     const trimmed = text.trim()
-    if (!conv?.channelId || !trimmed) return
+    if (!conv?.channelId || !trimmed) return false
     const myName = store.getState().user.savedProfile?.name ?? ''
     try {
-      const ack = await this.socket.writeChatMessage(conv.channelId, { text: trimmed, name: myName })
+      const ack = await this.socket.writeChatMessage(conv.channelId, { text: trimmed, name: myName, ...(replyTo ? { replyTo } : {}) })
       const myUserId = this.session.user_id!
       store.dispatch(receiveMessage({
         channelId: conv.channelId,
@@ -814,16 +917,64 @@ export default class Network {
           name: myName || 'Someone',
           text: trimmed,
           createdAt: Date.parse(ack.create_time) || Date.now(),
+          replyTo,
         },
         myUserId,
         myName,
       }))
+      if (conv.kind === 'dm') rememberContact({ userId: key.slice('dm:'.length), name: conv.title })
+      return true
     } catch (e) {
       console.warn('Failed to send message', e)
       store.dispatch(addToast({ type: 'info', message: 'Message not sent. Check your connection.' }))
+      return false
     }
   }
 
+  // People can edit and delete only their own messages. The server checks it.
+  async editChatMessage(key: string, id: string, text: string): Promise<boolean> {
+    const conv = store.getState().messages.conversations[key]
+    const m = conv?.messages.find((x) => x.id === id)
+    const trimmed = text.trim()
+    if (!conv?.channelId || !m || !trimmed) return false
+    try {
+      await this.socket.updateChatMessage(conv.channelId, id, {
+        text: trimmed, name: m.name, edited: true,
+        ...(m.replyTo ? { replyTo: m.replyTo } : {}),
+        ...(m.reactions ? { reactions: m.reactions } : {}),
+      })
+      store.dispatch(updateMessage({ channelId: conv.channelId, item: { ...m, text: trimmed, edited: true } }))
+      return true
+    } catch (e) {
+      console.warn('Failed to edit message', e)
+      store.dispatch(addToast({ type: 'info', message: 'Change not saved. Check your connection.' }))
+      return false
+    }
+  }
+
+  async deleteChatMessage(key: string, id: string) {
+    const channelId = store.getState().messages.conversations[key]?.channelId
+    if (!channelId) return
+    try {
+      await this.socket.removeChatMessage(channelId, id)
+      store.dispatch(removeMessage({ channelId, id }))
+    } catch (e) {
+      console.warn('Failed to delete message', e)
+      store.dispatch(addToast({ type: 'info', message: 'Message not deleted. Check your connection.' }))
+    }
+  }
+
+  async reactToMessage(key: string, id: string, emoji: string) {
+    const toggle = () => store.dispatch(toggleReaction({ key, id, emoji, userId: this.session.user_id! }))
+    toggle()
+    try {
+      await this.nakamaClient.rpc(this.session, 'react_to_message', { messageId: id, emoji })
+    } catch (e) {
+      toggle()
+      console.warn('Failed to react', e)
+      store.dispatch(addToast({ type: 'info', message: 'Reaction not saved. Try again.' }))
+    }
+  }
 
   connectToComputer(id: string) { this.send(OpCode.CONNECT_TO_COMPUTER, { computerId: id }) }
   disconnectFromComputer(id: string) { this.send(OpCode.DISCONNECT_FROM_COMPUTER, { computerId: id }) }

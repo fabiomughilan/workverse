@@ -185,10 +185,14 @@ const ListPane = styled.aside`
   flex: none;
   display: flex;
   flex-direction: column;
-  width: 280px;
+  width: 340px;
   min-height: 0;
   background: ${ws.mist};
   border-right: 1px solid ${ws.line};
+
+  @media (max-width: 1000px) {
+    width: 300px;
+  }
 `
 
 const Main = styled.main`

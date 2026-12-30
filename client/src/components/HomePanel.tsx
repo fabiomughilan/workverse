@@ -7,28 +7,18 @@ import { useAppDispatch, useAppSelector } from '../hooks'
 import phaserGame from '../PhaserGame'
 import Bootstrap from '../scenes/Bootstrap'
 import type { OfficePerson, TeamMember } from '../services/Network'
-import {
-  Conversation, STARTER_CHANNELS, ensureConversation, readChannelList, roomKey, roomTarget, setActiveConversation,
-} from '../stores/MessagesStore'
+import { Conversation, STARTER_CHANNELS, ensureConversation, roomKey, setActiveConversation } from '../stores/MessagesStore'
 import { Face, Panel, PHONE, ws } from '../theme/workspace'
-import { Contact, conversationsOfTeam, directMessageInfo, readContacts, rememberContact } from '../utils/directMessages'
+import { Contact, conversationsOfTeam, directMessageInfo, rememberContact } from '../utils/directMessages'
 import type { MeetingItem } from '../utils/meetings'
 import { formatClock, noteLabel } from '../utils/status'
+import { OFFICE_STATUS } from '../utils/teamPeople'
 import { ShellSection, Unseen } from './TeamShell'
 
 const PEOPLE_EVERY = 15000
 const REST_EVERY = 60000
 const MAX_CARDS = 8
 const MAX_MESSAGES = 5
-const MAX_DIRECT = 10
-
-const STATUS: Record<string, { label: string; color: string }> = {
-  [PlayerStatus.AVAILABLE]: { label: 'Available', color: ws.free },
-  [PlayerStatus.BUSY]: { label: 'Busy', color: ws.busy },
-  [PlayerStatus.IN_MEETING]: { label: 'In a meeting', color: ws.busy },
-  [PlayerStatus.AWAY]: { label: 'Away', color: ws.away },
-  [PlayerStatus.DND]: { label: 'Do not disturb', color: ws.busy },
-}
 
 const Desk = styled.div`
   width: 100%;
@@ -367,20 +357,6 @@ export default function HomePanel({ onGo, onSchedule, onJoinOffice, onJoinMeetin
     network().listMeetings().then(setMeetings).catch(() => setMeetings((m) => m ?? []))
   }, teamId)
 
-  // Loads recent messages, so Home has something to show before you open Chat.
-  useEffect(() => {
-    for (const c of [...STARTER_CHANNELS, ...readChannelList(teamId)]) {
-      network().openConversation({ key: roomKey(teamId, c.slug), kind: 'room', title: c.title, target: roomTarget(teamId, c.slug) })
-    }
-  }, [teamId])
-  useEffect(() => {
-    if (!members) return
-    const teammates = new Set(members.map((m) => m.userId))
-    for (const c of readContacts().filter((c) => c.userId !== myUserId && teammates.has(c.userId)).slice(-MAX_DIRECT)) {
-      network().openConversation(directMessageInfo(c))
-    }
-  }, [members, myUserId])
-
   const openConversation = (key: string) => {
     dispatch(setActiveConversation(key))
     onGo('chat')
@@ -428,7 +404,7 @@ export default function HomePanel({ onGo, onSchedule, onJoinOffice, onJoinMeetin
       <>
         <Cards>
           {cards.slice(0, MAX_CARDS).map((p) => {
-            const status = p.status ? STATUS[p.status] ?? STATUS[PlayerStatus.AVAILABLE] : null
+            const status = p.status ? OFFICE_STATUS[p.status] ?? OFFICE_STATUS[PlayerStatus.AVAILABLE] : null
             return (
               <Card key={p.userId}>
                 <span className="face"><Face name={p.name} photo={p.photo} size={60} /></span>

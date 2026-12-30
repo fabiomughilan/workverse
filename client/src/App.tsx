@@ -53,7 +53,6 @@ function OfficeOverlays() {
   return (
     <>
       {ui}
-      <ToastNotifications />
       <PlayerCard />
       <ControlBar callOnly={computerDialogOpen || whiteboardDialogOpen} />
       {!computerDialogOpen && !whiteboardDialogOpen && (
@@ -78,6 +77,7 @@ function App() {
   return (
     <Backdrop>
       <RoomSelectionDialog officeContent={roomJoined ? <OfficeOverlays /> : undefined} />
+      <ToastNotifications />
     </Backdrop>
   )
 }

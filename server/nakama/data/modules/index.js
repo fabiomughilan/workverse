@@ -695,6 +695,97 @@ var rpcJoinMeeting = (ctx, logger, nk, payload) => {
   return JSON.stringify({ roomId, teamId: record.teamId });
 };
 
+// src/chat.ts
+var CHANNEL_COLLECTION = "team_channels";
+var MAX_CHANNELS = 50;
+var MAX_TITLE = 40;
+var STARTER_SLUGS = ["general", "standup", "random"];
+var MAX_EMOJI_LENGTH = 16;
+var MAX_REACTIONS = 12;
+var ROOM = 2;
+var DIRECT = 4;
+var TEAM_ROOM = /^workverse-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})-/;
+var UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+function parse2(payload) {
+  if (!payload) throw new Error("Missing payload");
+  return JSON.parse(payload);
+}
+function channelFor(nk, row, userId) {
+  const mode = Number(row.stream_mode);
+  if (mode === ROOM) {
+    const team = TEAM_ROOM.exec(row.stream_label);
+    if (team) {
+      requireMember(nk, team[1], userId);
+      return `${ROOM}...${row.stream_label}`;
+    }
+  } else if (mode === DIRECT && (row.stream_subject === userId || row.stream_descriptor === userId)) {
+    return `${DIRECT}.${row.stream_subject}.${row.stream_descriptor}.`;
+  }
+  throw new Error("You are not in this conversation");
+}
+var rpcReactToMessage = (ctx, _logger, nk, payload) => {
+  var _a, _b;
+  const { messageId, emoji } = parse2(payload);
+  if (!messageId || !UUID.test(messageId)) throw new Error("Choose a message");
+  if (!emoji || emoji.length > MAX_EMOJI_LENGTH || /[\s\x00-\x7f]/.test(emoji)) throw new Error("Choose an emoji");
+  const rows = nk.sqlQuery(
+    `SELECT sender_id::TEXT, username, content::TEXT, stream_mode, stream_subject::TEXT, stream_descriptor::TEXT, stream_label
+     FROM message WHERE id = $1::UUID`,
+    [messageId]
+  );
+  if (rows.length === 0) throw new Error("This message was deleted");
+  const row = rows[0];
+  const channelId = channelFor(nk, row, ctx.userId);
+  const content = JSON.parse(row.content);
+  const reactions = __spreadValues({}, (_a = content.reactions) != null ? _a : {});
+  const people = (_b = reactions[emoji]) != null ? _b : [];
+  if (people.includes(ctx.userId)) {
+    const rest = people.filter((id) => id !== ctx.userId);
+    if (rest.length > 0) reactions[emoji] = rest;
+    else delete reactions[emoji];
+  } else {
+    if (!reactions[emoji] && Object.keys(reactions).length >= MAX_REACTIONS) throw new Error("This message has enough different reactions");
+    reactions[emoji] = [...people, ctx.userId];
+  }
+  nk.channelMessageUpdate(channelId, messageId, __spreadProps(__spreadValues({}, content), { reactions }), row.sender_id, row.username, true);
+  return JSON.stringify({ reactions });
+};
+function readChannels(nk, teamId) {
+  const found = nk.storageRead([{ collection: CHANNEL_COLLECTION, key: teamId, userId: SYSTEM_USER }]);
+  if (!found || found.length === 0) return { channels: [], version: "*" };
+  return { channels: found[0].value.channels, version: found[0].version };
+}
+var rpcListChannels = (ctx, _logger, nk, payload) => {
+  const { teamId } = parse2(payload);
+  requireMember(nk, teamId != null ? teamId : "", ctx.userId);
+  return JSON.stringify(readChannels(nk, teamId).channels);
+};
+var rpcCreateChannel = (ctx, _logger, nk, payload) => {
+  var _a, _b;
+  const data = parse2(payload);
+  const teamId = (_a = data.teamId) != null ? _a : "";
+  requireMember(nk, teamId, ctx.userId);
+  const title = String((_b = data.title) != null ? _b : "").trim().replace(/\s+/g, " ").slice(0, MAX_TITLE);
+  const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  if (!slug) throw new Error("Use letters or numbers in the channel name");
+  if (STARTER_SLUGS.includes(slug)) return JSON.stringify({ slug, title: title.charAt(0).toUpperCase() + title.slice(1).toLowerCase() });
+  const { channels, version } = readChannels(nk, teamId);
+  const existing = channels.find((c) => c.slug === slug);
+  if (existing) return JSON.stringify(existing);
+  if (channels.length >= MAX_CHANNELS) throw new Error(`A team can have ${MAX_CHANNELS} channels`);
+  const entry = { slug, title };
+  nk.storageWrite([{
+    collection: CHANNEL_COLLECTION,
+    key: teamId,
+    userId: SYSTEM_USER,
+    value: { channels: [...channels, entry] },
+    version,
+    permissionRead: 0,
+    permissionWrite: 0
+  }]);
+  return JSON.stringify(entry);
+};
+
 // src/studioLayout.ts
 var WIDTH = 64;
 var HEIGHT = 48;
@@ -827,17 +918,17 @@ function readLayout(nk, teamId) {
   const res = nk.storageRead([{ collection: LAYOUT_COLLECTION, key: teamId, userId: SYSTEM_USER }]);
   return res && res.length > 0 ? res[0].value : null;
 }
-function parse2(payload) {
+function parse3(payload) {
   if (!payload) throw new Error("Missing payload");
   return JSON.parse(payload);
 }
 var rpcGetTeamLayout = (ctx, _logger, nk, payload) => {
-  const { teamId } = parse2(payload);
+  const { teamId } = parse3(payload);
   requireMember(nk, teamId != null ? teamId : "", ctx.userId);
   return JSON.stringify({ layout: readLayout(nk, teamId) });
 };
 var rpcSetTeamLayout = (ctx, _logger, nk, payload) => {
-  const { teamId, layout } = parse2(payload);
+  const { teamId, layout } = parse3(payload);
   requireRole(nk, teamId != null ? teamId : "", ctx.userId, ["owner", "admin"]);
   const clean = validateLayout(layout);
   nk.storageWrite([
@@ -1007,6 +1098,9 @@ function InitModule(_ctx, logger, _nk, initializer) {
   initializer.registerRpc("remove_member", rpcRemoveMember);
   initializer.registerRpc("reset_invite_code", rpcResetInviteCode);
   initializer.registerRpc("set_team_map", rpcSetTeamMap);
+  initializer.registerRpc("list_channels", rpcListChannels);
+  initializer.registerRpc("create_channel", rpcCreateChannel);
+  initializer.registerRpc("react_to_message", rpcReactToMessage);
   initializer.registerRpc("get_team_layout", rpcGetTeamLayout);
   initializer.registerRpc("set_team_layout", rpcSetTeamLayout);
   logger.info("Workverse Nakama module loaded");
