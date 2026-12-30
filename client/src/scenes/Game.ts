@@ -27,6 +27,8 @@ import { setNearbyPlayerId, setWalkingToId } from '../stores/UserStore'
 import { addToast } from '../stores/ToastStore'
 import { phaserEvents, Event } from '../events/EventCenter'
 import { NavKeys, Keyboard } from '../../../types/KeyboardState'
+import type { Office } from '../studio/layout'
+import { groundCanvas } from '../studio/render'
 import { createZoneOverlays, getZoneAt, zonesForMap, MeetingZone } from './MeetingZones'
 
 // How close two people must be (in pixels) before they can talk or call. Tiles are 32 pixels.
@@ -52,6 +54,8 @@ export default class Game extends Phaser.Scene {
   private zones: MeetingZone[] = []
   private currentZone: MeetingZone | null = null
   private hoveredPlayerId: string | null = null
+  private seats!: Phaser.Physics.Arcade.StaticGroup
+  private mapSize = { w: 0, h: 0 }
   private solids: Rect[] = []
   private walkGrid?: WalkGrid
   private walkTarget: { id: string; seenAt: Point; retried: boolean } | null = null
@@ -90,7 +94,7 @@ export default class Game extends Phaser.Scene {
     this.input.keyboard!.enabled = true
   }
 
-  create(data: { network: Network; mapId?: string; spawn?: { x: number; y: number } }) {
+  create(data: { network: Network; mapId?: string; spawn?: { x: number; y: number }; office?: Office }) {
     if (!data.network) {
       throw new Error('server instance missing')
     } else {
@@ -102,7 +106,60 @@ export default class Game extends Phaser.Scene {
     this.walkGrid = undefined
     this.walkTarget = null
 
-    this.map = this.make.tilemap({ key: templateById(data.mapId).tilemapKey })
+    this.myPlayer = this.add.myPlayer(data.spawn?.x ?? 705, data.spawn?.y ?? 500, 'adam', this.network.mySessionId)
+    this.playerSelector = new PlayerSelector(this, 0, 0, 16, 16)
+
+    // The seat itself is solid, so you stop beside it. The chair's own body is larger: it is the
+    // area where "Press E to sit" shows.
+    this.seats = this.physics.add.staticGroup()
+    this.physics.add.collider([this.myPlayer, this.myPlayer.playerContainer], this.seats)
+    this.computerMap.clear()
+    this.whiteboardMap.clear()
+    const items = data.office ? this.createStudioOffice(data.office) : this.createTiledOffice(data.mapId)
+
+    this.otherPlayers = this.physics.add.group({ classType: OtherPlayer })
+
+    this.cameras.main.zoom = 1.5
+    this.cameras.main.startFollow(this.myPlayer, true)
+
+    this.physics.add.overlap(
+      this.playerSelector,
+      items,
+      this.handleItemSelectorOverlap,
+      undefined,
+      this
+    )
+
+    // Draw meeting zone overlays
+    this.zones = zonesForMap(templateById(data.mapId).id)
+    createZoneOverlays(this, this.zones)
+
+    // Clicking a person opens their card; clicking anywhere else in the office closes it.
+    this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+      const player = this.playerAtPointer(pointer)
+      if (player) phaserEvents.emit(Event.PIN_PLAYER_CARD, player.playerId, pointer.x, pointer.y)
+      else phaserEvents.emit(Event.UNPIN_PLAYER_CARD)
+    })
+
+    // register network event listeners
+    phaserEvents.on(Event.MY_PLAYER_STATUS_CHANGE, this.handleMyStatusChange, this)
+    this.network.onPlayerJoined(this.handlePlayerJoined, this)
+    this.network.onPlayerLeft(this.handlePlayerLeft, this)
+    this.network.onMyPlayerReady(this.handleMyPlayerReady, this)
+    this.network.onMyPlayerVideoConnected(this.handleMyVideoConnected, this)
+    this.network.onPlayerUpdated(this.handlePlayerUpdated, this)
+    this.network.onItemUserAdded(this.handleItemUserAdded, this)
+    this.network.onItemUserRemoved(this.handleItemUserRemoved, this)
+    this.network.onChatMessageAdded(this.handleChatMessageAdded, this)
+
+    // Players who joined before this scene started listening are drawn from the roster.
+    for (const [sid, player] of this.network.rosterEntries()) this.handlePlayerJoined(player, sid)
+  }
+
+  // Draws an office made in Tiled. Returns the things people can use.
+  private createTiledOffice(mapId?: string) {
+    this.map = this.make.tilemap({ key: templateById(mapId).tilemapKey })
+    this.mapSize = { w: this.map.widthInPixels, h: this.map.heightInPixels }
     const FloorAndGround = this.map.addTilesetImage('FloorAndGround', 'tiles_wall')!
 
     const groundLayer = this.map.createLayer('Ground', FloorAndGround)!
@@ -118,26 +175,15 @@ export default class Game extends Phaser.Scene {
       if (tile.index === -1 || tile.collides) this.solids.push({ x: tile.pixelX, y: tile.pixelY, w: tile.width, h: tile.height })
     })
 
-    // debugDraw(groundLayer, this)
-
-    this.myPlayer = this.add.myPlayer(data.spawn?.x ?? 705, data.spawn?.y ?? 500, 'adam', this.network.mySessionId)
-    this.playerSelector = new PlayerSelector(this, 0, 0, 16, 16)
-
     // import chair objects from Tiled map to Phaser
     const chairs = this.physics.add.staticGroup({ classType: Chair })
     const chairLayer = this.map.getObjectLayer('Chair')!
-    // The seat itself is solid, so you stop beside it. The chair's own body is larger: it is the
-    // area where "Press E to sit" shows.
-    const seats = this.physics.add.staticGroup()
     chairLayer.objects.forEach((chairObj) => {
       const item = this.addObjectFromTiled(chairs, chairObj, 'chairs', 'chair') as Chair
       // custom properties[0] is the object direction specified in Tiled
       item.itemDirection = chairObj.properties[0].value
-      const seat = item.seatBox()
-      seats.add(this.add.zone(seat.x + seat.w / 2, seat.y + seat.h / 2, seat.w, seat.h))
-      this.solids.push(seat)
+      this.addSeat(item)
     })
-    this.physics.add.collider([this.myPlayer, this.myPlayer.playerContainer], seats)
 
     // import computers objects from Tiled map to Phaser
     const computers = this.physics.add.staticGroup({ classType: Computer })
@@ -182,46 +228,66 @@ export default class Game extends Phaser.Scene {
     this.addGroupFromTiled('Basement', 'basement', 'Basement', true)
     if (this.map.getObjectLayer('Library')) this.addGroupFromTiled('Library', 'library', 'Library', true)
 
-    this.otherPlayers = this.physics.add.group({ classType: OtherPlayer })
-
-    this.cameras.main.zoom = 1.5
-    this.cameras.main.startFollow(this.myPlayer, true)
-
     this.physics.add.collider([this.myPlayer, this.myPlayer.playerContainer], groundLayer)
     this.physics.add.collider([this.myPlayer, this.myPlayer.playerContainer], vendingMachines)
+    return [chairs, computers, whiteboards, vendingMachines]
+  }
 
-    this.physics.add.overlap(
-      this.playerSelector,
-      [chairs, computers, whiteboards, vendingMachines],
-      this.handleItemSelectorOverlap,
-      undefined,
-      this
-    )
+  // Draws an office made in the Studio. Returns the things people can use.
+  private createStudioOffice(office: Office) {
+    this.mapSize = { w: office.width, h: office.height }
+    if (this.textures.exists('studio_ground')) this.textures.remove('studio_ground')
+    this.textures.addCanvas('studio_ground', groundCanvas(office.grid))
+    this.add.image(0, 0, 'studio_ground').setOrigin(0).setDepth(-1)
 
-    // Draw meeting zone overlays
-    this.zones = zonesForMap(templateById(data.mapId).id)
-    createZoneOverlays(this, this.zones)
+    const chairs = this.physics.add.staticGroup({ classType: Chair })
+    const computers = this.physics.add.staticGroup({ classType: Computer })
+    const whiteboards = this.physics.add.staticGroup({ classType: Whiteboard })
+    const vendingMachines = this.physics.add.staticGroup({ classType: VendingMachine })
+    // The server knows computers and whiteboards by number, so everyone must count them in the saved
+    // order, which is the order of the object ids.
+    const numbers = (as: string) => {
+      const ids = office.sprites.filter((s) => s.as === as).map((s) => s.objectId).sort((a, b) => a - b)
+      return (objectId: number) => `${ids.indexOf(objectId)}`
+    }
+    const computerNumber = numbers('computer')
+    const whiteboardNumber = numbers('whiteboard')
 
-    // Clicking a person opens their card; clicking anywhere else in the office closes it.
-    this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
-      const player = this.playerAtPointer(pointer)
-      if (player) phaserEvents.emit(Event.PIN_PLAYER_CARD, player.playerId, pointer.x, pointer.y)
-      else phaserEvents.emit(Event.UNPIN_PLAYER_CARD)
-    })
+    for (const s of office.sprites) {
+      if (!s.as) {
+        this.add.image(s.x, s.y, 'studio', s.frame).setOrigin(0).setDepth(s.depth)
+        continue
+      }
+      const frame = this.textures.getFrame('studio', s.frame)
+      const make = <T extends Item>(group: Phaser.Physics.Arcade.StaticGroup) =>
+        group.get(s.x + frame.width / 2, s.y + frame.height / 2, 'studio', s.frame).setDepth(s.depth) as T
+      if (s.as === 'seat') {
+        const chair = make<Chair>(chairs)
+        chair.itemDirection = s.dir
+        this.addSeat(chair)
+      } else if (s.as === 'computer') {
+        const computer = make<Computer>(computers)
+        computer.id = computerNumber(s.objectId)
+        this.computerMap.set(computer.id, computer)
+      } else if (s.as === 'whiteboard') {
+        const whiteboard = make<Whiteboard>(whiteboards)
+        whiteboard.id = whiteboardNumber(s.objectId)
+        this.whiteboardMap.set(whiteboard.id, whiteboard)
+      } else make(vendingMachines)
+    }
 
-    // register network event listeners
-    phaserEvents.on(Event.MY_PLAYER_STATUS_CHANGE, this.handleMyStatusChange, this)
-    this.network.onPlayerJoined(this.handlePlayerJoined, this)
-    this.network.onPlayerLeft(this.handlePlayerLeft, this)
-    this.network.onMyPlayerReady(this.handleMyPlayerReady, this)
-    this.network.onMyPlayerVideoConnected(this.handleMyVideoConnected, this)
-    this.network.onPlayerUpdated(this.handlePlayerUpdated, this)
-    this.network.onItemUserAdded(this.handleItemUserAdded, this)
-    this.network.onItemUserRemoved(this.handleItemUserRemoved, this)
-    this.network.onChatMessageAdded(this.handleChatMessageAdded, this)
+    const walls = this.physics.add.staticGroup()
+    for (const b of office.solids) walls.add(this.add.zone(b.x + b.w / 2, b.y + b.h / 2, b.w, b.h))
+    this.solids.push(...office.solids)
+    this.physics.add.collider([this.myPlayer, this.myPlayer.playerContainer], walls)
+    this.cameras.main.setBackgroundColor('#c3dcc3')
+    return [chairs, computers, whiteboards, vendingMachines]
+  }
 
-    // Players who joined before this scene started listening are drawn from the roster.
-    for (const [sid, player] of this.network.rosterEntries()) this.handlePlayerJoined(player, sid)
+  private addSeat(chair: Chair) {
+    const seat = chair.seatBox()
+    this.seats.add(this.add.zone(seat.x + seat.w / 2, seat.y + seat.h / 2, seat.w, seat.h))
+    this.solids.push(seat)
   }
 
   private handleItemSelectorOverlap(playerSelector, selectionItem) {
@@ -320,7 +386,7 @@ export default class Game extends Phaser.Scene {
   }
 
   private planWalk(target: OtherPlayer) {
-    this.walkGrid ??= buildWalkGrid(this.map.widthInPixels, this.map.heightInPixels, this.solids)
+    this.walkGrid ??= buildWalkGrid(this.mapSize.w, this.mapSize.h, this.solids)
     const path = findPathBeside(this.walkGrid, this.myPlayer, target)
     if (!path) {
       this.finishWalk()

@@ -3,8 +3,10 @@
 // A team's own office layout ("team space"). The client builds it from the game's
 // tilesets and saves it here. Only owners and admins can change it; members can read it.
 // The layout is checked here so a bad or oversized save is refused, not loaded.
+// Offices made in the Studio are version 2 (studioLayout.ts). Version 1 is the older tile grid.
 
 import { requireMember, requireRole, SYSTEM_USER } from './teams'
+import { StudioLayoutData, validateStudioLayout } from './studioLayout'
 
 export const LAYOUT_WIDTH = 40
 export const LAYOUT_HEIGHT = 30
@@ -45,9 +47,10 @@ function isInt(v: unknown): v is number {
 }
 
 // Throws with a short message if the layout is not one the game can load.
-export function validateLayout(value: unknown): TeamLayoutData {
+export function validateLayout(value: unknown): TeamLayoutData | StudioLayoutData {
   const data = value as TeamLayoutData
   if (!data || typeof data !== 'object') throw new Error('The layout is missing')
+  if ((data.version as number) === 2) return validateStudioLayout(value)
   if (data.width !== LAYOUT_WIDTH || data.height !== LAYOUT_HEIGHT) throw new Error('The layout has the wrong size')
   if (!Array.isArray(data.ground) || data.ground.length !== LAYOUT_WIDTH * LAYOUT_HEIGHT) {
     throw new Error('The floor is incomplete')
@@ -89,9 +92,9 @@ export function validateLayout(value: unknown): TeamLayoutData {
   }
 }
 
-export function readLayout(nk: nkruntime.Nakama, teamId: string): TeamLayoutData | null {
+export function readLayout(nk: nkruntime.Nakama, teamId: string): TeamLayoutData | StudioLayoutData | null {
   const res = nk.storageRead([{ collection: LAYOUT_COLLECTION, key: teamId, userId: SYSTEM_USER }])
-  return res && res.length > 0 ? (res[0].value as TeamLayoutData) : null
+  return res && res.length > 0 ? (res[0].value as TeamLayoutData | StudioLayoutData) : null
 }
 
 function parse<T>(payload: string | undefined): T {

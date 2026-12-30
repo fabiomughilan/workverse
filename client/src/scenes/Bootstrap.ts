@@ -4,14 +4,11 @@ import { BackgroundMode } from '../../../types/BackgroundMode'
 import store from '../stores'
 import { setRoomJoined } from '../stores/RoomStore'
 import { MAP_TEMPLATES } from '../maps/templates'
-import {
-  buildPalette,
-  buildTiledMap,
-  spawnPixels,
-  starterLayout,
-  type TeamLayout,
-  type TiledMap,
-} from '../maps/teamLayout'
+import { buildTiledMap, spawnPixels, type TeamLayout, type TiledMap } from '../maps/teamLayout'
+import { FRAMES, STUDIO_ATLAS } from '../studio/catalog'
+import { buildOffice, isStudioLayout, type StudioLayout } from '../studio/layout'
+import { starterLayout } from '../studio/presets'
+import { setTeamPlaces } from './MeetingZones'
 
 export default class Bootstrap extends Phaser.Scene {
   private preloadComplete = false
@@ -75,6 +72,7 @@ export default class Bootstrap extends Phaser.Scene {
       frameWidth: 32,
       frameHeight: 32,
     })
+    this.load.image('studio', STUDIO_ATLAS)
     this.load.spritesheet('adam', 'assets/character/adam.png', {
       frameWidth: 32,
       frameHeight: 48,
@@ -124,21 +122,30 @@ export default class Bootstrap extends Phaser.Scene {
 
   // A team space is built from the team's saved layout, then loaded like any other map.
   private async launchTeamGame() {
-    const base = this.cache.tilemap.get('tilemap').data as TiledMap
     const teamId = this.network.roomTeamId
-    let layout: TeamLayout | null = null
+    let layout: TeamLayout | StudioLayout | null = null
     try {
       if (teamId) layout = await this.network.getTeamLayout(teamId)
     } catch {
-      // A team with no readable layout gets the starter room.
+      // A team with no readable layout gets the starter office.
     }
-    const chosen = layout ?? starterLayout(buildPalette(base))
+    setTeamPlaces([])
+    if (!layout || isStudioLayout(layout)) {
+      const texture = this.textures.get('studio')
+      for (const [name, [x, y, w, h]] of Object.entries(FRAMES)) if (!texture.has(name)) texture.add(name, 0, x, y, w, h)
+      const office = buildOffice(layout ?? starterLayout())
+      setTeamPlaces(office.places)
+      this.scene.launch('game', { network: this.network, mapId: 'team', spawn: office.spawn, office })
+      store.dispatch(setRoomJoined(true))
+      return
+    }
+    const base = this.cache.tilemap.get('tilemap').data as TiledMap
     if (this.cache.tilemap.exists('tilemap_team')) this.cache.tilemap.remove('tilemap_team')
-    this.cache.tilemap.add('tilemap_team', { data: buildTiledMap(base, chosen), format: Phaser.Tilemaps.Formats.TILED_JSON })
+    this.cache.tilemap.add('tilemap_team', { data: buildTiledMap(base, layout), format: Phaser.Tilemaps.Formats.TILED_JSON })
     this.scene.launch('game', {
       network: this.network,
       mapId: 'team',
-      spawn: spawnPixels(chosen),
+      spawn: spawnPixels(layout),
     })
     store.dispatch(setRoomJoined(true))
   }

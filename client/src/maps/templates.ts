@@ -39,7 +39,7 @@ export const MAP_TEMPLATES: MapTemplate[] = [
   {
     id: 'team',
     name: 'Team space',
-    description: 'The office your team designs in the team space builder.',
+    description: 'The office your team designs in the Studio.',
     tilemapKey: 'tilemap_team',
     file: '',
   },

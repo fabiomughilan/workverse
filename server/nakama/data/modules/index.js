@@ -688,6 +688,72 @@ var rpcJoinMeeting = (ctx, logger, nk, payload) => {
   return JSON.stringify({ roomId, teamId: record.teamId });
 };
 
+// src/studioLayout.ts
+var WIDTH = 64;
+var HEIGHT = 48;
+var STEPS = 4;
+var MAX_ROOMS = 80;
+var MAX_DOORS = 120;
+var MAX_OBJECTS = 800;
+var MAX_NAME = 40;
+var MAX_COMPUTERS2 = 32;
+var MAX_WHITEBOARDS2 = 8;
+var DIRECTIONS = ["up", "down", "left", "right"];
+var WORD = /^[a-z0-9-]{1,32}$/;
+function whole(v, min, max) {
+  return typeof v === "number" && Number.isInteger(v) && v >= min && v <= max;
+}
+function word(v) {
+  return typeof v === "string" && WORD.test(v);
+}
+function list(v, max, what) {
+  if (!Array.isArray(v)) throw new Error("The " + what + " are missing");
+  if (v.length > max) throw new Error("There are too many " + what);
+  for (const item of v) if (!item || typeof item !== "object") throw new Error("One of the " + what + " cannot be read");
+  return v;
+}
+function validateStudioLayout(value) {
+  const data = value;
+  if (data.width !== WIDTH || data.height !== HEIGHT) throw new Error("The layout has the wrong size");
+  const spawn = data.spawn;
+  if (!spawn || !whole(spawn.c, 0, WIDTH - 1) || !whole(spawn.r, 0, HEIGHT - 1)) throw new Error("The start point is outside the office");
+  const ids = {};
+  const id = (v) => {
+    if (!whole(v, 1, 1e9) || ids[String(v)]) throw new Error("Two parts of the office share a number");
+    ids[String(v)] = true;
+    return v;
+  };
+  const rooms = list(data.rooms, MAX_ROOMS, "rooms").map((r) => {
+    if (r.kind !== "room" && r.kind !== "area") throw new Error("A room has an unknown type");
+    const smallW = r.kind === "room" ? 3 : 1;
+    const smallH = r.kind === "room" ? 5 : 1;
+    if (!whole(r.x, 0, WIDTH) || !whole(r.y, 0, HEIGHT) || !whole(r.w, smallW, WIDTH - r.x) || !whole(r.h, smallH, HEIGHT - r.y)) {
+      throw new Error("A room is outside the office or too small");
+    }
+    if (typeof r.name !== "string" || r.name.length > MAX_NAME) throw new Error("A room name is too long");
+    if (!word(r.floor) || !word(r.wall)) throw new Error("A room has an unknown floor or wall");
+    return __spreadProps(__spreadValues({ id: id(r.id), kind: r.kind, name: r.name }, r.meeting === true ? { meeting: true } : {}), { x: r.x, y: r.y, w: r.w, h: r.h, floor: r.floor, wall: r.wall });
+  });
+  const doors = list(data.doors, MAX_DOORS, "doorways").map((d) => {
+    if (d.side !== "h" && d.side !== "v") throw new Error("A doorway has an unknown type");
+    if (!whole(d.x, 0, WIDTH) || !whole(d.y, 0, HEIGHT) || !whole(d.len, 1, 8)) throw new Error("A doorway is outside the office");
+    return { id: id(d.id), side: d.side, x: d.x, y: d.y, len: d.len };
+  });
+  let computers = 0;
+  let whiteboards = 0;
+  const objects = list(data.objects, MAX_OBJECTS, "objects").map((o) => {
+    if (!word(o.k) || o.s !== void 0 && !word(o.s)) throw new Error("An object has an unknown type");
+    if (o.d !== void 0 && DIRECTIONS.indexOf(o.d) === -1) throw new Error("An object has an unknown direction");
+    if (!whole(o.x, 0, WIDTH * STEPS) || !whole(o.y, 0, HEIGHT * STEPS)) throw new Error("An object is outside the office");
+    if (o.k === "computer") computers++;
+    if (o.k === "whiteboard") whiteboards++;
+    return __spreadProps(__spreadValues(__spreadValues({ id: id(o.id), k: o.k }, o.s !== void 0 ? { s: o.s } : {}), o.d !== void 0 ? { d: o.d } : {}), { x: o.x, y: o.y });
+  });
+  if (computers > MAX_COMPUTERS2) throw new Error("An office connects up to " + MAX_COMPUTERS2 + " computers");
+  if (whiteboards > MAX_WHITEBOARDS2) throw new Error("An office connects up to " + MAX_WHITEBOARDS2 + " whiteboards");
+  return { version: 2, width: WIDTH, height: HEIGHT, spawn: { c: spawn.c, r: spawn.r }, rooms, doors, objects };
+}
+
 // src/teamLayout.ts
 var LAYOUT_WIDTH = 40;
 var LAYOUT_HEIGHT = 30;
@@ -710,6 +776,7 @@ function isInt(v) {
 function validateLayout(value) {
   const data = value;
   if (!data || typeof data !== "object") throw new Error("The layout is missing");
+  if (data.version === 2) return validateStudioLayout(value);
   if (data.width !== LAYOUT_WIDTH || data.height !== LAYOUT_HEIGHT) throw new Error("The layout has the wrong size");
   if (!Array.isArray(data.ground) || data.ground.length !== LAYOUT_WIDTH * LAYOUT_HEIGHT) {
     throw new Error("The floor is incomplete");

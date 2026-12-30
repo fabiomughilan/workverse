@@ -18,7 +18,7 @@ import Bootstrap from '../scenes/Bootstrap'
 import { useAppSelector } from '../hooks'
 import type { TeamMember } from '../services/Network'
 import { MAP_TEMPLATES, templateById } from '../maps/templates'
-import TeamSpaceBuilder from './TeamSpaceBuilder'
+import OfficeStudio from './studio/OfficeStudio'
 import TeamDirectory from './TeamDirectory'
 import { getAvatarString, getColorByString } from '../util'
 
@@ -149,9 +149,9 @@ export default function TeamSettingsDialog({ onClose, embedded = false, onOpenCh
       {notice && <Alert severity="success" sx={{ mb: 2 }}>{notice}</Alert>}
 
       {canInvite && (
-        <Section title="Team space" description="Design your own office from the game's furniture. Use it by choosing Team space under Office map.">
+        <Section title="Team space" description="Design your own office with rooms, furniture and a garden. Your team uses it when Office map is set to Team space.">
           <Button size="small" color="inherit" disabled={busy} onClick={() => setBuilderOpen(true)}>
-            Open the builder
+            Open the Studio
           </Button>
         </Section>
       )}
@@ -212,7 +212,7 @@ export default function TeamSettingsDialog({ onClose, embedded = false, onOpenCh
   )
 
   const builder = builderOpen ? (
-    <TeamSpaceBuilder teamId={teamId} teamName={currentTeam?.name ?? 'Team'} onClose={() => setBuilderOpen(false)} />
+    <OfficeStudio teamId={teamId} teamName={currentTeam?.name ?? 'Team'} onClose={() => setBuilderOpen(false)} />
   ) : null
 
   // In the workspace the shell's heading names the page, so no title is repeated here.
