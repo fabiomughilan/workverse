@@ -3,7 +3,7 @@
 **In one plain sentence:** Workverse is an online office for remote teams: you see who is in, walk over to them, and talk.
 **For:** someone on a remote team of five to thirty who has one small question and no good way to ask it.
 **Goal of the page:** open the office at /play
-**Status today:** live. Open source under MIT.
+**Status today:** live. Proprietary, all rights reserved.
 
 ## Spine
 
@@ -32,7 +32,7 @@
 > **Headline:** Somebody's in.
 > **Text:** Workverse is an online office for remote teams. See who's around, walk over, and talk.
 > **Button:** Enter the office
-> **Small print:** Runs in your browser. Free and open source.
+> **Small print:** Free. Runs in your browser.
 
 ### 2. The question
 - **Job:** Mirror
@@ -97,12 +97,11 @@
 - **Job:** Doubts
 
 > **Headline:** Before you ask.
-> **Text:** What does it cost? Nothing. Workverse is free and open source under the MIT licence.
+> **Text:** What does it cost? Nothing. Workverse is free.
 > **Text:** Is my camera on all day? No. It is off until you turn it on. A call starts when somebody presses Call and the other person accepts.
 > **Text:** What if I walk away in the middle of a call? You keep talking. The call ends when one of you ends it.
 > **Text:** Does it work on a phone? Yes, in the browser, with a joystick under your thumb. A computer is better for sharing a screen.
 > **Text:** How does my team get in? Make a team, then send them the code.
-> **Text:** Can we run it ourselves? Yes. The code is on GitHub and the server runs in Docker.
 
 ### 9. Close
 - **Job:** Close
@@ -110,20 +109,20 @@
 
 > **Headline:** There's a chair free.
 > **Button:** Enter the office
-> **Small print:** Runs in your browser. Free and open source.
+> **Small print:** Free. Runs in your browser.
 
 ## Every other word
 
 | Place | Text |
 |---|---|
 | Page title | Workverse. An online office for your team |
-| Description for search and sharing (under 155 characters) | An online office for remote teams. See who's in, walk over, and talk. Free, open source, and it runs in your browser. |
+| Description for search and sharing (under 155 characters) | An online office for remote teams. See who's in, walk over, and talk. It's free and runs in your browser. |
 | Skip link | Skip to the questions |
 | Calling | Calling Nancy… |
 | Nancy answers | The yellow one. |
 | Start again | Ask again |
 | Do not disturb | Adam has Do Not Disturb on |
-| Footer | Workverse is released under the MIT licence. |
+| Footer | © 2026 Workverse. All rights reserved. |
 | Picture description | A small office seen from above, with one lamp on and one person at a desk |
 
 ## Claims
@@ -131,7 +130,7 @@
 | Claim | True because | Checked |
 |---|---|---|
 | Free | No payment, plan or price anywhere in the client or server | yes |
-| MIT licence | LICENSE | yes |
+| All rights reserved | LICENSE | yes |
 | Runs in the browser | It is a web page | yes |
 | Step into a meeting room and your status changes | Network.ts, shownStatus with inMeetingRoom | yes |
 | Do Not Disturb blocks wave and call, chat still works | PersonActions.tsx | yes |
@@ -141,7 +140,6 @@
 | You can build the office | Office Studio, live since PR 44 | yes |
 | Joystick on a phone | MobileVirtualJoystick | yes |
 | Join a team with a code | teams.ts, TEAM_CODE_COLLECTION | yes |
-| Server runs in Docker | docker-compose.yml | yes |
 
 ## Decisions and gaps
 

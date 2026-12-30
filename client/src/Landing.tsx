@@ -1,5 +1,5 @@
 import '@fontsource-variable/geist'
-import React, { useEffect, useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import { FLOORS } from './studio/render'
 import { mountPage } from './landing/page'
 import './landing/kit/living.css'
@@ -7,16 +7,14 @@ import './landing/landing.css'
 
 // The words come from landing/story.md and the look from landing/direction.md. Read both before changing this page.
 
-const GITHUB_URL = 'https://github.com/fabiomughilan/Workverse'
 const FLOOR_CHOICES = ['wood-peach', 'carpet-green', 'check-sky', 'carpet-rose', 'wood-walnut'].map((id) => FLOORS.find((f) => f.id === id)!)
 
-const QUESTIONS: [string, React.ReactNode][] = [
-  ['What does it cost?', 'Nothing. Workverse is free and open source under the MIT licence.'],
+const QUESTIONS: [string, string][] = [
+  ['What does it cost?', 'Nothing. Workverse is free.'],
   ['Is my camera on all day?', 'No. It’s off until you turn it on. A call starts when somebody presses Call and the other person accepts.'],
   ['What if I walk away in the middle of a call?', 'You keep talking. The call ends when one of you ends it.'],
   ['Does it work on a phone?', 'Yes, in the browser, with a joystick under your thumb. A computer is better for sharing a screen.'],
   ['How does my team get in?', 'Make a team, then send them the code.'],
-  ['Can we run it ourselves?', <>Yes. The code is <a href={GITHUB_URL}>on GitHub</a> and the server runs in Docker.</>],
 ]
 
 const Enter = ({ big }: { big?: boolean }) => (
@@ -58,7 +56,7 @@ export default function Landing() {
             <div className="hero-lead">
               <p>Workverse is an online office for remote teams. See who’s around, walk over, and talk.</p>
               <Enter big />
-              <small>Runs in your browser. Free and open source.</small>
+              <small>Free. Runs in your browser.</small>
             </div>
           </div>
         </div>
@@ -170,14 +168,13 @@ export default function Landing() {
             <h2>There’s a chair free.</h2>
             <div className="close-act">
               <Enter big />
-              <small>Runs in your browser. Free and open source.</small>
+              <small>Free. Runs in your browser.</small>
             </div>
           </div>
         </div>
       </section>
       <footer data-sky="#d9eed9">
-        <span>Workverse is released under the MIT licence.</span>
-        <a href={GITHUB_URL}>GitHub</a>
+        <span>© 2026 Workverse. All rights reserved.</span>
       </footer>
     </main>
   )

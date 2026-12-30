@@ -11,7 +11,6 @@ import ChatIcon from '@mui/icons-material/ChatBubbleOutlineOutlined'
 import CloseIcon from '@mui/icons-material/Close'
 import DarkModeIcon from '@mui/icons-material/DarkModeOutlined'
 import ForumIcon from '@mui/icons-material/ForumOutlined'
-import GitHubIcon from '@mui/icons-material/GitHub'
 import HelpIcon from '@mui/icons-material/HelpOutlineOutlined'
 import InfoIcon from '@mui/icons-material/InfoOutlined'
 import LightModeIcon from '@mui/icons-material/LightModeOutlined'
@@ -497,9 +496,6 @@ export default function ControlBar({ callOnly = false }: { callOnly?: boolean })
           user.backgroundMode === BackgroundMode.DAY ? <DarkModeIcon fontSize="small" /> : <LightModeIcon fontSize="small" />,
           user.backgroundMode === BackgroundMode.DAY ? 'Night background' : 'Day background',
           () => dispatch(toggleBackgroundMode())
-        )}
-        {moreItem(<GitHubIcon fontSize="small" />, 'GitHub', () =>
-          window.open('https://github.com/fabiomughilan/Workverse', '_blank', 'noopener')
         )}
       </Menu>
 
