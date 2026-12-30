@@ -141,4 +141,3 @@ workverse/
 
 This project is licensed under the [MIT License](LICENSE).
 
-<img width="259" height="171" alt="image" src="https://github.com/user-attachments/assets/89af8ce2-b743-4945-92f4-fe63e7df9a19" />
