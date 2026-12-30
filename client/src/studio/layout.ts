@@ -234,7 +234,7 @@ export function buildOffice(layout: StudioLayout): Office {
     { x: width, y: 0, w: TILE, h: height },
   ]
   const sprites: Sprite[] = []
-  const standing: { box: Rect; depth: number }[] = []
+  const standing: { box: Rect; depth: number; seat: boolean }[] = []
   const later: StudioObject[] = []
 
   const add = (o: StudioObject, depth: number) => {
@@ -264,17 +264,20 @@ export function buildOffice(layout: StudioLayout): Office {
       // A person's picture reaches 24 pixels below its middle, so this puts them behind or in front.
       const depth = box.y + box.h - (kind.base?.up ?? 0) - 28
       add(o, depth)
-      standing.push({ box, depth })
+      standing.push({ box, depth, seat: kind.category === 'seats' })
       const solid = objectSolid(o)
       if (solid) solids.push(solid)
     }
   }
-  // Things on a table are drawn just over whatever they stand on.
+  // Things on a table are drawn just over whatever they stand on. A chair pushed under the table does
+  // not count: it stands further forward, and would lift them over the people at the table.
   for (const o of later) {
     const box = boxOf(o)
     const x = box.x + box.w / 2
     const y = box.y + box.h * 0.7
-    const under = standing.filter((s) => x >= s.box.x && x <= s.box.x + s.box.w && y >= s.box.y && y <= s.box.y + s.box.h)
+    const here = standing.filter((s) => x >= s.box.x && x <= s.box.x + s.box.w && y >= s.box.y && y <= s.box.y + s.box.h)
+    const tables = here.filter((s) => !s.seat)
+    const under = tables.length ? tables : here
     add(o, under.length ? Math.max(...under.map((s) => s.depth)) + 0.5 : box.y + box.h - 28)
   }
   sprites.sort((a, b) => a.depth - b.depth)
