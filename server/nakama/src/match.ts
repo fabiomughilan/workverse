@@ -28,6 +28,8 @@ export const OpCode = {
   SEND_ROOM_DATA: 11,
   UPDATE_STATUS: 12,
   UPDATE_JOB_TITLE: 13,
+  // Client sends { to }. The server answers both people with { from, to, blocked }.
+  WAVE: 14,
   // Server → Client only
   FULL_STATE: 50,
   // Positions of every player that moved since the last tick: { players: [{ sessionId, x, y, anim }] }
@@ -51,12 +53,23 @@ export interface PlayerState {
   readyToConnect: boolean
   videoConnected: boolean
   status: string
+  // Short text shown with the status, and when it ends (ms since epoch, 0 for no end time).
+  statusNote: { text: string; until: number }
   jobTitle: string
 }
 
 interface ComputerState { connectedUser: string[] }
 interface WhiteboardState { roomId: string; connectedUser: string[] }
 interface ChatMessageState { author: string; createdAt: number; content: string }
+
+// The client numbers items by their order in the map, and the match does not know
+// which map items exist. These cover the largest map; spare ids are never used.
+const MAX_COMPUTERS = 32
+const MAX_WHITEBOARDS = 8
+
+const STATUS_TEXT_MAX = 60
+// One wave per person every two seconds.
+const WAVE_GAP_TICKS = 2 * MATCH_TICK_RATE
 
 export interface MatchState {
   teamId: string
@@ -72,6 +85,9 @@ export interface MatchState {
   emptyTicks: number
   // Players whose position or animation changed since the last snapshot.
   moved: Record<string, true>
+  // Needed to send a message to one person.
+  presences: Record<string, nkruntime.Presence>
+  lastWaveTick: Record<string, number>
 }
 
 function generateRoomId(): string {
@@ -94,12 +110,12 @@ export const matchInit: nkruntime.MatchInitFunction<MatchState> = (_ctx, _logger
   const mapId = isMapId(params['mapId']) ? params['mapId'] : DEFAULT_MAP_ID
 
   const computers: Record<string, ComputerState> = {}
-  for (let i = 0; i < 5; i++) computers[String(i)] = { connectedUser: [] }
+  for (let i = 0; i < MAX_COMPUTERS; i++) computers[String(i)] = { connectedUser: [] }
 
   const whiteboards: Record<string, WhiteboardState> = {}
-  for (let i = 0; i < 3; i++) whiteboards[String(i)] = { roomId: generateRoomId(), connectedUser: [] }
+  for (let i = 0; i < MAX_WHITEBOARDS; i++) whiteboards[String(i)] = { roomId: generateRoomId(), connectedUser: [] }
 
-  const state: MatchState = { teamId: teamId, players: {}, computers: computers, whiteboards: whiteboards, chatMessages: [], name: name, description: description, password: password, isPublic: isPublic, mapId: mapId, emptyTicks: 0, moved: {} }
+  const state: MatchState = { teamId: teamId, players: {}, computers: computers, whiteboards: whiteboards, chatMessages: [], name: name, description: description, password: password, isPublic: isPublic, mapId: mapId, emptyTicks: 0, moved: {}, presences: {}, lastWaveTick: {} }
   const label = JSON.stringify({ name: name, description: description, hasPassword: !!password, public: isPublic, teamId: teamId, mapId: mapId })
   return { state: state, tickRate: MATCH_TICK_RATE, label: label }
 }
@@ -121,10 +137,11 @@ export const matchJoinAttempt: nkruntime.MatchJoinAttemptFunction<MatchState> = 
 
 export const matchJoin: nkruntime.MatchJoinFunction<MatchState> = (_ctx, _logger, _nk, dispatcher, _tick, state, presences) => {
   for (const p of presences) {
+    state.presences[p.sessionId] = p
     state.players[p.sessionId] = {
       userId: p.userId, name: '', x: 705, y: 500, anim: 'adam_idle_down',
       readyToConnect: false, videoConnected: false,
-      status: 'available', jobTitle: '',
+      status: 'available', statusNote: { text: '', until: 0 }, jobTitle: '',
     }
     send(dispatcher, OpCode.SEND_ROOM_DATA, { id: p.sessionId, name: state.name, description: state.description }, [p])
     send(dispatcher, OpCode.FULL_STATE, {
@@ -140,6 +157,8 @@ export const matchJoin: nkruntime.MatchJoinFunction<MatchState> = (_ctx, _logger
 export const matchLeave: nkruntime.MatchLeaveFunction<MatchState> = (_ctx, _logger, _nk, dispatcher, _tick, state, presences) => {
   for (const p of presences) {
     delete state.players[p.sessionId]
+    delete state.presences[p.sessionId]
+    delete state.lastWaveTick[p.sessionId]
     for (const comp of Object.values(state.computers)) comp.connectedUser = comp.connectedUser.filter(id => id !== p.sessionId)
     for (const wb of Object.values(state.whiteboards)) wb.connectedUser = wb.connectedUser.filter(id => id !== p.sessionId)
     send(dispatcher, OpCode.PLAYER_REMOVED, { sessionId: p.sessionId })
@@ -171,7 +190,7 @@ function matchDataText(data: unknown): string {
   return out
 }
 
-export const matchLoop: nkruntime.MatchLoopFunction<MatchState> = (_ctx, _logger, _nk, dispatcher, _tick, state, messages) => {
+export const matchLoop: nkruntime.MatchLoopFunction<MatchState> = (_ctx, _logger, _nk, dispatcher, tick, state, messages) => {
   for (const msg of messages) {
     const sid = msg.sender.sessionId
     let data: any = {}
@@ -200,7 +219,26 @@ export const matchLoop: nkruntime.MatchLoopFunction<MatchState> = (_ctx, _logger
         const p = state.players[sid]
         if (!p || !data.status) break
         p.status = data.status
+        // A client that sends no note is setting a plain status, so any old note is cleared.
+        const note = data.statusNote ?? {}
+        p.statusNote = {
+          text: typeof note.text === 'string' ? note.text.trim().slice(0, STATUS_TEXT_MAX) : '',
+          until: typeof note.until === 'number' ? note.until : 0,
+        }
         send(dispatcher, OpCode.PLAYER_UPDATED, { sessionId: sid, field: 'status', value: data.status })
+        send(dispatcher, OpCode.PLAYER_UPDATED, { sessionId: sid, field: 'statusNote', value: p.statusNote })
+        break
+      }
+      case OpCode.WAVE: {
+        const target = state.players[data.to]
+        const targetPresence = state.presences[data.to]
+        const senderPresence = state.presences[sid]
+        if (!target || !targetPresence || !senderPresence || data.to === sid) break
+        const last = state.lastWaveTick[sid]
+        if (last !== undefined && tick - last < WAVE_GAP_TICKS) break
+        state.lastWaveTick[sid] = tick
+        const blocked = target.status === 'dnd'
+        send(dispatcher, OpCode.WAVE, { from: sid, to: data.to, blocked: blocked }, blocked ? [senderPresence] : [senderPresence, targetPresence])
         break
       }
       case OpCode.UPDATE_JOB_TITLE: {

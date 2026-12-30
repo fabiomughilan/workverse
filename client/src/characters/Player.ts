@@ -1,6 +1,8 @@
 import Phaser from 'phaser'
 import { PlayerBehavior } from '../../../types/PlayerBehavior'
 import { PlayerStatus, STATUS_CONFIG } from '../../../types/PlayerStatus'
+import { IStatusNote } from '../../../types/IOfficeState'
+import { noteLabel } from '../utils/status'
 
 export const sittingShiftData = {
   up: [0, 3, -10],
@@ -20,6 +22,7 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
   private playerDialogBubble: Phaser.GameObjects.Container
   private statusDot: Phaser.GameObjects.Arc
   private jobTitleText: Phaser.GameObjects.Text
+  private statusNoteText: Phaser.GameObjects.Text
   private timeoutID?: number
 
   constructor(
@@ -66,6 +69,18 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
     this.statusDot = this.scene.add.arc(0, -14, 5, 0, 360, false, 0x2ecc71)
     this.playerContainer.add(this.statusDot)
 
+    // Status note (above the dot), for example "Lunch until 1:30 PM"
+    this.statusNoteText = this.scene.add
+      .text(0, -29, '')
+      .setFontFamily('Arial')
+      .setFontSize(10)
+      .setColor('#262626')
+      .setBackgroundColor('#ffffffdd')
+      .setPadding(5, 2)
+      .setOrigin(0.5)
+      .setVisible(false)
+    this.playerContainer.add(this.statusNoteText)
+
     this.scene.physics.world.enable(this.playerContainer)
     const playContainerBody = this.playerContainer.body as Phaser.Physics.Arcade.Body
     const collisionScale = [0.5, 0.2]
@@ -77,6 +92,11 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
   setStatusBadge(status: string) {
     const cfg = STATUS_CONFIG[status as PlayerStatus]
     if (cfg) this.statusDot.setFillStyle(cfg.phaserColor)
+  }
+
+  setStatusNote(note: IStatusNote | undefined) {
+    const label = noteLabel(note)
+    this.statusNoteText.setText(label).setVisible(label !== '')
   }
 
   setJobTitleText(jobTitle: string) {

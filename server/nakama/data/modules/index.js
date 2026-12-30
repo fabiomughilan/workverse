@@ -303,6 +303,8 @@ var OpCode = {
   SEND_ROOM_DATA: 11,
   UPDATE_STATUS: 12,
   UPDATE_JOB_TITLE: 13,
+  // Client sends { to }. The server answers both people with { from, to, blocked }.
+  WAVE: 14,
   // Server → Client only
   FULL_STATE: 50,
   // Positions of every player that moved since the last tick: { players: [{ sessionId, x, y, anim }] }
@@ -316,6 +318,10 @@ var OpCode = {
   WHITEBOARD_USER_REMOVED: 57,
   CHAT_MESSAGE_ADDED: 58
 };
+var MAX_COMPUTERS = 32;
+var MAX_WHITEBOARDS = 8;
+var STATUS_TEXT_MAX = 60;
+var WAVE_GAP_TICKS = 2 * MATCH_TICK_RATE;
 function generateRoomId() {
   const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
   let r = "";
@@ -334,10 +340,10 @@ var matchInit = (_ctx, _logger, _nk, params) => {
   const teamId = (_d = params["teamId"]) != null ? _d : "";
   const mapId = isMapId(params["mapId"]) ? params["mapId"] : DEFAULT_MAP_ID;
   const computers = {};
-  for (let i = 0; i < 5; i++) computers[String(i)] = { connectedUser: [] };
+  for (let i = 0; i < MAX_COMPUTERS; i++) computers[String(i)] = { connectedUser: [] };
   const whiteboards = {};
-  for (let i = 0; i < 3; i++) whiteboards[String(i)] = { roomId: generateRoomId(), connectedUser: [] };
-  const state = { teamId, players: {}, computers, whiteboards, chatMessages: [], name, description, password, isPublic, mapId, emptyTicks: 0, moved: {} };
+  for (let i = 0; i < MAX_WHITEBOARDS; i++) whiteboards[String(i)] = { roomId: generateRoomId(), connectedUser: [] };
+  const state = { teamId, players: {}, computers, whiteboards, chatMessages: [], name, description, password, isPublic, mapId, emptyTicks: 0, moved: {}, presences: {}, lastWaveTick: {} };
   const label = JSON.stringify({ name, description, hasPassword: !!password, public: isPublic, teamId, mapId });
   return { state, tickRate: MATCH_TICK_RATE, label };
 };
@@ -357,6 +363,7 @@ var matchJoinAttempt = (_ctx, _logger, nk, _dispatcher, _tick, state, presence, 
 };
 var matchJoin = (_ctx, _logger, _nk, dispatcher, _tick, state, presences) => {
   for (const p of presences) {
+    state.presences[p.sessionId] = p;
     state.players[p.sessionId] = {
       userId: p.userId,
       name: "",
@@ -366,6 +373,7 @@ var matchJoin = (_ctx, _logger, _nk, dispatcher, _tick, state, presences) => {
       readyToConnect: false,
       videoConnected: false,
       status: "available",
+      statusNote: { text: "", until: 0 },
       jobTitle: ""
     };
     send(dispatcher, OpCode.SEND_ROOM_DATA, { id: p.sessionId, name: state.name, description: state.description }, [p]);
@@ -383,6 +391,8 @@ var matchJoin = (_ctx, _logger, _nk, dispatcher, _tick, state, presences) => {
 var matchLeave = (_ctx, _logger, _nk, dispatcher, _tick, state, presences) => {
   for (const p of presences) {
     delete state.players[p.sessionId];
+    delete state.presences[p.sessionId];
+    delete state.lastWaveTick[p.sessionId];
     for (const comp of Object.values(state.computers)) comp.connectedUser = comp.connectedUser.filter((id) => id !== p.sessionId);
     for (const wb of Object.values(state.whiteboards)) wb.connectedUser = wb.connectedUser.filter((id) => id !== p.sessionId);
     send(dispatcher, OpCode.PLAYER_REMOVED, { sessionId: p.sessionId });
@@ -410,8 +420,8 @@ function matchDataText(data) {
   }
   return out;
 }
-var matchLoop = (_ctx, _logger, _nk, dispatcher, _tick, state, messages) => {
-  var _a;
+var matchLoop = (_ctx, _logger, _nk, dispatcher, tick, state, messages) => {
+  var _a, _b;
   for (const msg of messages) {
     const sid = msg.sender.sessionId;
     let data = {};
@@ -442,13 +452,31 @@ var matchLoop = (_ctx, _logger, _nk, dispatcher, _tick, state, messages) => {
         const p = state.players[sid];
         if (!p || !data.status) break;
         p.status = data.status;
+        const note = (_a = data.statusNote) != null ? _a : {};
+        p.statusNote = {
+          text: typeof note.text === "string" ? note.text.trim().slice(0, STATUS_TEXT_MAX) : "",
+          until: typeof note.until === "number" ? note.until : 0
+        };
         send(dispatcher, OpCode.PLAYER_UPDATED, { sessionId: sid, field: "status", value: data.status });
+        send(dispatcher, OpCode.PLAYER_UPDATED, { sessionId: sid, field: "statusNote", value: p.statusNote });
+        break;
+      }
+      case OpCode.WAVE: {
+        const target = state.players[data.to];
+        const targetPresence = state.presences[data.to];
+        const senderPresence = state.presences[sid];
+        if (!target || !targetPresence || !senderPresence || data.to === sid) break;
+        const last = state.lastWaveTick[sid];
+        if (last !== void 0 && tick - last < WAVE_GAP_TICKS) break;
+        state.lastWaveTick[sid] = tick;
+        const blocked = target.status === "dnd";
+        send(dispatcher, OpCode.WAVE, { from: sid, to: data.to, blocked }, blocked ? [senderPresence] : [senderPresence, targetPresence]);
         break;
       }
       case OpCode.UPDATE_JOB_TITLE: {
         const p = state.players[sid];
         if (!p) break;
-        p.jobTitle = (_a = data.jobTitle) != null ? _a : "";
+        p.jobTitle = (_b = data.jobTitle) != null ? _b : "";
         send(dispatcher, OpCode.PLAYER_UPDATED, { sessionId: sid, field: "jobTitle", value: p.jobTitle });
         break;
       }

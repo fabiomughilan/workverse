@@ -18,6 +18,8 @@ import StatusBar from './components/StatusBar'
 import ZoneBanner from './components/ZoneBanner'
 import ToastNotifications from './components/ToastNotifications'
 import PlayerCard from './components/PlayerCard'
+import PeopleSearch from './components/PeopleSearch'
+import WavePrompts from './components/WavePrompts'
 import TeamSidebar from './components/TeamSidebar'
 import MessagesPanel from './components/MessagesPanel'
 
@@ -67,6 +69,8 @@ function OfficeOverlays() {
           <NearbyTalk />
           <IncomingCall />
           <OutgoingCall />
+          <WavePrompts />
+          {loggedIn && <PeopleSearch />}
         </>
       )}
     </>

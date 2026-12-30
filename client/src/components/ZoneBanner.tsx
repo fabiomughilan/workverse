@@ -42,7 +42,7 @@ export default function ZoneBanner() {
   return (
     <Banner $visible={!!currentZone}>
       <VideocamIcon sx={{ fontSize: 16, color: '#2563eb' }} />
-      {currentZone ? `${currentZone.label} — video auto-activated` : ''}
+      {currentZone ? `You are in ${currentZone.label}` : ''}
     </Banner>
   )
 }

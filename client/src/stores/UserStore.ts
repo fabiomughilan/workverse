@@ -2,6 +2,8 @@ import { createSlice, PayloadAction } from '@reduxjs/toolkit'
 import { sanitizeId } from '../util'
 import { BackgroundMode } from '../../../types/BackgroundMode'
 import { PlayerStatus } from '../../../types/PlayerStatus'
+import { IStatusNote } from '../../../types/IOfficeState'
+import { NO_NOTE } from '../utils/status'
 
 import phaserGame from '../PhaserGame'
 import Bootstrap from '../scenes/Bootstrap'
@@ -27,14 +29,18 @@ export const userSlice = createSlice({
     playerNameMap: new Map<string, string>(),
     showJoystick: window.innerWidth < 650,
     myStatus: PlayerStatus.AVAILABLE,
+    myStatusNote: NO_NOTE as IStatusNote,
     myJobTitle: '',
     savedProfile: null as SavedProfile | null,
     currentZone: null as { id: string; label: string } | null,
     playerStatusMap: {} as Record<string, string>,
+    playerStatusNoteMap: {} as Record<string, IStatusNote>,
     playerJobTitleMap: {} as Record<string, string>,
     playerUserIdMap: {} as Record<string, string>,
     // Session id of the person close enough to talk to, or null.
     nearbyPlayerId: null as string | null,
+    // Session id of the person my avatar is walking to, or null.
+    walkingToId: null as string | null,
   },
   reducers: {
     toggleBackgroundMode: (state) => {
@@ -62,8 +68,9 @@ export const userSlice = createSlice({
     setShowJoystick: (state, action: PayloadAction<boolean>) => {
       state.showJoystick = action.payload
     },
-    setMyStatus: (state, action: PayloadAction<PlayerStatus>) => {
-      state.myStatus = action.payload
+    setMyStatus: (state, action: PayloadAction<{ status: PlayerStatus; note: IStatusNote }>) => {
+      state.myStatus = action.payload.status
+      state.myStatusNote = action.payload.note
     },
     setMyJobTitle: (state, action: PayloadAction<string>) => {
       state.myJobTitle = action.payload
@@ -77,6 +84,9 @@ export const userSlice = createSlice({
     setPlayerStatus: (state, action: PayloadAction<{ id: string; status: string }>) => {
       state.playerStatusMap[action.payload.id] = action.payload.status
     },
+    setPlayerStatusNote: (state, action: PayloadAction<{ id: string; note: IStatusNote }>) => {
+      state.playerStatusNoteMap[action.payload.id] = action.payload.note
+    },
     setPlayerJobTitle: (state, action: PayloadAction<{ id: string; jobTitle: string }>) => {
       state.playerJobTitleMap[action.payload.id] = action.payload.jobTitle
     },
@@ -86,8 +96,12 @@ export const userSlice = createSlice({
     setNearbyPlayerId: (state, action: PayloadAction<string | null>) => {
       state.nearbyPlayerId = action.payload
     },
+    setWalkingToId: (state, action: PayloadAction<string | null>) => {
+      state.walkingToId = action.payload
+    },
     removePlayerData: (state, action: PayloadAction<string>) => {
       delete state.playerStatusMap[action.payload]
+      delete state.playerStatusNoteMap[action.payload]
       delete state.playerJobTitleMap[action.payload]
       delete state.playerUserIdMap[action.payload]
     },
@@ -107,10 +121,12 @@ export const {
   setSavedProfile,
   setCurrentZone,
   setPlayerStatus,
+  setPlayerStatusNote,
   setPlayerJobTitle,
   setPlayerUserId,
   removePlayerData,
   setNearbyPlayerId,
+  setWalkingToId,
 } = userSlice.actions
 
 export default userSlice.reducer

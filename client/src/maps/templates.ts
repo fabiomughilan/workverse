@@ -32,7 +32,7 @@ export const MAP_TEMPLATES: MapTemplate[] = [
   {
     id: 'campus',
     name: 'Campus',
-    description: 'A lounge, two meeting rooms with whiteboards, and open desks.',
+    description: 'Two meeting rooms, a café, a lounge, a library and two team areas with desks.',
     tilemapKey: 'tilemap_campus',
     file: 'assets/map/campus.json',
   },

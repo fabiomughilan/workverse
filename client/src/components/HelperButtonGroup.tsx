@@ -18,11 +18,13 @@ import VideogameAssetIcon from '@mui/icons-material/VideogameAsset'
 import VideogameAssetOffIcon from '@mui/icons-material/VideogameAssetOff'
 import ChatOutlinedIcon from '@mui/icons-material/ChatOutlined'
 import Badge from '@mui/material/Badge'
+import SearchIcon from '@mui/icons-material/Search'
 
 import { BackgroundMode } from '../../../types/BackgroundMode'
 import { setShowJoystick, toggleBackgroundMode } from '../stores/UserStore'
 import { setMessagesOpen } from '../stores/MessagesStore'
 import { useAppSelector, useAppDispatch } from '../hooks'
+import { phaserEvents, Event } from '../events/EventCenter'
 import { getAvatarString, getColorByString } from '../util'
 
 const Backdrop = styled.div`
@@ -107,6 +109,13 @@ const StyledFab = styled(Fab)<{ target?: string }>`
   &:hover {
     color: #2563eb;
   }
+
+  /* A phone has room for only a few buttons beside the status chip. */
+  &.wide-only {
+    @media (max-width: 760px) {
+      display: none;
+    }
+  }
 `
 
 export default function HelperButtonGroup() {
@@ -184,6 +193,12 @@ export default function HelperButtonGroup() {
                 <strong>R</strong> to use computer to screen share (when facing a computer)
               </li>
               <li>
+                <strong>T</strong> to call someone nearby
+              </li>
+              <li>
+                <strong>Ctrl+K</strong> to find someone and walk to them
+              </li>
+              <li>
                 <strong>Enter</strong> to open chat
               </li>
               <li>
@@ -198,6 +213,13 @@ export default function HelperButtonGroup() {
         )}
       </div>
       <ButtonGroup>
+        {loggedIn && (
+          <Tooltip title="Find people (Ctrl+K)">
+            <StyledFab size="small" aria-label="Find people" onClick={() => phaserEvents.emit(Event.OPEN_PEOPLE_SEARCH)}>
+              <SearchIcon />
+            </StyledFab>
+          </Tooltip>
+        )}
         {loggedIn && (
           <Tooltip title={messagesOpen ? 'Close messages' : 'Messages'}>
             <Badge badgeContent={totalUnread} color="error" max={99} overlap="circular">
@@ -227,6 +249,7 @@ export default function HelperButtonGroup() {
             <Tooltip title="Control Guide">
               <StyledFab
                 size="small"
+                className="wide-only"
                 onClick={() => {
                   setShowControlGuide(!showControlGuide)
                   setShowRoomInfo(false)
@@ -247,6 +270,7 @@ export default function HelperButtonGroup() {
         <Tooltip title="Visit Our GitHub">
           <StyledFab
             size="small"
+            className="wide-only"
             href="https://github.com/fabiomughilan/Workverse"
             target="_blank"
           >
@@ -254,7 +278,7 @@ export default function HelperButtonGroup() {
           </StyledFab>
         </Tooltip>
         <Tooltip title="Switch Background Theme">
-          <StyledFab size="small" onClick={() => dispatch(toggleBackgroundMode())}>
+          <StyledFab size="small" className="wide-only" onClick={() => dispatch(toggleBackgroundMode())}>
             {backgroundMode === BackgroundMode.DAY ? <DarkModeIcon /> : <LightModeIcon />}
           </StyledFab>
         </Tooltip>

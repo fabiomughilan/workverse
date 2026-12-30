@@ -29,6 +29,12 @@ const Backdrop = styled.div`
   max-width: 100%;
   display: flex;
   flex-direction: column;
+  /* The frame keeps its size when the chat is closed, so clicks go through it to the office. */
+  pointer-events: none;
+
+  > * {
+    pointer-events: auto;
+  }
 `
 
 const Panel = styled.div`

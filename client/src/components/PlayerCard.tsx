@@ -1,149 +1,112 @@
-import React, { useState, useEffect, useRef } from 'react'
-import styled, { keyframes, css } from 'styled-components'
-import WorkIcon from '@mui/icons-material/Work'
+import React, { useEffect, useRef, useState } from 'react'
+import styled from 'styled-components'
 
 import { phaserEvents, Event } from '../events/EventCenter'
-import { useAppSelector } from '../hooks'
-import { STATUS_CONFIG, PlayerStatus } from '../../../types/PlayerStatus'
-import { getColorByString } from '../util'
+import { gameScene, usePeople } from '../utils/people'
+import PersonActions from './PersonActions'
+import PersonSummary from './PersonSummary'
 
-const fadeIn = keyframes`
-  from { opacity: 0; transform: scale(0.95) translateY(4px); }
-  to   { opacity: 1; transform: scale(1)    translateY(0);   }
-`
+const CARD_WIDTH = 320
+const CARD_HEIGHT = 140
+const EDGE = 12
 
-const Card = styled.div<{ $x: number; $y: number; $visible: boolean }>`
+const Card = styled.div<{ $pinned: boolean }>`
   position: fixed;
-  left: ${(p) => p.$x + 16}px;
-  top: ${(p) => p.$y - 20}px;
-  transform: translateY(-100%);
-  background: #ffffff;
-  border: 1px solid #e5e5e5;
-  border-radius: 12px;
-  padding: 12px 16px;
-  box-shadow: 0 8px 24px rgba(0,0,0,0.6);
+  width: ${(p) => (p.$pinned ? `${CARD_WIDTH}px` : 'auto')};
+  max-width: min(${CARD_WIDTH}px, calc(100% - ${EDGE * 2}px));
+  box-sizing: border-box;
+  padding: 12px 14px;
+  background: #141414;
+  border: 1px solid #262626;
+  border-radius: 14px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
   z-index: 400;
-  pointer-events: none;
-  min-width: 180px;
-  opacity: ${(p) => (p.$visible ? 1 : 0)};
-  transition: opacity 0.15s;
-  ${(p) =>
-    p.$visible &&
-    css`animation: ${fadeIn} 0.2s ease;`}
+  pointer-events: ${(p) => (p.$pinned ? 'auto' : 'none')};
+
+  .actions {
+    margin-top: 12px;
+  }
 `
 
-const Row = styled.div`
-  display: flex;
-  align-items: center;
-  gap: 10px;
-`
+interface Shown {
+  id: string
+  x: number
+  y: number
+  pinned: boolean
+}
 
-const Avatar = styled.div<{ color: string }>`
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  background: ${(p) => p.color};
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 14px;
-  font-weight: 700;
-  color: #fff;
-  flex-shrink: 0;
-`
-
-const Info = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-`
-
-const Name = styled.div`
-  font-size: 14px;
-  font-weight: 700;
-  color: #262626;
-`
-
-const JobTitle = styled.div`
-  font-size: 11px;
-  color: #737373;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-`
-
-const StatusPill = styled.div<{ color: string }>`
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  margin-top: 8px;
-  padding: 3px 8px;
-  border-radius: 10px;
-  background: ${(p) => p.color}22;
-  border: 1px solid ${(p) => p.color}55;
-  font-size: 11px;
-  color: ${(p) => p.color};
-  width: fit-content;
-`
-
-const Dot = styled.span<{ color: string }>`
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: ${(p) => p.color};
-`
-
+// Pointing at someone shows who they are. Clicking them keeps the card open with things to do.
 export default function PlayerCard() {
-  const [state, setState] = useState<{ id: string; x: number; y: number } | null>(null)
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-
-  const playerNameMap = useAppSelector((s) => s.user.playerNameMap)
-  const playerStatusMap = useAppSelector((s) => s.user.playerStatusMap)
-  const playerJobTitleMap = useAppSelector((s) => s.user.playerJobTitleMap)
+  const [shown, setShown] = useState<Shown | null>(null)
+  const hideTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const cardRef = useRef<HTMLDivElement>(null)
+  const person = usePeople().find((p) => p.id === shown?.id)
+  const pinned = !!shown?.pinned
 
   useEffect(() => {
-    const show = (id: string, x: number, y: number) => {
-      if (timerRef.current) clearTimeout(timerRef.current)
-      setState({ id, x, y })
+    const hover = (id: string, x: number, y: number) => {
+      clearTimeout(hideTimer.current)
+      setShown((now) => (now?.pinned ? now : { id, x, y, pinned: false }))
     }
-    const hide = () => {
-      timerRef.current = setTimeout(() => setState(null), 200)
+    const unhover = () => {
+      clearTimeout(hideTimer.current)
+      hideTimer.current = setTimeout(() => setShown((now) => (now?.pinned ? now : null)), 200)
     }
-    phaserEvents.on(Event.SHOW_PLAYER_CARD, show)
-    phaserEvents.on(Event.HIDE_PLAYER_CARD, hide)
+    const pin = (id: string, x: number, y: number) => setShown({ id, x, y, pinned: true })
+    const unpin = () => setShown((now) => (now?.pinned ? null : now))
+    phaserEvents.on(Event.SHOW_PLAYER_CARD, hover)
+    phaserEvents.on(Event.HIDE_PLAYER_CARD, unhover)
+    phaserEvents.on(Event.PIN_PLAYER_CARD, pin)
+    phaserEvents.on(Event.UNPIN_PLAYER_CARD, unpin)
     return () => {
-      phaserEvents.off(Event.SHOW_PLAYER_CARD, show)
-      phaserEvents.off(Event.HIDE_PLAYER_CARD, hide)
+      clearTimeout(hideTimer.current)
+      phaserEvents.off(Event.SHOW_PLAYER_CARD, hover)
+      phaserEvents.off(Event.HIDE_PLAYER_CARD, unhover)
+      phaserEvents.off(Event.PIN_PLAYER_CARD, pin)
+      phaserEvents.off(Event.UNPIN_PLAYER_CARD, unpin)
     }
   }, [])
 
-  if (!state) return null
+  useEffect(() => {
+    if (!pinned) return
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setShown(null)
+    // The game reports its own clicks, so this only handles clicks on the rest of the page.
+    const onDown = (e: MouseEvent) => {
+      const el = e.target as HTMLElement
+      if (el.tagName !== 'CANVAS' && !cardRef.current?.contains(el)) setShown(null)
+    }
+    window.addEventListener('keydown', onKey)
+    window.addEventListener('mousedown', onDown)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('mousedown', onDown)
+    }
+  }, [pinned])
 
-  const name = playerNameMap.get?.(state.id) ?? playerNameMap[state.id as any] ?? '?'
-  const status = (playerStatusMap[state.id] ?? PlayerStatus.AVAILABLE) as PlayerStatus
-  const jobTitle = playerJobTitleMap[state.id] ?? ''
-  const cfg = STATUS_CONFIG[status] ?? STATUS_CONFIG[PlayerStatus.AVAILABLE]
-  const color = getColorByString(name)
-  const initials = name.slice(0, 2).toUpperCase()
+  if (!shown || !person) return null
+
+  // Keep the whole card inside the office pane: beside the pointer, and above it when there is room.
+  const { width } = gameScene().scale
+  const left = Math.max(EDGE, Math.min(shown.x + 16, width - CARD_WIDTH - EDGE))
+  const position =
+    shown.y > CARD_HEIGHT + 32
+      ? { left, top: shown.y - 20, transform: 'translateY(-100%)' }
+      : { left, top: shown.y + 28 }
 
   return (
-    <Card $x={state.x} $y={state.y} $visible>
-      <Row>
-        <Avatar color={color}>{initials}</Avatar>
-        <Info>
-          <Name>{name}</Name>
-          {jobTitle && (
-            <JobTitle>
-              <WorkIcon sx={{ fontSize: 10 }} />
-              {jobTitle}
-            </JobTitle>
-          )}
-        </Info>
-      </Row>
-      <StatusPill color={cfg.color}>
-        <Dot color={cfg.color} />
-        {cfg.label}
-      </StatusPill>
+    <Card
+      ref={cardRef}
+      $pinned={pinned}
+      style={position}
+      role={pinned ? 'dialog' : undefined}
+      aria-label={pinned ? person.name : undefined}
+    >
+      <PersonSummary person={person} />
+      {pinned && (
+        <div className="actions">
+          <PersonActions person={person} onDone={() => setShown(null)} />
+        </div>
+      )}
     </Card>
   )
 }

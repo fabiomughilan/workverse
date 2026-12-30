@@ -1,3 +1,9 @@
+// Short text shown with a status. `until` is ms since epoch, or 0 for no end time.
+export interface IStatusNote {
+  text: string
+  until: number
+}
+
 export interface IPlayer {
   userId?: string
   name: string
@@ -7,6 +13,7 @@ export interface IPlayer {
   readyToConnect: boolean
   videoConnected: boolean
   status: string
+  statusNote?: IStatusNote
   jobTitle: string
 }
 

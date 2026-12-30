@@ -2,14 +2,15 @@ import React, { useState } from 'react'
 import styled from 'styled-components'
 import Menu from '@mui/material/Menu'
 import MenuItem from '@mui/material/MenuItem'
+import Divider from '@mui/material/Divider'
 import Tooltip from '@mui/material/Tooltip'
 import WorkIcon from '@mui/icons-material/Work'
 
 import { PlayerStatus, STATUS_CONFIG } from '../../../types/PlayerStatus'
-import { useAppSelector, useAppDispatch } from '../hooks'
-import { setMyStatus } from '../stores/UserStore'
-import phaserGame from '../PhaserGame'
-import Game from '../scenes/Game'
+import { useAppSelector } from '../hooks'
+import { gameScene } from '../utils/people'
+import { NO_NOTE, noteLabel } from '../utils/status'
+import StatusDialog from './StatusDialog'
 
 const Container = styled.div`
   position: fixed;
@@ -37,6 +38,17 @@ const StatusChip = styled.div<{ $borderColor: string }>`
   box-shadow: 0 2px 6px rgba(0,0,0,0.4);
   transition: opacity 0.2s;
   user-select: none;
+
+  @media (max-width: 760px) {
+    box-sizing: border-box;
+    max-width: 100px;
+
+    .label {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
 
   &:hover {
     opacity: 0.85;
@@ -76,10 +88,11 @@ const MenuDot = styled.span<{ color: string }>`
 
 export default function StatusBar() {
   const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null)
+  const [editing, setEditing] = useState(false)
   const myStatus = useAppSelector((state) => state.user.myStatus)
+  const myNote = useAppSelector((state) => state.user.myStatusNote)
   const myJobTitle = useAppSelector((state) => state.user.myJobTitle)
   const loggedIn = useAppSelector((state) => state.user.loggedIn)
-  const dispatch = useAppDispatch()
 
   if (!loggedIn) return null
 
@@ -91,12 +104,7 @@ export default function StatusBar() {
 
   const handleSelect = (status: PlayerStatus) => {
     setAnchorEl(null)
-    dispatch(setMyStatus(status))
-    try {
-      const game = phaserGame.scene.keys.game as Game
-      game.myPlayer.setPlayerStatus(status)
-      game.network.updateStatus(status)
-    } catch {}
+    gameScene().network.chooseStatus({ status, note: NO_NOTE })
   }
 
   return (
@@ -110,7 +118,7 @@ export default function StatusBar() {
       <Tooltip title="Click to change status" placement="right">
         <StatusChip $borderColor={cfg.color} onClick={handleClick}>
           <Dot color={cfg.color} />
-          {cfg.label}
+          <span className="label">{noteLabel(myNote) || cfg.label}</span>
         </StatusChip>
       </Tooltip>
       <Menu
@@ -131,7 +139,18 @@ export default function StatusBar() {
             {STATUS_CONFIG[status].label}
           </MenuItem>
         ))}
+        <Divider />
+        <MenuItem
+          onClick={() => {
+            setAnchorEl(null)
+            setEditing(true)
+          }}
+          sx={{ fontSize: 14 }}
+        >
+          Add a note and end time…
+        </MenuItem>
       </Menu>
+      {editing && <StatusDialog onClose={() => setEditing(false)} />}
     </Container>
   )
 }
