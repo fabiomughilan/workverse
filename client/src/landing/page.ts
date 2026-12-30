@@ -59,6 +59,22 @@ const frame = (W: number, H: number, phone: boolean, top: number, x = MIDDLE) =>
   const k = wideScale(W, phone)
   return { x, y: TOP + (H * (0.5 - top)) / k, k }
 }
+// How far down the first screen's words reach, so the office can start below them. Measured only
+// when their size changes, because measuring on every frame would slow the page down.
+const wordsEnd = () => {
+  let end = 0
+  let watching = false
+  return (el: HTMLElement) => {
+    const words = el.parentElement?.querySelector<HTMLElement>('.hero-words')
+    if (!watching && words) {
+      watching = true
+      const measure = () => { end = words.offsetTop + words.offsetHeight }
+      measure()
+      new ResizeObserver(measure).observe(words)
+    }
+    return end
+  }
+}
 const introFrame = (W: number, H: number, phone: boolean) => frame(W, H, phone, phone ? 0.46 : 0.4)
 // Moves a shot until the whole front of the building shows, so a scene never scrolls away with its edge cut off.
 const showAll = <T extends { y: number; k: number }>(cam: T, H: number, t: number): T => ({ ...cam, y: mix(cam.y, TOP + BUILDING.h + 42 - H / 2 / cam.k, t) })
@@ -122,20 +138,24 @@ const SCENES: Record<string, { cast: Partial<Record<PersonId, string>>; direct: 
   // Before sunrise. Scroll, and it gets light and people arrive.
   hero: {
     cast: { lucy: 'lucy', nancy: 'away', adam: 'awayLeft', ash: 'awayRight' },
-    direct: () => (v) => {
-      const { P, w, cast, p } = v
-      const now = P.calm
-      lucysMorning(v)
-      cast.nancy!.go(p > 0.2 ? w.spots.nancy : w.spots.away, now)
-      cast.adam!.go(p > 0.36 ? w.spots.adam : w.spots.awayLeft, now)
-      cast.ash!.go(p > 0.5 ? w.spots.kitchen : w.spots.awayRight, now)
-      const lit = (who: PersonId) => (cast[who]!.seat ? 1 : 0)
-      cast.lucy!.tag = 1 - smooth(range(p, 0.3, 0.5))
-      const cam = P.phone ? frame(v.W, v.H, true, 0.56, BUILDING.x + 430) : frame(v.W, v.H, false, 0.47)
-      return {
-        ...showAll(cam, v.H, smooth(range(p, 0.3, 0.92))),
-        night: 1 - smooth(range(p, 0.12, 0.8)), dusk: 0.8 * smooth(range(p, 0.2, 0.45)) * (1 - smooth(range(p, 0.5, 0.9))),
-        lamps: { lucy: 1, lounge: 0.9, path: 0.9, nancy: lit('nancy'), adam: lit('adam') },
+    direct: () => {
+      const end = wordsEnd()
+      return (v) => {
+        const { P, w, cast, p } = v
+        const now = P.calm
+        lucysMorning(v)
+        cast.nancy!.go(p > 0.2 ? w.spots.nancy : w.spots.away, now)
+        cast.adam!.go(p > 0.36 ? w.spots.adam : w.spots.awayLeft, now)
+        cast.ash!.go(p > 0.5 ? w.spots.kitchen : w.spots.awayRight, now)
+        const lit = (who: PersonId) => (cast[who]!.seat ? 1 : 0)
+        cast.lucy!.tag = 1 - smooth(range(p, 0.3, 0.5))
+        const top = Math.max(P.phone ? 0.56 : 0.47, (end(v.el) + 26) / v.H)
+        const cam = P.phone ? frame(v.W, v.H, true, top, BUILDING.x + 430) : frame(v.W, v.H, false, top)
+        return {
+          ...showAll(cam, v.H, smooth(range(p, 0.3, 0.92))),
+          night: 1 - smooth(range(p, 0.12, 0.8)), dusk: 0.8 * smooth(range(p, 0.2, 0.45)) * (1 - smooth(range(p, 0.5, 0.9))),
+          lamps: { lucy: 1, lounge: 0.9, path: 0.9, nancy: lit('nancy'), adam: lit('adam') },
+        }
       }
     },
   },

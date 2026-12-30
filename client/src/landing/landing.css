@@ -50,8 +50,17 @@ body.landing { margin: 0; background: #1b3240; }
 /* 1. Hook */
 .hero { --screens: 2.4; }
 .hero-words { position: relative; padding: 92px var(--side) 0; display: grid; gap: 22px; opacity: calc(1 - (var(--p) - 0.36) * 6); }
-.hero h1 { font-size: clamp(4rem, 13.2vw, 17rem); margin-left: -0.05em; }
-.hero-lead { display: grid; grid-template-columns: minmax(0, 27em) auto auto; justify-content: start; align-items: center; gap: 14px 28px; }
+/* Height counts too: on a wide, short screen the office still needs room under the words. */
+.hero h1 { font-size: clamp(4rem, min(13.2vw, 24svh), 17rem); margin-left: -0.05em; }
+.hero-lead { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 20px 24px; }
+.hero-lead p { grid-column: 1 / -1; max-width: 27em; }
+@media (min-width: 1101px) and (max-height: 820px) { .hero-lead p { max-width: none; } }
+/* On a small laptop, tighten up so Lucy stays in view: she is who the headline is about. */
+@media (min-width: 761px) and (max-height: 700px) {
+  .hero-words { padding-top: 84px; gap: 16px; }
+  .hero h1 { font-size: clamp(4rem, min(13.2vw, 21svh), 17rem); }
+  .hero-lead { row-gap: 16px; }
+}
 
 /* 2 to 4. The question, Thursday, the turn */
 .turn { --screens: 8; }
@@ -161,8 +170,4 @@ body.landing { margin: 0; background: #1b3240; }
   .close-words { padding-top: 84px; gap: 18px; }
   .close h2 { font-size: 17vw; }
   .close-act { flex-direction: column; align-items: flex-start; }
-}
-@media (min-width: 761px) and (max-width: 1100px) {
-  .hero-lead { grid-template-columns: minmax(0, 1fr) auto; }
-  .hero-lead small { grid-column: 1 / -1; }
 }
