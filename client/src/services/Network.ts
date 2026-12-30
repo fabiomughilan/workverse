@@ -124,6 +124,15 @@ export interface TeamMember {
   managerName: string
 }
 
+// Someone who is in the team's shared office right now.
+export interface OfficePerson {
+  userId: string
+  name: string
+  jobTitle: string
+  status: string
+  statusNote: { text: string; until: number }
+}
+
 // Own position is sent at most this often. The newest position is still always sent (see updatePlayer).
 const POSITION_INTERVAL_MS = 100
 
@@ -307,6 +316,17 @@ export default class Network {
   async listTeamMembers(teamId: string): Promise<TeamMember[]> {
     const result = await this.nakamaClient.rpc(this.session, 'list_team_members', { teamId })
     return parsePayload<TeamMember[]>(result.payload, [])
+  }
+
+  // Who is in the team's shared office, without joining it. null when the server is too old to say.
+  async listOfficePeople(teamId: string): Promise<OfficePerson[] | null> {
+    try {
+      const result = await this.nakamaClient.rpc(this.session, 'list_office_people', { teamId })
+      return parsePayload<OfficePerson[]>(result.payload, [])
+    } catch (e) {
+      if (e instanceof Response && e.status === 404) return null
+      throw e
+    }
   }
 
   async setMemberRole(teamId: string, userId: string, role: 'admin' | 'member') {

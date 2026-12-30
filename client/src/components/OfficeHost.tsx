@@ -12,7 +12,11 @@ const Host = styled.div`
   min-height: 0;
   min-width: 0;
   overflow: hidden;
+  /* The workspace around it is light. The game's panels are dark and expect light text. */
   background: ${quiver.background};
+  color: ${quiver.foreground};
+  font-family: ${quiver.font};
+  line-height: normal;
   transform: translateZ(0);
 `
 

@@ -15,13 +15,14 @@ import Box from '@mui/material/Box'
 import phaserGame from '../PhaserGame'
 import Bootstrap from '../scenes/Bootstrap'
 import { useAppSelector } from '../hooks'
+import { Panel } from '../theme/workspace'
 import { MeetingItem, buildInviteUrl, downloadIcs } from '../utils/meetings'
 
 const DURATIONS = [15, 30, 60, 90]
 
 function formatWhen(ms: number) {
   return new Date(ms).toLocaleString([], {
-    weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
+    weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
   })
 }
 
@@ -35,7 +36,7 @@ interface Props {
   onClose: () => void
 }
 
-export default function MeetingsDialog({ onClose, embedded = false }: Props & { embedded?: boolean }) {
+export default function MeetingsDialog({ onClose, embedded = false, startWithForm = false }: Props & { embedded?: boolean; startWithForm?: boolean }) {
   const myUserId = useAppSelector((state) => state.user.sessionId)
   const myRole = useAppSelector((state) => state.account.currentTeam?.role ?? 'member')
   // Organizers, and team owners and admins, can cancel a meeting.
@@ -44,7 +45,7 @@ export default function MeetingsDialog({ onClose, embedded = false }: Props & { 
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
-  const [showForm, setShowForm] = useState(false)
+  const [showForm, setShowForm] = useState(startWithForm)
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [when, setWhen] = useState(toLocalInput(Date.now() + 60 * 60000))
@@ -138,17 +139,17 @@ export default function MeetingsDialog({ onClose, embedded = false }: Props & { 
             <Stack key={m.id} spacing={1}>
               <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>{m.title}</Typography>
               <Typography variant="body2" color="text.secondary">
-                {formatWhen(m.startsAt)} · {m.durationMin} min · organized by {m.createdByName}
+                {formatWhen(m.startsAt)} · {m.durationMin} min · set up by {m.createdByName}
               </Typography>
               {m.description && <Typography variant="body2">{m.description}</Typography>}
               <Stack direction="row" spacing={1} sx={{ flexWrap: "wrap", gap: 1 }}>
-                <Button size="small" variant="contained" color="secondary" onClick={() => join(m)}>
+                <Button size="small" variant="outlined" color="secondary" onClick={() => join(m)}>
                   Join
                 </Button>
-                <Button size="small" variant="outlined" color="secondary" onClick={() => copyInvite(m)}>
+                <Button size="small" color="secondary" onClick={() => copyInvite(m)}>
                   Copy invite link
                 </Button>
-                <Button size="small" variant="outlined" color="secondary" onClick={() => downloadIcs(m)}>
+                <Button size="small" color="secondary" onClick={() => downloadIcs(m)}>
                   Add to calendar
                 </Button>
                 {canCancel(m) && (
@@ -164,7 +165,7 @@ export default function MeetingsDialog({ onClose, embedded = false }: Props & { 
         <Divider sx={{ my: 2 }} />
 
         {!showForm ? (
-          <Button variant="outlined" color="secondary" onClick={() => setShowForm(true)}>
+          <Button variant="contained" color="secondary" onClick={() => setShowForm(true)}>
             Schedule a meeting
           </Button>
         ) : (
@@ -188,7 +189,7 @@ export default function MeetingsDialog({ onClose, embedded = false }: Props & { 
               slotProps={{ htmlInput: { maxLength: 500 } }}
               fullWidth
             />
-            <Stack direction="row" spacing={2}>
+            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
               <TextField
                 label="Starts"
                 type="datetime-local"
@@ -224,10 +225,9 @@ export default function MeetingsDialog({ onClose, embedded = false }: Props & { 
 
   if (embedded) {
     return (
-      <Box sx={{ p: 3, height: '100%', overflowY: 'auto', maxWidth: 720 }}>
-        <Typography variant="h5" sx={{ mb: 2, fontWeight: 600 }}>Scheduled meetings</Typography>
-        {content}
-      </Box>
+      <Panel>
+        <Box sx={{ p: 3 }}>{content}</Box>
+      </Panel>
     )
   }
 

@@ -18,48 +18,16 @@ import {
   setMessagesOpen, setActiveConversation, ensureConversation, ChatItem,
   STARTER_CHANNELS, ChannelEntry, channelsStorageKey, readChannelList, roomKey, roomTarget,
 } from '../stores/MessagesStore'
+import { Face, PHONE, ws } from '../theme/workspace'
+import { Contact, directMessageInfo, readContacts, rememberContact } from '../utils/directMessages'
+import { formatClock } from '../utils/status'
 import { sanitizeId, getAvatarString, getColorByString } from '../util'
-
-const CONTACTS_STORAGE_KEY = 'workverse_dm_contacts'
-
-interface Contact { userId: string; name: string }
-
-function readList<T>(key: string): T[] {
-  try {
-    const raw = localStorage.getItem(key)
-    return raw ? (JSON.parse(raw) as T[]) : []
-  } catch {
-    return []
-  }
-}
 
 function slugify(name: string) {
   return name.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40)
 }
 
 // ─── Styled ────────────────────────────────────────────────────────────────
-
-// Embedded in the shell's main pane: fills its container instead of floating.
-const EmbeddedPanel = styled.div`
-  --mp-text: #fafafa;
-  --mp-muted: #a3a3a3;
-  --mp-strong: #f5f5f5;
-  --mp-border: #262626;
-  --mp-header: #141414;
-  --mp-field: #1a1a1a;
-  --mp-panel: #141414;
-  --mp-hover: #1f1f1f;
-  --mp-accent: #2563eb;
-  --mp-highlight: rgba(255, 255, 255, 0.05);
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-  height: 100%;
-  min-height: 0;
-  background: transparent;
-  color: var(--mp-text);
-  font-family: inherit;
-`
 
 const Panel = styled.div`
   --mp-text: #fafafa;
@@ -269,6 +237,119 @@ const Composer = styled.div`
   }
 `
 
+// In the workspace: fills its column, and is light and a little larger than the panel in the game.
+const EmbeddedPanel = styled.div`
+  --mp-text: ${ws.ink};
+  --mp-muted: ${ws.inkSoft};
+  --mp-strong: ${ws.ink};
+  --mp-border: ${ws.line};
+  --mp-header: ${ws.paper};
+  --mp-field: ${ws.paper};
+  --mp-hover: rgb(18 38 43 / 0.06);
+  --mp-accent: ${ws.blue};
+  --mp-highlight: #fff3cc;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-height: 0;
+  color: var(--mp-text);
+
+  h1 {
+    margin: 0;
+    padding: 24px 24px 4px;
+    font-size: 28px;
+    font-weight: 800;
+    letter-spacing: -0.05em;
+    line-height: 1.1;
+  }
+
+  ${Body} {
+    padding: 8px 14px;
+  }
+
+  ${SectionTitle} {
+    padding: 16px 10px 6px;
+    font-size: 14px;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+  ${ListButton} {
+    min-height: 44px;
+    font-size: 16px;
+  }
+
+  ${ListButton}[aria-current] {
+    background: ${ws.night};
+    color: ${ws.cream};
+    font-weight: 600;
+  }
+
+  ${ListButton}:focus-visible {
+    outline-width: 3px;
+  }
+
+  ${Unread} {
+    font-size: 13px;
+  }
+
+  ${AddRow} {
+    min-height: 44px;
+    margin: 6px 0;
+    border: 2px dashed #a9bfae;
+  }
+
+  ${Empty} {
+    font-size: 15px;
+  }
+
+  ${MessageRow} {
+    gap: 12px;
+    padding: 10px;
+  }
+
+  ${MessageRow} .meta {
+    font-size: 14px;
+  }
+
+  ${MessageRow} .author {
+    font-size: 16px;
+    font-weight: 650;
+  }
+
+  ${MessageRow} .text {
+    font-size: 16px;
+    line-height: 1.45;
+  }
+
+  ${Composer} {
+    padding: 12px 24px 16px;
+  }
+
+  ${Composer} .input {
+    min-height: 48px;
+    border: 2px solid ${ws.field};
+    border-radius: 8px;
+  }
+
+  ${Composer} .input:focus-within {
+    border-color: ${ws.blue};
+    outline: 3px solid rgb(63 81 214 / 0.3);
+  }
+
+  @media ${PHONE} {
+    h1 {
+      padding: 22px 16px 0;
+      font-size: 38px;
+    }
+
+    ${Composer} {
+      padding: 8px 12px;
+    }
+  }
+`
+
 // Stored by an earlier build before a name had arrived. It is never a real name.
 const LEGACY_PLACEHOLDER_NAME = 'Teammate'
 
@@ -277,10 +358,6 @@ function isRealName(name: string | undefined): name is string {
 }
 
 // ─── Component ─────────────────────────────────────────────────────────────
-
-function formatTime(ms: number) {
-  return new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-}
 
 function network(): Network {
   return (phaserGame.scene.keys.bootstrap as Bootstrap).network
@@ -303,7 +380,7 @@ export default function MessagesPanel({ embedded = false, pane }: { embedded?: b
   const teamId = useAppSelector((state) => state.account.currentTeam?.id ?? '')
 
   const [channels, setChannels] = useState<ChannelEntry[]>(() => readChannelList(teamId))
-  const [contacts, setContacts] = useState<Contact[]>(() => readList<Contact>(CONTACTS_STORAGE_KEY))
+  const [contacts, setContacts] = useState<Contact[]>(readContacts)
   const [draft, setDraft] = useState('')
   const [newChannel, setNewChannel] = useState('')
   const messagesEndRef = useRef<HTMLDivElement>(null)
@@ -377,15 +454,12 @@ export default function MessagesPanel({ embedded = false, pane }: { embedded?: b
   }
 
   const openDirect = (contact: Contact) => {
-    const info = { key: `dm:${contact.userId}`, kind: 'dm' as const, title: contact.name, target: contact.userId }
+    const info = directMessageInfo(contact)
     dispatch(ensureConversation(info))
     dispatch(setActiveConversation(info.key))
     network().openConversation(info)
-    if (!contacts.some((c) => c.userId === contact.userId)) {
-      const next = [...contacts, contact]
-      setContacts(next)
-      localStorage.setItem(CONTACTS_STORAGE_KEY, JSON.stringify(next))
-    }
+    rememberContact(contact)
+    setContacts(readContacts())
   }
 
   const addChannel = () => {
@@ -431,7 +505,7 @@ export default function MessagesPanel({ embedded = false, pane }: { embedded?: b
     <Container role={embedded ? 'region' : 'dialog'} aria-label="Messages" onKeyDown={onKeyDown}>
       {!embedded && (
       <Header>
-        {activeConv && !embedded && (
+        {activeConv && (
           <Tooltip title="Back to conversations">
             <IconButton size="small" onClick={back} aria-label="Back to conversations" sx={{ color: 'var(--mp-strong)' }}>
               <ArrowBackIcon fontSize="small" />
@@ -442,16 +516,15 @@ export default function MessagesPanel({ embedded = false, pane }: { embedded?: b
           {activeConv ? (activeConv.kind === 'room' ? `# ${activeTitle}` : activeTitle) : 'Messages'}
           {!activeConv && <div className="subtitle">Channels and direct messages</div>}
         </div>
-        {!embedded && (
-          <Tooltip title="Close messages">
-            <IconButton size="small" onClick={close} aria-label="Close messages" sx={{ color: 'var(--mp-strong)' }}>
-              <CloseIcon fontSize="small" />
-            </IconButton>
-          </Tooltip>
-        )}
+        <Tooltip title="Close messages">
+          <IconButton size="small" onClick={close} aria-label="Close messages" sx={{ color: 'var(--mp-strong)' }}>
+            <CloseIcon fontSize="small" />
+          </IconButton>
+        </Tooltip>
       </Header>
       )}
 
+      {showList && embedded && <h1>Chat</h1>}
       {showList && (
         <Body>
           <SectionTitle>Channels</SectionTitle>
@@ -459,7 +532,7 @@ export default function MessagesPanel({ embedded = false, pane }: { embedded?: b
             const key = roomKey(teamId, c.slug)
             const unread = unreadFor(key)
             return (
-              <ListButton key={key} onClick={() => openChannel(c)}>
+              <ListButton key={key} aria-current={embedded && key === activeKey ? 'true' : undefined} onClick={() => openChannel(c)}>
                 <TagIcon fontSize="small" />
                 <span className="label">{c.title}</span>
                 {unread > 0 && <Unread $mention={mentionsFor(key) > 0}>{unread > 99 ? '99+' : unread}</Unread>}
@@ -476,20 +549,24 @@ export default function MessagesPanel({ embedded = false, pane }: { embedded?: b
               onBlur={() => dispatch(setFocused(false))}
               placeholder="New channel name"
               inputProps={{ 'aria-label': 'New channel name' }}
-              sx={{ fontSize: 13, color: 'var(--mp-text)' }}
+              sx={{ fontSize: embedded ? 15 : 13, color: 'var(--mp-text)' }}
             />
           </AddRow>
 
           <SectionTitle>Direct messages</SectionTitle>
           {people.length === 0 && (
-            <Empty>No one else is in the office right now. People you message will stay here.</Empty>
+            <Empty>
+              {embedded
+                ? 'None yet. Message someone from Home or Team and they stay here.'
+                : 'No one else is in the office right now. People you message will stay here.'}
+            </Empty>
           )}
           {people.map((p) => {
             const key = `dm:${p.userId}`
             const unread = unreadFor(key)
             return (
-              <ListButton key={key} onClick={() => openDirect(p)}>
-                <Avatar $color={getColorByString(p.name)}>{getAvatarString(p.name)}</Avatar>
+              <ListButton key={key} aria-current={embedded && key === activeKey ? 'true' : undefined} onClick={() => openDirect(p)}>
+                {embedded ? <Face name={p.name} size={28} /> : <Avatar $color={getColorByString(p.name)}>{getAvatarString(p.name)}</Avatar>}
                 <span className="label">{p.name}</span>
                 {unread > 0 && <Unread $mention={mentionsFor(key) > 0}>{unread > 99 ? '99+' : unread}</Unread>}
               </ListButton>
@@ -511,11 +588,11 @@ export default function MessagesPanel({ embedded = false, pane }: { embedded?: b
                 key={m.id}
                 $highlight={!!myName && m.text.toLowerCase().includes(`@${myName.toLowerCase()}`)}
               >
-                <Avatar $color={getColorByString(m.name)}>{getAvatarString(m.name)}</Avatar>
+                {embedded ? <Face name={m.name} /> : <Avatar $color={getColorByString(m.name)}>{getAvatarString(m.name)}</Avatar>}
                 <div className="body">
                   <div className="meta">
                     <span className="author">{m.senderId === myUserId ? 'You' : m.name}</span>
-                    {formatTime(m.createdAt)}
+                    {formatClock(m.createdAt)}
                   </div>
                   <div className="text">{m.text}</div>
                 </div>
@@ -534,12 +611,12 @@ export default function MessagesPanel({ embedded = false, pane }: { embedded?: b
                 onBlur={() => dispatch(setFocused(false))}
                 placeholder={activeConv.kind === 'room' ? `Message #${activeTitle}` : `Message ${activeTitle}`}
                 inputProps={{ 'aria-label': `Message ${activeTitle}`, maxLength: 1000 }}
-                sx={{ fontSize: 14, color: 'var(--mp-text)' }}
+                sx={{ fontSize: embedded ? 16 : 14, color: 'var(--mp-text)' }}
               />
             </div>
             <Tooltip title="Send">
               <span>
-                <IconButton size="small" onClick={send} disabled={!draft.trim()} aria-label="Send message" sx={{ color: 'var(--mp-strong)' }}>
+                <IconButton size={embedded ? 'large' : 'small'} onClick={send} disabled={!draft.trim()} aria-label="Send message" sx={{ color: 'var(--mp-strong)' }}>
                   <SendIcon fontSize="small" />
                 </IconButton>
               </span>

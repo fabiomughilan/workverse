@@ -550,7 +550,14 @@ var matchLoop = (_ctx, _logger, _nk, dispatcher, tick, state, messages) => {
   return { state };
 };
 var matchTerminate = (_ctx, _l, _nk, _d, _t, state) => ({ state });
-var matchSignal = (_ctx, _l, _nk, _d, _t, state) => ({ state });
+var matchSignal = (_ctx, _l, _nk, _d, _t, state) => {
+  const people = [];
+  for (const p of Object.values(state.players)) {
+    if (!p.name || people.some((q) => q.userId === p.userId)) continue;
+    people.push({ userId: p.userId, name: p.name, jobTitle: p.jobTitle, status: p.status, statusNote: p.statusNote });
+  }
+  return { state, data: JSON.stringify(people) };
+};
 
 // src/meetings.ts
 var MEETING_COLLECTION = "meetings";
@@ -916,6 +923,23 @@ var rpcListCustomMatches = (ctx, _logger, nk, payload) => {
   });
   return JSON.stringify(custom);
 };
+var rpcListOfficePeople = (ctx, logger, nk, payload) => {
+  var _a;
+  const teamId = teamIdFrom(payload);
+  requireMember(nk, teamId, ctx.userId);
+  const people = [];
+  for (const m of matchesForTeam(nk, teamId)) {
+    try {
+      if (JSON.parse((_a = m.label) != null ? _a : "{}").public !== true) continue;
+      for (const p of JSON.parse(nk.matchSignal(m.matchId, "") || "[]")) {
+        if (!people.some((q) => q.userId === p.userId)) people.push(p);
+      }
+    } catch (e) {
+      logger.warn(`Could not read who is in ${m.matchId}: ${e}`);
+    }
+  }
+  return JSON.stringify(people);
+};
 var MAX_PHOTO_LENGTH = 2e5;
 var PHOTO_PREFIX = /^data:image\/(jpeg|png|webp);base64,/;
 var rpcSaveProfile = (ctx, logger, nk, payload) => {
@@ -967,6 +991,7 @@ function InitModule(_ctx, logger, _nk, initializer) {
   initializer.registerRpc("find_or_create_public", rpcFindOrCreatePublic);
   initializer.registerRpc("create_custom_match", rpcCreateCustomMatch);
   initializer.registerRpc("list_custom_matches", rpcListCustomMatches);
+  initializer.registerRpc("list_office_people", rpcListOfficePeople);
   initializer.registerRpc("save_profile", rpcSaveProfile);
   initializer.registerRpc("load_profile", rpcLoadProfile);
   initializer.registerRpc("create_meeting", rpcCreateMeeting);

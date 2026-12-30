@@ -175,6 +175,7 @@ declare namespace nkruntime {
   export interface Nakama {
     // Match
     matchCreate(module: string, params?: { [key: string]: string }): string
+    matchSignal(id: string, data: string): string
     matchGet(id: string): Match | null
     matchList(limit: number, authoritative?: boolean, label?: string | null, minSize?: number, maxSize?: number, query?: string): Match[]
 

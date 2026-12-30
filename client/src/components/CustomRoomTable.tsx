@@ -18,22 +18,21 @@ import Avatar from '@mui/material/Avatar'
 import PeopleAltIcon from '@mui/icons-material/PeopleAlt'
 import LockIcon from '@mui/icons-material/Lock'
 import { useAppSelector } from '../hooks'
-import { getAvatarString, getColorByString } from '../util'
+import { avatarColor, initials, ws } from '../theme/workspace'
 
 import phaserGame from '../PhaserGame'
 import Bootstrap from '../scenes/Bootstrap'
 import { OFFICE_OPEN_ELSEWHERE } from '../services/OfficeClaim'
 
 const MessageText = styled.p`
-  margin: 10px;
-  font-size: 18px;
-  color: #a3a3a3;
-  text-align: center;
+  margin: 0;
+  color: ${ws.inkSoft};
 `
 
 const CustomRoomTableContainer = styled(TableContainer)<{
   component: React.ElementType
 }>`
+  width: 100%;
   max-height: 500px;
 
   table {
@@ -78,11 +77,7 @@ const PasswordDialog = styled(Dialog)`
   .dialog-content {
     display: flex;
     flex-direction: column;
-    gap: 10px;
-  }
-
-  .MuiDialog-paper {
-    background: #141414;
+    gap: 16px;
   }
 `
 
@@ -127,7 +122,7 @@ export const CustomRoomTable = () => {
   }
 
   return availableRooms.length === 0 ? (
-    <MessageText>There are no custom rooms now, create one or join the public lobby.</MessageText>
+    <MessageText>No rooms yet. Make one for a quiet talk, or join the office with everyone else.</MessageText>
   ) : (
     <>
       <CustomRoomTableContainer component={Paper}>
@@ -151,8 +146,8 @@ export const CustomRoomTable = () => {
               return (
                 <TableRowWrapper key={roomId}>
                   <TableCell>
-                    <Avatar className="avatar" style={{ background: getColorByString(name) }}>
-                      {getAvatarString(name)}
+                    <Avatar className="avatar" style={{ background: avatarColor(name) }}>
+                      {initials(name)}
                     </Avatar>
                   </TableCell>
                   <TableCell>
@@ -193,12 +188,12 @@ export const CustomRoomTable = () => {
       <PasswordDialog open={showPasswordDialog} onClose={resetPasswordDialog}>
         <form onSubmit={handlePasswordSubmit}>
           <DialogContent className="dialog-content">
-            <MessageText>This a private room, please enter password:</MessageText>
+            <MessageText>This room is private. Enter its password to go in.</MessageText>
             <TextField
               autoFocus
               fullWidth
               error={passwordFieldEmpty}
-              helperText={passwordFieldEmpty && 'Required'}
+              helperText={passwordFieldEmpty && 'Enter the password'}
               value={password}
               label="Password"
               type="password"
@@ -209,8 +204,8 @@ export const CustomRoomTable = () => {
               }}
             />
             {showPasswordError && (
-              <Alert severity="error" variant="outlined">
-                Incorrect Password!
+              <Alert severity="error">
+                That password is not right. Try again.
               </Alert>
             )}
           </DialogContent>

@@ -2,7 +2,7 @@
 
 import {
   matchInit, matchJoinAttempt, matchJoin, matchLeave,
-  matchLoop, matchTerminate, matchSignal, MatchState, PUBLIC_OFFICE_CAP,
+  matchLoop, matchTerminate, matchSignal, MatchState, OfficePerson, PUBLIC_OFFICE_CAP,
 } from './match'
 import { rpcCreateMeeting, rpcListMeetings, rpcCancelMeeting, rpcJoinMeeting } from './meetings'
 import {
@@ -76,6 +76,25 @@ const rpcListCustomMatches: nkruntime.RpcFunction = (ctx, _logger, nk, payload) 
   return JSON.stringify(custom)
 }
 
+// Who is in the team's shared office right now. Rooms people made and meetings stay private.
+const rpcListOfficePeople: nkruntime.RpcFunction = (ctx, logger, nk, payload) => {
+  const teamId = teamIdFrom(payload)
+  requireMember(nk, teamId, ctx.userId)
+  const people: OfficePerson[] = []
+  for (const m of matchesForTeam(nk, teamId)) {
+    try {
+      if (JSON.parse(m.label ?? '{}').public !== true) continue
+      for (const p of JSON.parse(nk.matchSignal(m.matchId, '') || '[]') as OfficePerson[]) {
+        if (!people.some((q) => q.userId === p.userId)) people.push(p)
+      }
+    } catch (e) {
+      // An office can close while it is being asked.
+      logger.warn(`Could not read who is in ${m.matchId}: ${e}`)
+    }
+  }
+  return JSON.stringify(people)
+}
+
 // A profile photo is a small image as a data URL. Empty removes it.
 const MAX_PHOTO_LENGTH = 200000
 const PHOTO_PREFIX = /^data:image\/(jpeg|png|webp);base64,/
@@ -138,6 +157,7 @@ function InitModule(
   initializer.registerRpc('find_or_create_public', rpcFindOrCreatePublic)
   initializer.registerRpc('create_custom_match', rpcCreateCustomMatch)
   initializer.registerRpc('list_custom_matches', rpcListCustomMatches)
+  initializer.registerRpc('list_office_people', rpcListOfficePeople)
   initializer.registerRpc('save_profile', rpcSaveProfile)
   initializer.registerRpc('load_profile', rpcLoadProfile)
   initializer.registerRpc('create_meeting', rpcCreateMeeting)
