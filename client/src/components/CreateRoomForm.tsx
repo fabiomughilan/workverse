@@ -17,7 +17,7 @@ import { OFFICE_OPEN_ELSEWHERE } from '../services/OfficeClaim'
 const CreateRoomFormWrapper = styled.form`
   display: flex;
   flex-direction: column;
-  width: 320px;
+  width: min(420px, 100%);
   gap: 20px;
 `
 
@@ -67,7 +67,7 @@ export const CreateRoomForm = () => {
         color="secondary"
         autoFocus
         error={nameFieldEmpty}
-        helperText={nameFieldEmpty && 'Name is required'}
+        helperText={nameFieldEmpty && 'Give the room a name.'}
         onChange={handleChange('name')}
       />
 
@@ -76,7 +76,7 @@ export const CreateRoomForm = () => {
         variant="outlined"
         color="secondary"
         error={descriptionFieldEmpty}
-        helperText={descriptionFieldEmpty && 'Description is required'}
+        helperText={descriptionFieldEmpty && 'Say what the room is for.'}
         multiline
         rows={4}
         onChange={handleChange('description')}
@@ -92,7 +92,7 @@ export const CreateRoomForm = () => {
             endAdornment: (
               <InputAdornment position="end">
                 <IconButton
-                  aria-label="toggle password visibility"
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
                   onClick={() => setShowPassword(!showPassword)}
                   edge="end"
                 >
@@ -103,8 +103,8 @@ export const CreateRoomForm = () => {
           },
         }}
       />
-      <Button variant="contained" color="secondary" type="submit">
-        Create
+      <Button variant="contained" size="large" type="submit">
+        Create room
       </Button>
     </CreateRoomFormWrapper>
   )

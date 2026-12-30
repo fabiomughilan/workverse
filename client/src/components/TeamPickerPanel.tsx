@@ -4,77 +4,80 @@ import Button from '@mui/material/Button'
 import TextField from '@mui/material/TextField'
 import MenuItem from '@mui/material/MenuItem'
 import Alert from '@mui/material/Alert'
+import ArrowForwardIcon from '@mui/icons-material/ArrowForward'
 
-import { quiver } from '../theme/quiver'
-
+import { Face, ws } from '../theme/workspace'
 import { useAppSelector } from '../hooks'
 import phaserGame from '../PhaserGame'
 import Bootstrap from '../scenes/Bootstrap'
 import { DEFAULT_MAP_ID, MAP_TEMPLATES, templateById } from '../maps/templates'
 
-const Wrapper = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-  width: min(360px, 100%);
-`
-
-const Title = styled.h1`
-  font-size: 24px;
-  color: ${quiver.foreground};
-  text-align: center;
-  margin: 0;
-`
-
 const Section = styled.section`
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-`
+  display: grid;
+  gap: 12px;
+  padding: 24px 0;
+  border-top: 1px solid ${ws.line};
 
-const SectionTitle = styled.h2`
-  font-size: 16px;
-  color: ${quiver.mutedForeground};
-  margin: 0;
+  h2 {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+  }
 `
 
 const TeamList = styled.ul`
   list-style: none;
-  margin: 0;
+  margin: 18px 0 28px;
   padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+  display: grid;
+  gap: 10px;
 `
 
-const TeamRow = styled.li`
+const TeamButton = styled.button`
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
-  padding: 10px 12px;
+  width: 100%;
+  min-height: 60px;
+  padding: 8px 14px;
+  border: 2px solid rgb(18 38 43 / 0.25);
   border-radius: 8px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid ${quiver.border};
-  color: ${quiver.foreground};
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    border-color: ${ws.ink};
+  }
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+
+  .name {
+    flex: 1;
+    min-width: 0;
+    font-weight: 650;
+    overflow-wrap: anywhere;
+  }
 
   .role {
-    color: ${quiver.mutedForeground};
-    font-size: 13px;
-    margin-left: 8px;
+    color: ${ws.inkSoft};
+    font-size: 14px;
   }
 `
 
 const Row = styled.div`
   display: flex;
   gap: 8px;
-  align-items: flex-start;
+  align-items: flex-end;
 `
 
-const Footer = styled.div`
-  display: flex;
-  justify-content: center;
-`
+const ROLE_LABEL: Record<string, string> = { owner: 'Owner', admin: 'Admin' }
 
 function messageOf(e: unknown): string {
   if (e instanceof Error && e.message) return e.message
@@ -131,74 +134,47 @@ export default function TeamPickerPanel() {
     })
   }
 
+  const hasTeams = teams.length > 0
+
   return (
-    <Wrapper>
-      <Title>Choose a team</Title>
+    <>
+      <h1>{hasTeams ? 'Pick a team.' : 'Find your team.'}</h1>
 
-      {teams.length > 0 && (
-        <Section>
-          <SectionTitle>Your teams</SectionTitle>
-          <TeamList>
-            {teams.map(({ team, role }) => (
-              <TeamRow key={team.id}>
-                <span>
-                  {team.name}
-                  {role !== 'member' && <span className="role">{role}</span>}
-                </span>
-                <Button size="small" variant="contained" color="secondary" disabled={busy} onClick={() => openTeam(team.id)}>
-                  Open
-                </Button>
-              </TeamRow>
-            ))}
-          </TeamList>
-        </Section>
+      {hasTeams && (
+        <TeamList aria-label="Your teams">
+          {teams.map(({ team, role }) => (
+            <li key={team.id}>
+              <TeamButton type="button" disabled={busy} onClick={() => openTeam(team.id)}>
+                <Face name={team.name} size={36} />
+                <span className="name">{team.name}</span>
+                {ROLE_LABEL[role] && <span className="role">{ROLE_LABEL[role]}</span>}
+                <ArrowForwardIcon fontSize="small" aria-hidden="true" />
+              </TeamButton>
+            </li>
+          ))}
+        </TeamList>
       )}
 
-      {error && (
-        <Alert severity="error" variant="outlined" style={{ background: '#2a1212', color: '#fca5a5' }}>
-          {error}
-        </Alert>
-      )}
+      {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
 
-      <Section as="form" onSubmit={joinTeam}>
-        <SectionTitle>Join a team</SectionTitle>
+      <Section as="form" onSubmit={joinTeam} noValidate>
+        <h2>Join a team</h2>
         <Row>
-          <TextField
-            label="Invite code"
-            value={code}
-            onChange={(e) => setCode(e.target.value)}
-            color="secondary"
-            size="small"
-            fullWidth
-          />
-          <Button type="submit" variant="outlined" color="secondary" disabled={busy}>
+          <TextField label="Invite code" value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" fullWidth />
+          <Button type="submit" variant="outlined" disabled={busy} sx={{ minHeight: 52, flex: 'none' }}>
             Join
           </Button>
         </Row>
       </Section>
 
-      <Section as="form" onSubmit={createTeam}>
-        <SectionTitle>Create a team</SectionTitle>
-        <Row>
-          <TextField
-            label="Team name"
-            value={newName}
-            onChange={(e) => setNewName(e.target.value)}
-            color="secondary"
-            size="small"
-            fullWidth
-          />
-          <Button type="submit" variant="outlined" color="secondary" disabled={busy}>
-            Create
-          </Button>
-        </Row>
+      <Section as="form" onSubmit={createTeam} noValidate>
+        <h2>Start a team</h2>
+        <TextField label="Team name" value={newName} onChange={(e) => setNewName(e.target.value)} autoComplete="off" fullWidth />
         <TextField
           select
-          label="Map"
+          label="Office map"
           value={newMapId}
           onChange={(e) => setNewMapId(e.target.value)}
-          color="secondary"
-          size="small"
           fullWidth
           helperText={templateById(newMapId).description}
         >
@@ -208,13 +184,15 @@ export default function TeamPickerPanel() {
             </MenuItem>
           ))}
         </TextField>
+        {/* With no team yet, starting one is the main thing to do here. */}
+        <Button type="submit" variant={hasTeams ? 'outlined' : 'contained'} size={hasTeams ? 'medium' : 'large'} disabled={busy}>
+          Create team
+        </Button>
       </Section>
 
-      <Footer>
-        <Button size="small" color="secondary" onClick={() => network().signOut()}>
-          Sign out
-        </Button>
-      </Footer>
-    </Wrapper>
+      <Button onClick={() => network().signOut()} sx={{ px: 0 }}>
+        Sign out
+      </Button>
+    </>
   )
 }

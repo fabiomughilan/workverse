@@ -1,25 +1,24 @@
 import React, { ReactNode, useState, useEffect } from 'react'
 import styled from 'styled-components'
 import Button from '@mui/material/Button'
-import IconButton from '@mui/material/IconButton'
-import Tooltip from '@mui/material/Tooltip'
 import LinearProgress from '@mui/material/LinearProgress'
 import Alert from '@mui/material/Alert'
 import Snackbar from '@mui/material/Snackbar'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import { ThemeProvider } from '@mui/material/styles'
-import HelpOutlineIcon from '@mui/icons-material/HelpOutlined'
 import ArrowBackIcon from '@mui/icons-material/ArrowBack'
-import { quiver, quiverMuiTheme } from '../theme/quiver'
-import { AuraBackdrop, AuraStage, GlassPanel, ShinyText } from '../theme/aura'
+import { quiverMuiTheme } from '../theme/quiver'
+import { Panel, PHONE, workspaceMuiTheme, ws } from '../theme/workspace'
 
 import { CustomRoomTable } from './CustomRoomTable'
 import { CreateRoomForm } from './CreateRoomForm'
 import MeetingsDialog from './MeetingsDialog'
+import FrontDoor from './FrontDoor'
+import HomePanel from './HomePanel'
 import SignInPanel from './SignInPanel'
 import TeamSettingsDialog from './TeamSettingsDialog'
 import TeamPickerPanel from './TeamPickerPanel'
-import TeamShell, { ShellSection, ShellEmptyState } from './TeamShell'
+import TeamShell, { Page, ShellSection } from './TeamShell'
 import OfficeHost from './OfficeHost'
 import MessagesPanel from './MessagesPanel'
 import { useAppSelector, useAppDispatch } from '../hooks'
@@ -27,95 +26,111 @@ import {
   ensureConversation, setActiveConversation, STARTER_CHANNELS, roomKey, roomTarget,
 } from '../stores/MessagesStore'
 
+import { conversationsOfTeam } from '../utils/directMessages'
 import phaserGame from '../PhaserGame'
 import Bootstrap from '../scenes/Bootstrap'
 
-const CustomRoomWrapper = styled.div`
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-  align-items: center;
-  justify-content: center;
+// Shown where the conversation would be, before one is picked.
+const PickConversation = styled.div`
+  margin: auto;
+  padding: 32px;
+  max-width: 440px;
 
-  .tip {
-    font-size: 18px;
+  h2 {
+    margin: 0 0 8px;
+    font-size: 28px;
+    font-weight: 700;
+    letter-spacing: -0.04em;
+  }
+
+  p {
+    margin: 0 0 18px;
+    color: ${ws.inkSoft};
   }
 `
 
-const TitleWrapper = styled.div`
-  display: grid;
-  width: 100%;
-
-  .back-button {
-    grid-column: 1;
-    grid-row: 1;
-    justify-self: start;
-    align-self: center;
-  }
-
-  h1 {
-    grid-column: 1;
-    grid-row: 1;
-    justify-self: center;
-    align-self: center;
-  }
-`
-
-const Title = styled.h1`
-  font-size: 1.5rem;
-  font-weight: 600;
-  color: ${quiver.foreground};
-  text-align: center;
-`
-
-// Office section: the custom room views sit centred in the main pane.
-const OfficePane = styled.div`
+const Conversation = styled.div`
   flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-`
-
-const Actions = styled.div`
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  justify-content: center;
-`
-
-const ProgressBarWrapper = styled.div`
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  align-items: center;
+  background: ${ws.paper};
 
-  h3 {
-    margin: 0 0 0.75rem;
-    font-size: 0.875rem;
-    font-weight: 500;
-    color: ${quiver.mutedForeground};
+  header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 64px;
+    padding: 8px 24px;
+    border-bottom: 1px solid ${ws.line};
+  }
+
+  h2 {
+    margin: 0;
+    min-width: 0;
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  @media ${PHONE} {
+    header {
+      padding: 4px 8px;
+    }
   }
 `
 
-const ProgressBar = styled(LinearProgress)`
-  width: min(360px, 70vw);
+const OfficeCard = styled(Panel)`
+  overflow: hidden;
+
+  img {
+    display: block;
+    width: 100%;
+    height: auto;
+    background: ${ws.lawn};
+    image-rendering: pixelated;
+  }
+
+  .inside {
+    display: grid;
+    justify-items: start;
+    gap: 18px;
+    padding: 24px;
+  }
+
+  p {
+    margin: 0;
+    max-width: 60ch;
+  }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: center;
+  }
 `
 
-const BackRow = styled.div`
-  padding: 0.5rem 0.75rem;
-  border-bottom: 1px solid ${quiver.border};
+const RoomCard = styled(Panel)`
+  display: grid;
+  justify-items: start;
+  gap: 20px;
+  padding: 24px;
 `
 
 const noop = () => {}
 
 function RoomSelectionInner({ officeContent }: { officeContent?: ReactNode }) {
-  const [section, setSection] = useState<ShellSection>('chat')
+  const [section, setSection] = useState<ShellSection>('home')
   const [showCustomRoom, setShowCustomRoom] = useState(false)
   const [showCreateRoomForm, setShowCreateRoomForm] = useState(false)
-  const [showSnackbar, setShowSnackbar] = useState(false)
   const [joinError, setJoinError] = useState<string | null>(null)
   const [autoJoining, setAutoJoining] = useState(false)
+  const [joining, setJoining] = useState(false)
+  const [scheduling, setScheduling] = useState(false)
   const lobbyJoined = useAppSelector((state) => state.room.lobbyJoined)
   const roomJoined = useAppSelector((state) => state.room.roomJoined)
   const authStatus = useAppSelector((state) => state.account.authStatus)
@@ -125,9 +140,28 @@ function RoomSelectionInner({ officeContent }: { officeContent?: ReactNode }) {
   const activeConversation = useAppSelector((state) =>
     state.messages.activeKey ? state.messages.conversations[state.messages.activeKey] : undefined
   )
+  const unread = useAppSelector((state) =>
+    conversationsOfTeam(state.messages.conversations, currentTeamId ?? '').reduce((n, c) => n + c.unread, 0)
+  )
   const dispatch = useAppDispatch()
   // On narrow screens the channel list and the conversation take turns.
-  const narrow = useMediaQuery('(max-width: 760px)')
+  const narrow = useMediaQuery(PHONE)
+
+  const go = (next: ShellSection) => {
+    setScheduling(false)
+    setSection(next)
+  }
+
+  // However you joined, from Home, a meeting or an invite link, the office is what you see next.
+  useEffect(() => {
+    if (roomJoined || autoJoining) setSection('office')
+  }, [roomJoined, autoJoining])
+
+  // A message that arrives in the conversation on screen has been seen.
+  const seenNow = section === 'chat' && (activeConversation?.unread ?? 0) > 0
+  useEffect(() => {
+    if (seenNow) dispatch(setActiveConversation(activeChatKey))
+  }, [seenNow, activeChatKey, dispatch])
 
   // Auto-join from ?room=<matchId> invite link
   useEffect(() => {
@@ -173,17 +207,17 @@ function RoomSelectionInner({ officeContent }: { officeContent?: ReactNode }) {
       })
   }, [lobbyJoined, currentTeamId])
 
-  const handleConnect = () => {
-    if (lobbyJoined) {
-      const bootstrap = phaserGame.scene.keys.bootstrap as Bootstrap
-      bootstrap.network
-        .joinOrCreatePublic()
-        .then(() => bootstrap.launchGame())
-        .catch((error: Error) => setJoinError(error?.message ?? 'Could not join the office.'))
-    } else {
-      setShowSnackbar(true)
-    }
+  // Joins a room, then starts the game in it.
+  const enter = (join: () => Promise<void>, failed: string) => {
+    if (joining) return
+    setJoining(true)
+    join()
+      .then(() => (phaserGame.scene.keys.bootstrap as Bootstrap).launchGame())
+      .catch((error: Error) => setJoinError(error?.message ?? failed))
+      .finally(() => setJoining(false))
   }
+
+  const handleConnect = () => enter(() => network().joinOrCreatePublic(), 'Could not join the office.')
 
   const network = () => (phaserGame.scene.keys.bootstrap as Bootstrap).network
 
@@ -203,143 +237,135 @@ function RoomSelectionInner({ officeContent }: { officeContent?: ReactNode }) {
   }
 
   const snackbars = (
-    <>
-      <Snackbar
-        anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
-        open={showSnackbar}
-        autoHideDuration={3000}
-        onClose={() => {
-          setShowSnackbar(false)
-        }}
-      >
-        <Alert
-          severity="error"
-          variant="outlined"
-          // overwrites the dark theme on render
-          style={{ background: '#2a1212', color: '#fca5a5' }}
-        >
-          Trying to connect to server, please try again!
-        </Alert>
-      </Snackbar>
-      <Snackbar
-        anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
-        open={joinError !== null}
-        autoHideDuration={5000}
-        onClose={() => setJoinError(null)}
-      >
-        <Alert severity="error" variant="outlined" style={{ background: '#2a1212', color: '#fca5a5' }}>
-          {joinError}
-        </Alert>
-      </Snackbar>
-    </>
+    <Snackbar
+      anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
+      open={joinError !== null}
+      autoHideDuration={5000}
+      onClose={() => setJoinError(null)}
+    >
+      <Alert severity="error" sx={{ boxShadow: '0 8px 24px rgb(18 38 43 / 0.18)' }}>{joinError}</Alert>
+    </Snackbar>
   )
 
-  const progress = (
-    <ProgressBarWrapper>
-      <h3> Connecting to server...</h3>
-      <ProgressBar color="secondary" />
-    </ProgressBarWrapper>
-  )
-
-  // Signed in with a team and connected: the Teams-style shell.
+  // Signed in with a team and connected: the workspace.
   if (authStatus === 'signedIn' && currentTeam && lobbyJoined) {
     let list: ReactNode | undefined
     let body: ReactNode
+    const inOffice = section === 'office' && roomJoined && !!officeContent
 
-    if (section === 'chat') {
-      if (!narrow) {
-        list = <MessagesPanel embedded pane="list" />
-        body = activeChatKey ? (
+    if (section === 'home') {
+      body = (
+        <HomePanel
+          onGo={go}
+          onSchedule={() => {
+            setScheduling(true)
+            setSection('meetings')
+          }}
+          onJoinOffice={handleConnect}
+          onJoinMeeting={(id) => enter(() => network().joinMeeting(id), 'Could not join the meeting.')}
+          joining={joining}
+          onSwitchTeam={() => network().clearCurrentTeam()}
+          onSignOut={() => network().signOut()}
+        />
+      )
+    } else if (section === 'chat') {
+      const conversation = activeConversation && (
+        <Conversation>
+          <header>
+            {narrow && (
+              <Button color="inherit" startIcon={<ArrowBackIcon />} onClick={() => dispatch(setActiveConversation(null))}>
+                All chats
+              </Button>
+            )}
+            <h2>{activeConversation.kind === 'room' ? `# ${activeConversation.title}` : activeConversation.title}</h2>
+          </header>
           <MessagesPanel embedded pane="conversation" />
-        ) : (
-          <ShellEmptyState>
-            <h3>Start a conversation</h3>
+        </Conversation>
+      )
+      if (narrow) {
+        body = conversation || <MessagesPanel embedded pane="list" />
+      } else {
+        list = <MessagesPanel embedded pane="list" />
+        body = conversation || (
+          <PickConversation>
+            <h2>Pick a conversation</h2>
             <p>Channels are shared with your whole team. Direct messages are private between two people.</p>
-            <Button variant="contained" color="secondary" onClick={openGeneral}>
+            <Button variant="contained" size="large" onClick={openGeneral}>
               Open General
             </Button>
-          </ShellEmptyState>
+          </PickConversation>
         )
-      } else if (activeChatKey) {
-        body = (
-          <>
-            <BackRow>
-              <Button size="small" color="inherit" startIcon={<ArrowBackIcon />} onClick={() => dispatch(setActiveConversation(null))}>
-                Channels
-              </Button>
-            </BackRow>
-            <MessagesPanel embedded pane="conversation" />
-          </>
-        )
-      } else {
-        body = <MessagesPanel embedded pane="list" />
       }
     } else if (section === 'team') {
-      body = <TeamSettingsDialog embedded onClose={noop} onOpenChat={() => setSection('chat')} />
-    } else if (section === 'meetings') {
-      body = <MeetingsDialog embedded onClose={noop} />
-    } else if (roomJoined && officeContent) {
-      // In the room: the game runs inside the pane, with the workspace still on the left.
-      body = <OfficeHost>{officeContent}</OfficeHost>
-    } else if (autoJoining) {
-      body = <OfficePane>{progress}</OfficePane>
-    } else if (showCreateRoomForm) {
       body = (
-        <OfficePane>
-          <CustomRoomWrapper>
-            <TitleWrapper>
-              <IconButton className="back-button" onClick={() => setShowCreateRoomForm(false)}>
-                <ArrowBackIcon />
-              </IconButton>
-              <Title>Create Custom Room</Title>
-            </TitleWrapper>
-            <CreateRoomForm />
-          </CustomRoomWrapper>
-        </OfficePane>
+        <Page>
+          <h1>Team</h1>
+          <TeamSettingsDialog embedded onClose={noop} onOpenChat={() => go('chat')} />
+        </Page>
       )
-    } else if (showCustomRoom) {
+    } else if (section === 'meetings') {
       body = (
-        <OfficePane>
-          <CustomRoomWrapper>
-            <TitleWrapper>
-              <IconButton className="back-button" onClick={() => setShowCustomRoom(false)}>
-                <ArrowBackIcon />
-              </IconButton>
-              <Title>
-                Custom Rooms
-                <Tooltip title="We update the results in realtime, no refresh needed!" placement="top">
-                  <IconButton>
-                    <HelpOutlineIcon className="tip" />
-                  </IconButton>
-                </Tooltip>
-              </Title>
-            </TitleWrapper>
-            <CustomRoomTable />
-            <Button variant="contained" color="secondary" onClick={() => setShowCreateRoomForm(true)}>
-              Create new room
-            </Button>
-          </CustomRoomWrapper>
-        </OfficePane>
+        <Page $width={860}>
+          <h1>Meetings</h1>
+          <MeetingsDialog embedded startWithForm={scheduling} onClose={noop} />
+        </Page>
+      )
+    } else if (inOffice) {
+      // In the room: the game runs inside the pane, with the workspace still on the left.
+      // The game's panels are dark, so they keep their own theme.
+      body = (
+        <ThemeProvider theme={quiverMuiTheme}>
+          <OfficeHost>{officeContent}</OfficeHost>
+        </ThemeProvider>
+      )
+    } else if (autoJoining) {
+      body = (
+        <Page>
+          <h1>Opening the office</h1>
+          <LinearProgress sx={{ maxWidth: 420 }} />
+        </Page>
+      )
+    } else if (showCreateRoomForm || showCustomRoom) {
+      const back = () => (showCreateRoomForm ? setShowCreateRoomForm(false) : setShowCustomRoom(false))
+      body = (
+        <Page>
+          <Button startIcon={<ArrowBackIcon />} onClick={back} sx={{ px: 0, mb: 1 }}>
+            {showCreateRoomForm ? 'All rooms' : 'Office'}
+          </Button>
+          <h1>{showCreateRoomForm ? 'New room' : 'Rooms'}</h1>
+          <RoomCard>
+            {showCreateRoomForm ? (
+              <CreateRoomForm />
+            ) : (
+              <>
+                <CustomRoomTable />
+                <Button variant="contained" size="large" onClick={() => setShowCreateRoomForm(true)}>
+                  Create a room
+                </Button>
+              </>
+            )}
+          </RoomCard>
+        </Page>
       )
     } else {
       body = (
-        <ShellEmptyState>
-          <h3>
-            <ShinyText>Your office</ShinyText>
-          </h3>
-          <p>Walk around with your team and step up to someone to talk. Join the public office, or find a room for a private conversation.</p>
-          <Button variant="contained" color="secondary" onClick={handleConnect}>
-            Join the office
-          </Button>
-          <Actions>
-            <Button variant="outlined" color="inherit" onClick={() => setShowCustomRoom(true)}>
-              Find or create a room
-            </Button>
-            <Button variant="text" color="inherit" onClick={() => setSection('meetings')}>
-              See scheduled meetings
-            </Button>
-          </Actions>
-        </ShellEmptyState>
+        <Page $width={860}>
+          <h1>Office</h1>
+          <OfficeCard>
+            <img src="/workspace/office-empty.webp" width={1880} height={908} alt="" />
+            <div className="inside">
+              <p>Walk around with your team and step up to someone to talk. Need some privacy? Make a room of your own.</p>
+              <div className="actions">
+                <Button variant="contained" size="large" disabled={joining} onClick={handleConnect}>
+                  {joining ? 'Opening the office…' : 'Join the office'}
+                </Button>
+                <Button variant="outlined" sx={{ minHeight: 52 }} onClick={() => setShowCustomRoom(true)}>
+                  Find or create a room
+                </Button>
+              </div>
+            </div>
+          </OfficeCard>
+        </Page>
       )
     }
 
@@ -348,20 +374,13 @@ function RoomSelectionInner({ officeContent }: { officeContent?: ReactNode }) {
         {snackbars}
         <TeamShell
           section={section}
-          onSectionChange={setSection}
+          onSectionChange={go}
           teamName={currentTeam.name}
-          heading={
-            section === 'chat' && activeConversation
-              ? activeConversation.kind === 'room'
-                ? `# ${activeConversation.title}`
-                : activeConversation.title
-              : undefined
-          }
-          role={currentTeam.role}
+          unread={unread}
+          slim={inOffice}
           list={list}
           onSwitchTeam={() => network().clearCurrentTeam()}
           onSignOut={() => network().signOut()}
-          backdrop={!roomJoined}
         >
           {body}
         </TeamShell>
@@ -371,43 +390,33 @@ function RoomSelectionInner({ officeContent }: { officeContent?: ReactNode }) {
 
   // Joined a room without the shell (should not normally happen): show the game full-window.
   if (roomJoined && officeContent) {
-    return <>{officeContent}</>
+    return <ThemeProvider theme={quiverMuiTheme}>{officeContent}</ThemeProvider>
   }
-
-  // Sign-in, team picking and connecting share the Aura backdrop and a centred glass card.
-  const card =
-    authStatus === 'signedOut' ? (
-      <GlassPanel>
-        <SignInPanel />
-      </GlassPanel>
-    ) : authStatus === 'signedIn' && !currentTeam ? (
-      <GlassPanel>
-        <TeamPickerPanel />
-      </GlassPanel>
-    ) : (
-      <GlassPanel>
-        <Title>
-          Welcome to <ShinyText>Workverse</ShinyText>
-        </Title>
-      </GlassPanel>
-    )
 
   return (
     <>
       {snackbars}
-      <AuraBackdrop />
-      <AuraStage>
-        {card}
-        {!lobbyJoined && authStatus !== 'signedOut' && <GlassPanel>{progress}</GlassPanel>}
-      </AuraStage>
+      <FrontDoor>
+        {authStatus === 'signedOut' ? (
+          <SignInPanel />
+        ) : authStatus === 'signedIn' && !currentTeam ? (
+          <TeamPickerPanel />
+        ) : (
+          <>
+            <h1>One moment.</h1>
+            <p id="connecting">Opening your workspace…</p>
+            <LinearProgress aria-labelledby="connecting" />
+          </>
+        )}
+      </FrontDoor>
     </>
   )
 }
 
-// The signed-in workspace and the sign-in cards use the QuiverAI theme.
+// The workspace and the sign-in screens share the landing page's look.
 export default function RoomSelectionDialog({ officeContent }: { officeContent?: ReactNode }) {
   return (
-    <ThemeProvider theme={quiverMuiTheme}>
+    <ThemeProvider theme={workspaceMuiTheme}>
       <RoomSelectionInner officeContent={officeContent} />
     </ThemeProvider>
   )

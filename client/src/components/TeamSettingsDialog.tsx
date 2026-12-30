@@ -5,13 +5,12 @@ import DialogContent from '@mui/material/DialogContent'
 import DialogActions from '@mui/material/DialogActions'
 import Button from '@mui/material/Button'
 import Alert from '@mui/material/Alert'
-import Avatar from '@mui/material/Avatar'
-import Chip from '@mui/material/Chip'
 import Typography from '@mui/material/Typography'
 import Stack from '@mui/material/Stack'
 import Box from '@mui/material/Box'
 import TextField from '@mui/material/TextField'
 import MenuItem from '@mui/material/MenuItem'
+import { ThemeProvider } from '@mui/material/styles'
 
 import phaserGame from '../PhaserGame'
 import Bootstrap from '../scenes/Bootstrap'
@@ -20,7 +19,8 @@ import type { TeamMember } from '../services/Network'
 import { MAP_TEMPLATES, templateById } from '../maps/templates'
 import OfficeStudio from './studio/OfficeStudio'
 import TeamDirectory from './TeamDirectory'
-import { getAvatarString, getColorByString } from '../util'
+import { quiverMuiTheme } from '../theme/quiver'
+import { Panel } from '../theme/workspace'
 
 interface Props {
   onClose: () => void
@@ -29,12 +29,10 @@ interface Props {
   onOpenChat?: () => void
 }
 
-const ROLE_LABEL: Record<string, string> = { owner: 'Owner', admin: 'Admin', member: 'Member' }
-
 // One setting on the page: its name and a short line on the left, the control on the right.
 function Section({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
   return (
-    <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: { xs: '1fr', sm: 'minmax(0, 1fr) auto' }, alignItems: 'center', py: 2.5, borderTop: 1, borderColor: 'divider' }}>
+    <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: { xs: '1fr', sm: 'minmax(0, 1fr) auto' }, alignItems: 'center', py: 2.5, borderBottom: 1, borderColor: 'divider', '&:first-of-type': { pt: 0 } }}>
       <Box sx={{ minWidth: 0 }}>
         <Typography variant="subtitle2">{title}</Typography>
         {description && <Typography variant="body2" color="text.secondary">{description}</Typography>}
@@ -141,7 +139,6 @@ export default function TeamSettingsDialog({ onClose, embedded = false, onOpenCh
       setError('Could not copy. Select the code and copy it yourself.')
     }
   }
-  const gridCols = 'minmax(0, 1fr) 6.5rem auto'
 
   const content = (
     <Stack>
@@ -150,7 +147,7 @@ export default function TeamSettingsDialog({ onClose, embedded = false, onOpenCh
 
       {canInvite && (
         <Section title="Team space" description="Design your own office with rooms, furniture and a garden. Your team uses it when Office map is set to Team space.">
-          <Button size="small" color="inherit" disabled={busy} onClick={() => setBuilderOpen(true)}>
+          <Button size="small" variant="contained" disabled={busy} onClick={() => setBuilderOpen(true)}>
             Open the Studio
           </Button>
         </Section>
@@ -158,14 +155,14 @@ export default function TeamSettingsDialog({ onClose, embedded = false, onOpenCh
 
       {canInvite && (
         <Section title="Invite code" description="People join with this code. A new code replaces the old one.">
-          <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+          <Stack direction="row" sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
             <Box sx={{ fontFamily: 'monospace', fontSize: 16, letterSpacing: 2, px: 1.5, py: 0.5, border: 1, borderColor: 'divider', borderRadius: 2 }}>
               {inviteCode || 'Not available'}
             </Box>
-            <Button size="small" color="inherit" disabled={!inviteCode || busy} onClick={copyCode}>
+            <Button size="small" variant="outlined" disabled={!inviteCode || busy} onClick={copyCode}>
               Copy
             </Button>
-            <Button size="small" color="inherit" disabled={busy} onClick={resetCode}>
+            <Button size="small" disabled={busy} onClick={resetCode}>
               New code
             </Button>
           </Stack>
@@ -181,6 +178,7 @@ export default function TeamSettingsDialog({ onClose, embedded = false, onOpenCh
             onChange={(e) => changeMap(e.target.value)}
             disabled={busy}
             color="secondary"
+            slotProps={{ htmlInput: { 'aria-label': 'Office map' } }}
             sx={{ minWidth: 220 }}
           >
             {MAP_TEMPLATES.map((t) => (
@@ -192,7 +190,7 @@ export default function TeamSettingsDialog({ onClose, embedded = false, onOpenCh
         </Section>
       )}
 
-      <Box sx={{ pt: 2.5, borderTop: 1, borderColor: 'divider' }}>
+      <Box sx={{ pt: canInvite ? 2.5 : 0 }}>
         {members.length === 0 ? (
           <Typography variant="body2" color="text.secondary">Loading people…</Typography>
         ) : (
@@ -212,16 +210,19 @@ export default function TeamSettingsDialog({ onClose, embedded = false, onOpenCh
   )
 
   const builder = builderOpen ? (
-    <OfficeStudio teamId={teamId} teamName={currentTeam?.name ?? 'Team'} onClose={() => setBuilderOpen(false)} />
+    // The Studio is dark, like the office it edits.
+    <ThemeProvider theme={quiverMuiTheme}>
+      <OfficeStudio teamId={teamId} teamName={currentTeam?.name ?? 'Team'} onClose={() => setBuilderOpen(false)} />
+    </ThemeProvider>
   ) : null
 
   // In the workspace the shell's heading names the page, so no title is repeated here.
   if (embedded) {
     return (
-      <Box sx={{ p: 3, maxWidth: 760, height: '100%', overflowY: 'auto' }}>
-        {content}
+      <Panel>
+        <Box sx={{ p: 3 }}>{content}</Box>
         {builder}
-      </Box>
+      </Panel>
     )
   }
 

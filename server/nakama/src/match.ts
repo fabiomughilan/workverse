@@ -322,4 +322,22 @@ export const matchLoop: nkruntime.MatchLoopFunction<MatchState> = (_ctx, _logger
 }
 
 export const matchTerminate: nkruntime.MatchTerminateFunction<MatchState> = (_ctx, _l, _nk, _d, _t, state) => ({ state: state })
-export const matchSignal: nkruntime.MatchSignalFunction<MatchState> = (_ctx, _l, _nk, _d, _t, state) => ({ state: state })
+
+// Someone in the office, for people who have not joined it yet.
+export interface OfficePerson {
+  userId: string
+  name: string
+  jobTitle: string
+  status: string
+  statusNote: { text: string; until: number }
+}
+
+// Answers with who is inside. People still on the join screen have no name yet, so they are left out.
+export const matchSignal: nkruntime.MatchSignalFunction<MatchState> = (_ctx, _l, _nk, _d, _t, state) => {
+  const people: OfficePerson[] = []
+  for (const p of Object.values(state.players)) {
+    if (!p.name || people.some((q) => q.userId === p.userId)) continue
+    people.push({ userId: p.userId, name: p.name, jobTitle: p.jobTitle, status: p.status, statusNote: p.statusNote })
+  }
+  return { state: state, data: JSON.stringify(people) }
+}
