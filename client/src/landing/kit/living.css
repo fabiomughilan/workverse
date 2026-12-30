@@ -1,0 +1,60 @@
+/* living.css: only what the engine needs to work. Your look goes in your own file.
+   Everything here can be overridden. The colours are variables the engine fills in. */
+[data-living]{--bg:#fff;--ink:#111;--ink-on-light:#111;--ink-on-dark:#fff;background:var(--bg);color:var(--ink);position:relative;overflow-x:clip;isolation:isolate}
+[data-living].is-ready{--ink:var(--ink-on-light)}
+[data-living].is-ready.on-dark{--ink:var(--ink-on-dark)}
+
+/* tracks: height = how many screens the scene lasts */
+[data-track]{position:relative;height:calc(var(--screens,3)*100vh);height:calc(var(--screens,3)*var(--screen,100svh));--p:0}
+[data-pin]{position:sticky;top:0;height:100vh;height:var(--screen,100svh);overflow:hidden;overflow:clip}
+/* a beat is hidden until its moment (a hard cut). data-fade softens it. data-stay keeps it on screen */
+[data-beat]{--u:0}
+.is-ready [data-beat]:not(.is-on):not([data-stay]):not([data-fade]){visibility:hidden!important}
+[data-beat][data-fade]{transition:opacity .35s,transform .7s cubic-bezier(.2,1,.3,1),filter .5s,visibility 0s .35s;opacity:0;visibility:hidden;transform:translateY(26px);filter:blur(8px)}
+[data-beat][data-fade].is-past{transform:translateY(-22px)}
+[data-beat][data-fade].is-on{opacity:1;visibility:visible;transform:none;filter:none;transition:opacity .6s .12s,transform .9s .12s cubic-bezier(.2,1,.3,1),filter .7s .12s,visibility 0s}
+
+/* living photo: the img stays in the page for size, search and screen readers */
+[data-photo]{position:relative;display:block}
+[data-photo] img{display:block;width:100%;height:auto}
+[data-photo].is-alive>img:first-of-type{opacity:0}
+.photo-canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+
+.cards-canvas{position:fixed;inset:0;width:100%;height:var(--screen,100%);pointer-events:none;z-index:var(--cards-z,2);display:block}
+[data-form],[data-keep]:empty{pointer-events:none}
+
+[data-wave]{position:absolute;inset:0;pointer-events:none;z-index:var(--wave-z,5)}
+.wave-under,[data-wave] canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.wave-under{background:var(--to,#fff);opacity:0}
+
+/* words */
+.w{display:inline-block;white-space:nowrap}.l{display:inline-block;will-change:transform}
+[data-act=drop] .l{opacity:0}
+[data-act=light] .w{display:inline;opacity:var(--dim,.16)}
+.is-calm [data-act] .l,.is-calm [data-act] .w{opacity:1}
+[data-act=slam]{position:relative;display:inline-block;white-space:nowrap}
+.slam-base{visibility:hidden}.slam-slice{position:absolute;inset:0;will-change:transform}
+[data-act=strike]{position:relative;display:inline-block}
+.strike{position:absolute;left:-4%;top:var(--strike-y,34%);width:108%;height:44%;overflow:visible;pointer-events:none}
+.strike path{fill:none;stroke:var(--strike,currentColor);stroke-width:var(--strike-w,.09em);stroke-linecap:round;stroke-dasharray:1;stroke-dashoffset:1;vector-effect:non-scaling-stroke}
+.is-ready [data-act=rise]{opacity:0;transform:translateY(26px);filter:blur(8px)}
+.is-ready [data-act=rise].is-in{opacity:1;transform:none;filter:none;transition:opacity .6s var(--wait,.12s),transform .9s var(--wait,.12s) cubic-bezier(.2,1,.3,1),filter .7s var(--wait,.12s)}
+
+[data-portal]{position:absolute;inset:0;overflow:hidden}
+[data-portal]>[data-depth]{position:absolute;inset:0;transform-origin:var(--x,50%) var(--y,50%);will-change:transform}
+[data-grow]{position:absolute;left:50%;top:50%;overflow:hidden;width:var(--w0,60%);height:var(--h0,60%);transform:translate(-50%,-50%)}
+
+[data-demo]{position:relative;overflow:hidden;touch-action:pan-y}
+[data-demo] [data-ui]{pointer-events:none}
+[data-demo].is-theirs [data-ui]{pointer-events:auto}
+[data-ui] [data-from]{opacity:0;visibility:hidden;transition:opacity .4s,transform .6s cubic-bezier(.2,1.2,.35,1),visibility 0s .4s}
+[data-ui] [data-from].is-now{opacity:1;visibility:visible;transition:opacity .4s,transform .6s cubic-bezier(.2,1.2,.35,1),visibility 0s}
+.demo-hand{position:absolute;left:0;top:0;z-index:50;pointer-events:none;transition:opacity .3s;filter:drop-shadow(0 4px 8px rgba(0,0,0,.3));transform-origin:20% 10%}
+
+[data-friend]{position:fixed;left:0;top:0;z-index:var(--friend-z,20);pointer-events:none;will-change:transform}
+[data-perch]{display:inline-block;aspect-ratio:1;vertical-align:middle}
+[data-status]{position:fixed;z-index:var(--status-z,30)}
+[data-status-text]{transition:opacity .16s,transform .3s cubic-bezier(.2,1.2,.35,1);display:inline-block}
+.is-changing [data-status-text]{opacity:0;transform:translateY(6px)}
+
+@media (prefers-reduced-motion:reduce){[data-living] *{animation:none!important;transition-duration:.01ms!important}}
