@@ -11,9 +11,8 @@ import NearbyTalk from './components/NearbyTalk'
 import IncomingCall from './components/IncomingCall'
 import OutgoingCall from './components/OutgoingCall'
 import Chat from './components/Chat'
-import HelperButtonGroup from './components/HelperButtonGroup'
+import ControlBar from './components/ControlBar'
 import MobileVirtualJoystick from './components/MobileVirtualJoystick'
-import StatusBar from './components/StatusBar'
 import ZoneBanner from './components/ZoneBanner'
 import ToastNotifications from './components/ToastNotifications'
 import PlayerCard from './components/PlayerCard'
@@ -56,10 +55,9 @@ function OfficeOverlays() {
       {ui}
       <ToastNotifications />
       <PlayerCard />
+      <ControlBar callOnly={computerDialogOpen || whiteboardDialogOpen} />
       {!computerDialogOpen && !whiteboardDialogOpen && (
         <>
-          <HelperButtonGroup />
-          <StatusBar />
           <ZoneBanner />
           <TeamSidebar />
           <MessagesPanel />

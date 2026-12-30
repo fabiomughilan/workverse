@@ -26,6 +26,8 @@ export const userSlice = createSlice({
     sessionId: '',
     micOn: false,
     cameraOn: false,
+    // True while at least one call is ringing out or live.
+    inCall: false,
     loggedIn: false,
     playerNameMap: new Map<string, string>(),
     showJoystick: window.innerWidth < 650,
@@ -59,6 +61,9 @@ export const userSlice = createSlice({
     },
     setCameraOn: (state, action: PayloadAction<boolean>) => {
       state.cameraOn = action.payload
+    },
+    setInCall: (state, action: PayloadAction<boolean>) => {
+      state.inCall = action.payload
     },
     setLoggedIn: (state, action: PayloadAction<boolean>) => {
       state.loggedIn = action.payload
@@ -117,6 +122,7 @@ export const {
   setSessionId,
   setMicOn,
   setCameraOn,
+  setInCall,
   setLoggedIn,
   setPlayerNameMap,
   removePlayerNameMap,

@@ -78,6 +78,10 @@ const Panel = styled.div`
   bottom: 16px;
   width: 340px;
   max-width: calc(100vw - 32px);
+  /* Leaves the control bar free where the two would meet. */
+  @media (max-width: 1440px) {
+    bottom: 92px;
+  }
   display: flex;
   flex-direction: column;
   background: var(--mp-panel);

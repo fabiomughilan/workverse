@@ -99,7 +99,7 @@ export default function DeviceButton({ kind, on, webRTC, onError }: Props) {
       <button type="button" className={on ? '' : 'off'} aria-label={label} title={label} disabled={busy} onClick={() => set(!on)}>
         {on ? <On /> : <Off />}
       </button>
-      <button type="button" aria-label={`Choose ${device}`} title={`Choose ${device}`} aria-haspopup="menu" disabled={busy} onClick={openMenu}>
+      <button type="button" className="choose-device" aria-label={`Choose ${device}`} title={`Choose ${device}`} aria-haspopup="menu" disabled={busy} onClick={openMenu}>
         <ExpandLessIcon fontSize="small" />
       </button>
       <Menu

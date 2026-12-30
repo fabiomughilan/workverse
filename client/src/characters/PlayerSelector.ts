@@ -2,9 +2,13 @@ import Phaser from 'phaser'
 import MyPlayer from './MyPlayer'
 import { PlayerBehavior } from '../../../types/PlayerBehavior'
 import Item from '../items/Item'
+import Chair from '../items/Chair'
 import { NavKeys } from '../../../types/KeyboardState'
 export default class PlayerSelector extends Phaser.GameObjects.Zone {
+  // The computer, whiteboard or vending machine in front of the player (R).
   selectedItem?: Item
+  // The chair in front of the player (E).
+  selectedChair?: Chair
 
   constructor(scene: Phaser.Scene, x: number, y: number, width: number, height: number) {
     super(scene, x, y, width, height)
@@ -51,6 +55,10 @@ export default class PlayerSelector extends Phaser.GameObjects.Zone {
         this.selectedItem.clearDialogBox()
         this.selectedItem = undefined
       }
+    }
+    if (this.selectedChair && !this.scene.physics.overlap(this, this.selectedChair)) {
+      this.selectedChair.clearDialogBox()
+      this.selectedChair = undefined
     }
   }
 }

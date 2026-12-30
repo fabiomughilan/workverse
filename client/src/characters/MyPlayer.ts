@@ -30,6 +30,8 @@ export type WalkEnd = 'arrived' | 'blocked' | 'cancelled'
 export default class MyPlayer extends Player {
   private playContainerBody: Phaser.Physics.Arcade.Body
   private chairOnSit?: Chair
+  // Where we stood before sitting down. Standing up goes back there, as the seat is solid.
+  private stoodAt: Point | null = null
   public joystickMovement?: JoystickMovement
   private lastMoveTime = Date.now()
   private isAway = false
@@ -173,8 +175,10 @@ export default class MyPlayer extends Player {
 
     switch (this.playerBehavior) {
       case PlayerBehavior.IDLE: {
-        if (Phaser.Input.Keyboard.JustDown(keyE) && item?.itemType === ItemType.CHAIR) {
-          const chairItem = item as Chair
+        const chairItem = playerSelector.selectedChair
+        if (Phaser.Input.Keyboard.JustDown(keyE) && chairItem) {
+          this.stoodAt = { x: this.x, y: this.y }
+          this.setSolid(false)
           this.scene.time.addEvent({
             delay: 10,
             callback: () => {
@@ -191,7 +195,6 @@ export default class MyPlayer extends Player {
                 )
               }
               this.play(`${this.playerTexture}_sit_${chairItem.itemDirection}`, true)
-              playerSelector.selectedItem = undefined
               if (chairItem.itemDirection === 'up') {
                 playerSelector.setPosition(this.x, this.y - this.height)
               } else {
@@ -201,6 +204,9 @@ export default class MyPlayer extends Player {
             },
             loop: false,
           })
+          playerSelector.selectedItem?.clearDialogBox()
+          playerSelector.selectedItem = undefined
+          playerSelector.selectedChair = undefined
           chairItem.clearDialogBox()
           chairItem.setDialogBox('Press E to leave')
           this.chairOnSit = chairItem
@@ -279,19 +285,39 @@ export default class MyPlayer extends Player {
       }
 
       case PlayerBehavior.SITTING:
-        // Walking to someone also stands up first.
-        if (Phaser.Input.Keyboard.JustDown(keyE) || this.walk) {
-          const parts = this.anims.currentAnim!.key.split('_')
-          parts[1] = 'idle'
-          this.play(parts.join('_'), true)
-          this.playerBehavior = PlayerBehavior.IDLE
-          this.chairOnSit?.clearDialogBox()
-          playerSelector.setPosition(this.x, this.y)
+        if (Phaser.Input.Keyboard.JustDown(keyE)) {
+          this.standUp(playerSelector, network)
           playerSelector.update(this, cursors)
-          network.updatePlayer(this.x, this.y, this.anims.currentAnim!.key)
         }
         break
     }
+  }
+
+  standUp(playerSelector: PlayerSelector, network: Network) {
+    if (this.playerBehavior !== PlayerBehavior.SITTING) return
+    const parts = this.anims.currentAnim!.key.split('_')
+    parts[1] = 'idle'
+    this.play(parts.join('_'), true)
+    this.playerBehavior = PlayerBehavior.IDLE
+    this.chairOnSit?.clearDialogBox()
+    playerSelector.selectedItem?.clearDialogBox()
+    playerSelector.selectedItem = undefined
+    if (this.stoodAt) {
+      const { x, y } = this.stoodAt
+      ;(this.body as Phaser.Physics.Arcade.Body).reset(x, y)
+      this.playContainerBody.reset(x, y - 30)
+      this.setDepth(y)
+      this.stoodAt = null
+    }
+    this.setSolid(true)
+    playerSelector.setPosition(this.x, this.y)
+    this.sendPosition(network)
+  }
+
+  // While seated we are inside the solid seat, so nothing may push us out of it.
+  private setSolid(solid: boolean) {
+    this.body!.checkCollision.none = !solid
+    this.playContainerBody.checkCollision.none = !solid
   }
 }
 

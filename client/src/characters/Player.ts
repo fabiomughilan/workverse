@@ -106,12 +106,16 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
   updateDialogBubble(content: string) {
     this.clearDialogBubble()
 
+    // Over the status dot, or it would cover a short message.
+    this.playerContainer.bringToTop(this.playerDialogBubble)
+    const isReaction = /^\p{Extended_Pictographic}\uFE0F?$/u.test(content)
+
     const dialogBubbleText = content.length <= 70 ? content : content.substring(0, 70).concat('...')
 
     const innerText = this.scene.add
       .text(0, 0, dialogBubbleText, { wordWrap: { width: 165, useAdvancedWrap: true } })
       .setFontFamily('Arial')
-      .setFontSize(12)
+      .setFontSize(isReaction ? 22 : 12)
       .setColor('#000000')
       .setOrigin(0.5)
 

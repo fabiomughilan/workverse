@@ -11,7 +11,7 @@ const slideIn = keyframes`
 
 const Banner = styled.div<{ $visible: boolean }>`
   position: fixed;
-  bottom: 70px;
+  bottom: 92px;
   left: 50%;
   transform: translateX(-50%);
   display: flex;

@@ -1,12 +1,9 @@
 import React, { useRef, useState, useEffect } from 'react'
 import styled from 'styled-components'
-import Fab from '@mui/material/Fab'
 import Tooltip from '@mui/material/Tooltip'
 import IconButton from '@mui/material/IconButton'
 import InputBase from '@mui/material/InputBase'
-import Badge from '@mui/material/Badge'
 import InsertEmoticonIcon from '@mui/icons-material/InsertEmoticon'
-import ChatBubbleOutlineIcon from '@mui/icons-material/ChatBubbleOutlined'
 import CloseIcon from '@mui/icons-material/Close'
 import data from '@emoji-mart/data'
 import Picker from '@emoji-mart/react'
@@ -15,22 +12,21 @@ import phaserGame from '../PhaserGame'
 import Game from '../scenes/Game'
 import { getColorByString } from '../util'
 import { useAppDispatch, useAppSelector } from '../hooks'
-import { MessageType, setFocused, setShowChat, clearUnread } from '../stores/ChatStore'
+import { MessageType, setFocused, setShowChat } from '../stores/ChatStore'
 
 // ─── Styled ────────────────────────────────────────────────────────────────
 
 const Backdrop = styled.div`
   position: fixed;
-  bottom: 60px;
+  bottom: 16px;
   left: 0;
   height: 420px;
   width: 360px;
   max-height: 55vh;
   max-width: 100%;
-  /* The call bar moves up at this width, so the chat stays above it. */
-  @media (max-width: 1280px) {
-    bottom: 138px;
-    max-height: 45vh;
+  /* The control bar reaches the chat at this width, so the chat sits above it. */
+  @media (max-width: 1440px) {
+    bottom: 92px;
   }
   /* Phones: leaves room for a video tile above the chat. */
   @media (max-width: 760px) {
@@ -38,12 +34,6 @@ const Backdrop = styled.div`
   }
   display: flex;
   flex-direction: column;
-  /* The frame keeps its size when the chat is closed, so clicks go through it to the office. */
-  pointer-events: none;
-
-  > * {
-    pointer-events: auto;
-  }
 `
 
 const Panel = styled.div`
@@ -189,12 +179,6 @@ const EmojiPickerWrapper = styled.div`
   z-index: 999;
 `
 
-const FabWrapper = styled.div`
-  position: absolute;
-  bottom: 0;
-  left: 16px;
-`
-
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
 function initials(name: string) {
@@ -269,7 +253,6 @@ export default function Chat() {
   const chatMessages = useAppSelector((state) => state.chat.chatMessages)
   const focused = useAppSelector((state) => state.chat.focused)
   const showChat = useAppSelector((state) => state.chat.showChat)
-  const unreadCount = useAppSelector((state) => state.chat.unreadCount)
   const dispatch = useAppDispatch()
   const game = phaserGame.scene.keys.game as Game
 
@@ -300,29 +283,8 @@ export default function Chat() {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [chatMessages, showChat])
 
-  if (!showChat) {
-    return (
-      <Backdrop>
-        <FabWrapper>
-          <Tooltip title="Open chat (Enter)" placement="right">
-            <Badge badgeContent={unreadCount} color="error" max={99}>
-              <Fab
-                color="secondary"
-                size="medium"
-                onClick={() => {
-                  dispatch(setShowChat(true))
-                  dispatch(setFocused(true))
-                  dispatch(clearUnread())
-                }}
-              >
-                <ChatBubbleOutlineIcon />
-              </Fab>
-            </Badge>
-          </Tooltip>
-        </FabWrapper>
-      </Backdrop>
-    )
-  }
+  // The control bar has the button that opens it.
+  if (!showChat) return null
 
   return (
     <Backdrop>
