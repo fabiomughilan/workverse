@@ -139,5 +139,7 @@ workverse/
 
 ## License
 
-This project is licensed under the [MIT License](LICENSE).
+Copyright (c) 2025-2026 Fabio Mughilan. All rights reserved. See [LICENSE](LICENSE).
+
+Some parts come from other projects and keep their own licences. See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
