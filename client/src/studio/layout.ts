@@ -184,7 +184,7 @@ function objectSolid(o: StudioObject): Rect | null {
   const kind = kindById(o.k)
   if (kind?.layer !== 'floor' || !kind.base) return null
   const box = boxOf(o)
-  return { x: box.x + (box.w - kind.base.w) / 2, y: box.y + box.h - kind.base.h - 4, w: kind.base.w, h: kind.base.h }
+  return { x: box.x + (box.w - kind.base.w) / 2, y: box.y + box.h - kind.base.h - 4 - (kind.base.up ?? 0), w: kind.base.w, h: kind.base.h }
 }
 
 // Joins wall tiles into as few boxes as possible.
@@ -248,7 +248,7 @@ export function buildOffice(layout: StudioLayout): Office {
         // The game sorts a chair by its middle, because people are drawn in front of or behind it.
         depth: p.as === 'seat' ? y + FRAMES[p.frame][3] / 2 : depth,
         as: p.as,
-        dir: dirOf(o),
+        dir: p.dir ?? dirOf(o),
       })
     }
   }
@@ -262,7 +262,7 @@ export function buildOffice(layout: StudioLayout): Office {
     else if (kind.layer === 'wall') add(o, 1)
     else {
       // A person's picture reaches 24 pixels below its middle, so this puts them behind or in front.
-      const depth = box.y + box.h - 28
+      const depth = box.y + box.h - (kind.base?.up ?? 0) - 28
       add(o, depth)
       standing.push({ box, depth })
       const solid = objectSolid(o)

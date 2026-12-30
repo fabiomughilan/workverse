@@ -16,7 +16,7 @@ import SearchIcon from '@mui/icons-material/Search'
 import StorageIcon from '@mui/icons-material/Inventory2Outlined'
 import TableIcon from '@mui/icons-material/TableBarOutlined'
 
-import { Category, FRAMES, KINDS, Kind, Looks, partsOf, sizeOf } from '../../studio/catalog'
+import { Category, FRAMES, KINDS, Looks, partsOf, sizeOf } from '../../studio/catalog'
 import { TILE, buildOffice } from '../../studio/layout'
 import { PRESETS, Preset, addPreset, emptyLayout } from '../../studio/presets'
 import { drawSprite, groundCanvas } from '../../studio/render'
@@ -99,9 +99,11 @@ interface Props {
   onCollapse: () => void
 }
 
-const matches = (kind: Kind, words: string[]) => {
-  const text = `${kind.name} ${kind.search ?? ''} ${kind.category}`.toLowerCase()
-  return words.every((w) => text.includes(w))
+// Objects with a word that starts with the search come first, so "bin" finds the bin before a cabinet.
+const find = (words: string[]) => {
+  const found = KINDS.map((kind) => ({ kind, text: ` ${kind.name} ${kind.search ?? ''} ${kind.category}`.toLowerCase() })).filter(({ text }) => words.every((w) => text.includes(w)))
+  const starts = (text: string) => words.every((w) => text.includes(` ${w}`))
+  return [...found.filter((f) => starts(f.text)), ...found.filter((f) => !starts(f.text))].map((f) => f.kind)
 }
 
 export default function StudioPanel({ atlas, picked, used, onPick, onCollapse }: Props) {
@@ -112,7 +114,7 @@ export default function StudioPanel({ atlas, picked, used, onPick, onCollapse }:
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
   const searching = words.length > 0
   const presets = searching ? PRESETS.filter((p) => words.every((w) => p.name.toLowerCase().includes(w))) : tab === 'rooms' ? PRESETS : []
-  const kinds = searching ? KINDS.filter((k) => matches(k, words)) : KINDS.filter((k) => k.category === tab)
+  const kinds = searching ? find(words) : KINDS.filter((k) => k.category === tab)
   const looksOf = useMemo(() => new Map(KINDS.map((k) => [k.id, { k: k.id }])), [])
 
   const card = (key: string, name: string, item: Picked, active: boolean, picture: React.ReactNode) => (

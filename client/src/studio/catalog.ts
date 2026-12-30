@@ -18,6 +18,8 @@ export interface Part {
   dy: number
   // What the game makes of this picture. Without it, the picture is only decoration.
   as?: 'seat' | 'computer' | 'whiteboard' | 'vending'
+  // The way a seat faces, when it is not the way the whole object faces.
+  dir?: ChairDir
 }
 
 export interface Style {
@@ -34,8 +36,9 @@ export interface Kind {
   styles?: Style[]
   dirs?: ChairDir[]
   parts: (style: string, dir: ChairDir) => Part[]
-  // The part that blocks the way, measured up from the bottom middle. Seats bring their own.
-  base?: { w: number; h: number }
+  // The part that blocks the way, measured up from the bottom middle, or from `up` pixels above it.
+  // Seats bring their own.
+  base?: { w: number; h: number; up?: number }
   search?: string
 }
 
@@ -93,6 +96,8 @@ const sofa = (id: string, name: string, seats: number): Kind => ({
     })),
 })
 
+const BLACK: Style = { id: 'dark', name: 'Black', color: '#4e4a5c' }
+
 export const KINDS: Kind[] = [
   // Desks
   single('desk', 'Desk', 'desks', 'desk-{}', { styles: styles('white', 'oak', 'grey', 'light', 'check'), search: 'table work' }),
@@ -122,6 +127,19 @@ export const KINDS: Kind[] = [
   { id: 'stool', name: 'Stool', category: 'seats', layer: 'floor', styles: styles('oak', 'blue', 'red', 'yellow'), dirs: ALL_DIRS, search: 'bar cafe',
     parts: (style) => [{ frame: `stool-${style}`, dx: 0, dy: 0, as: 'seat' }] },
   single('bench', 'Bench', 'seats', 'bench-{}', { styles: styles('light', 'red'), search: 'outdoor garden' }),
+  { id: 'armchair', name: 'Armchair', category: 'seats', layer: 'floor', styles: styles('slate', 'coral', 'blue', 'teal', 'green', 'caramel'), dirs: ALL_DIRS, search: 'lounge couch',
+    parts: (style, dir) => [{ frame: `armchair-${style}-${dir}`, dx: 0, dy: 0, as: 'seat' }] },
+  { id: 'gaming-chair', name: 'Gaming chair', category: 'seats', layer: 'floor', styles: styles('red', 'blue', 'green', 'purple'), dirs: ALL_DIRS, search: 'desk office',
+    parts: (style, dir) => [{ frame: `gaming-${style}-${dir}`, dx: 0, dy: 0, as: 'seat' }] },
+  { id: 'booth', name: 'Diner booth', category: 'seats', layer: 'floor', styles: styles('red', 'teal', 'blue'), dirs: ['down', 'up'], search: 'cafe kitchen bench',
+    parts: (style, dir) => ['l', 'r'].map((end, i) => ({ frame: `booth-${style}-${dir}-${end}`, dx: i * 32, dy: 0, as: 'seat' as const })) },
+  { id: 'garden-chair', name: 'Garden chair', category: 'seats', layer: 'floor', styles: styles('oak', 'white', 'teal'), dirs: ['down', 'left', 'right'], search: 'outdoor beach',
+    parts: (style, dir) => [{ frame: `gardenchair-${style}-${dir}`, dx: 0, dy: 0, as: 'seat' }] },
+  { id: 'picnic-table', name: 'Picnic table', category: 'seats', layer: 'floor', styles: styles('oak', 'brown'), search: 'outdoor garden bench', base: { w: 72, h: 28, up: 24 },
+    parts: (style) => {
+      const bench = (dy: number, dir: ChairDir): Part[] => ['l', 'r'].map((end, i) => ({ frame: `picnic-bench-${style}-${end}`, dx: 6 + i * 32, dy, as: 'seat', dir }))
+      return [...bench(0, 'down'), { frame: `picnic-${style}`, dx: 0, dy: 50 }, ...bench(50, 'up')]
+    } },
   // Tables
   single('meeting-table', 'Meeting table', 'tables', 'table-big-{}', { styles: styles('white', 'oak', 'grey', 'light', 'check') }),
   single('dining-table', 'Dining table', 'tables', 'dining-{}', { styles: styles('yellow', 'orange') }),
@@ -143,6 +161,11 @@ export const KINDS: Kind[] = [
   single('glass-cabinet', 'Glass cabinet', 'storage', 'glass-{}', { styles: styles('oak', 'tan', 'orange') }),
   single('locker', 'Locker', 'storage', 'locker', { tall: 20 }),
   single('boxes', 'Boxes', 'storage', 'boxes'),
+  single('filing-cabinet', 'Filing cabinet', 'storage', 'filing-{}', { styles: styles('grey', 'teal', 'oak'), tall: 20, search: 'drawers files' }),
+  single('bin', 'Bin', 'storage', 'bin-{}', { styles: styles('grey', 'blue', 'green'), tall: 10, search: 'trash rubbish waste' }),
+  single('divider', 'Room divider', 'storage', 'divider-{}', { styles: styles('teal', 'coral', 'slate'), tall: 14, search: 'screen partition' }),
+  single('cubicle-wall', 'Cubicle wall', 'desks', 'cubicle-{}', { styles: styles('slate', 'blue', 'green', 'coral'), tall: 12, search: 'partition divider' }),
+  single('cubicle-side', 'Cubicle side wall', 'desks', 'cubicle-side-{}', { styles: styles('slate', 'blue', 'green', 'coral'), tall: 56, search: 'partition divider' }),
   // Tech and kitchen
   single('whiteboard', 'Whiteboard', 'tech', 'whiteboard-{}', {
     layer: 'wall', as: 'whiteboard', search: 'draw board',
@@ -156,6 +179,14 @@ export const KINDS: Kind[] = [
   single('mini-fridge', 'Mini fridge', 'tech', 'fridge-mini', { tall: 22 }),
   single('sink', 'Sink', 'tech', 'sink', { tall: 26, search: 'kitchen' }),
   single('chalkboard', 'Chalkboard', 'tech', 'chalkboard', { tall: 16 }),
+  single('projector-screen', 'Projector screen', 'tech', 'screen-{}', {
+    layer: 'wall', search: 'presentation slides', styles: [{ id: 'slides', name: 'Slides', color: '#425ca0' }, { id: 'blank', name: 'Blank', color: '#f8f8fc' }],
+  }),
+  single('podium', 'Podium', 'tech', 'podium', { tall: 14, search: 'speaker stage presentation' }),
+  single('cups', 'Cups', 'tech', 'cups', { layer: 'top', search: 'coffee tea mug food drink' }),
+  single('fruit-bowl', 'Fruit bowl', 'tech', 'fruit-bowl', { layer: 'top', search: 'food' }),
+  single('pizza', 'Pizza', 'tech', 'pizza', { layer: 'top', search: 'food' }),
+  single('cake', 'Birthday cake', 'tech', 'cake', { layer: 'top', search: 'food party' }),
   // Plants
   single('plant-bushy', 'Bushy plant', 'plants', 'plant-bush', { tall: 16 }),
   single('fern', 'Fern', 'plants', 'plant-fern', { tall: 14 }),
@@ -181,6 +212,14 @@ export const KINDS: Kind[] = [
   }),
   single('rock', 'Rock', 'nature', 'rock'),
   single('lamp-post', 'Lamp post', 'nature', 'lamppost', { base: { w: 14, h: 8 }, search: 'light' }),
+  single('palm-tree', 'Palm tree', 'nature', 'palm-tree', { base: { w: 16, h: 12 }, search: 'beach' }),
+  single('fountain', 'Fountain', 'nature', 'fountain', { tall: 56, search: 'water' }),
+  single('campfire', 'Campfire', 'nature', 'campfire', { tall: 24, search: 'fire' }),
+  single('tent', 'Tent', 'nature', 'tent-{}', { styles: styles('orange', 'green', 'blue'), tall: 40, search: 'camp' }),
+  single('barbecue', 'Barbecue', 'nature', 'barbecue', { tall: 14, search: 'grill food' }),
+  single('beach-umbrella', 'Beach umbrella', 'nature', 'umbrella-{}', { styles: styles('red', 'blue', 'yellow'), base: { w: 12, h: 8 }, search: 'parasol' }),
+  single('stepping-stones', 'Stepping stones', 'nature', 'stepping-stones', { layer: 'flat', search: 'path' }),
+  single('stump', 'Tree stump', 'nature', 'stump', { tall: 16, search: 'wood' }),
   // Decor
   single('globe', 'Globe', 'decor', 'globe-{}', { styles: styles('gold', 'silver'), tall: 14 }),
   single('lectern', 'Lectern', 'decor', 'lectern', { base: { w: 24, h: 14 } }),
@@ -191,6 +230,18 @@ export const KINDS: Kind[] = [
     styles: [{ id: 'green', name: 'Green', color: '#739f87' }, { id: 'blue', name: 'Blue', color: '#4894e2' }, { id: 'teal', name: 'Teal', color: '#5b93a0' }], search: 'game',
   }),
   single('ping-pong', 'Ping pong table', 'decor', 'pingpong-{}', { styles: styles('blue', 'green'), search: 'game tennis' }),
+  single('fireplace', 'Fireplace', 'decor', 'fireplace', { tall: 22, search: 'fire lounge' }),
+  single('floor-lamp', 'Floor lamp', 'decor', 'floorlamp-{}', { styles: styles('yellow', 'coral', 'white'), base: { w: 14, h: 8 }, search: 'light lounge' }),
+  single('fish-tank', 'Fish tank', 'decor', 'fish-tank', { tall: 24, search: 'aquarium pet' }),
+  single('piano', 'Piano', 'decor', 'piano-{}', { styles: [BLACK, ...styles('brown', 'white')], tall: 26, search: 'music' }),
+  single('guitar', 'Guitar', 'decor', 'guitar-{}', { styles: styles('oak', 'red', 'blue'), tall: 10, search: 'music' }),
+  single('jukebox', 'Jukebox', 'decor', 'jukebox', { tall: 22, search: 'music' }),
+  single('cat', 'Cat', 'decor', 'cat-{}', { styles: [...styles('orange', 'grey'), BLACK], tall: 10, search: 'pet animal' }),
+  single('dog', 'Dog', 'decor', 'dog-{}', { styles: styles('tan', 'brown', 'white'), tall: 12, search: 'pet animal' }),
+  single('ducks', 'Ducks', 'nature', 'ducks', { tall: 10, search: 'pet animal bird' }),
+  single('balloons', 'Balloons', 'decor', 'balloons-{}', {
+    styles: [{ id: 'bright', name: 'Bright', color: '#ec5458' }, { id: 'soft', name: 'Soft', color: '#c4b2ee' }], base: { w: 14, h: 8 }, search: 'party birthday',
+  }),
   // On the wall
   single('window', 'Window', 'walls', 'pane-{}', { layer: 'wall', styles: styles('dark', 'white', 'wood') }),
   single('window-wide', 'Wide window', 'walls', 'pane-wide-{}', { layer: 'wall', styles: styles('dark', 'white', 'wood') }),
@@ -209,6 +260,9 @@ export const KINDS: Kind[] = [
   single('certificate', 'Certificate', 'walls', 'cert-{}', { layer: 'wall', styles: styles('blue', 'green', 'red') }),
   single('coat-hooks', 'Coat hooks', 'walls', 'coat-hooks', { layer: 'wall' }),
   single('air-con', 'Air conditioner', 'walls', 'aircon', { layer: 'wall' }),
+  single('neon', 'Neon sign', 'walls', 'neon-{}', {
+    layer: 'wall', search: 'light', styles: [{ id: 'heart', name: 'Heart', color: '#ff70a8' }, { id: 'star', name: 'Star', color: '#ffdc68' }, { id: 'bolt', name: 'Lightning', color: '#68dcff' }],
+  }),
   // Rugs
   single('rug-large', 'Large rug', 'rugs', 'rug-{}', { layer: 'flat', styles: styles('red', 'blue'), search: 'carpet' }),
   single('rug', 'Rug', 'rugs', 'rug-{}', { layer: 'flat', styles: styles('crimson', 'green', 'navy'), search: 'carpet' }),

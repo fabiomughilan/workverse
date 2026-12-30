@@ -1,7 +1,7 @@
 """Builds the art the Office Studio uses: public/assets/studio/studio.png and src/studio/frames.json.
 
 Furniture is cut from the tilesets the game already ships, some of it recoloured. Trees, bushes, the
-pond, windows and wall art are drawn here. Needs Pillow. Run from anywhere:
+pond, windows and wall art are drawn here, and more objects in studio_extras.py. Needs Pillow. Run from anywhere:
 
     python client/tools/build_studio_art.py
 """
@@ -12,6 +12,8 @@ import random
 from pathlib import Path
 
 from PIL import Image, ImageChops, ImageDraw
+
+from studio_extras import extras
 
 CLIENT = Path(__file__).resolve().parent.parent
 ASSETS = CLIENT / 'public' / 'assets'
@@ -407,6 +409,8 @@ def poster(kind):
 
 
 frames['poster-waves'], frames['poster-shapes'] = poster('waves'), poster('shapes')
+
+frames.update(extras())
 
 # ---------------------------------------------------------------- pack everything on one sheet
 WIDTH = 1024
