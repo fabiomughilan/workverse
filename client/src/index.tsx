@@ -2,7 +2,6 @@ import React from 'react'
 import { createRoot } from 'react-dom/client'
 
 import './index.scss'
-import Landing from './Landing'
 
 const root = createRoot(document.getElementById('root')!)
 
@@ -11,11 +10,13 @@ const showLanding =
 
 if (showLanding) {
   document.body.classList.add('landing')
-  root.render(
-    <React.StrictMode>
-      <Landing />
-    </React.StrictMode>
-  )
+  import('./Landing').then(({ default: Landing }) => {
+    root.render(
+      <React.StrictMode>
+        <Landing />
+      </React.StrictMode>
+    )
+  })
 } else {
   import('./GameRoot').then(({ default: GameRoot }) => {
     root.render(
