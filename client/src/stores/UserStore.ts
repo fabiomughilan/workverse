@@ -24,7 +24,8 @@ export const userSlice = createSlice({
   initialState: {
     backgroundMode: getInitialBackgroundMode(),
     sessionId: '',
-    videoConnected: false,
+    micOn: false,
+    cameraOn: false,
     loggedIn: false,
     playerNameMap: new Map<string, string>(),
     showJoystick: window.innerWidth < 650,
@@ -53,8 +54,11 @@ export const userSlice = createSlice({
     setSessionId: (state, action: PayloadAction<string>) => {
       state.sessionId = action.payload
     },
-    setVideoConnected: (state, action: PayloadAction<boolean>) => {
-      state.videoConnected = action.payload
+    setMicOn: (state, action: PayloadAction<boolean>) => {
+      state.micOn = action.payload
+    },
+    setCameraOn: (state, action: PayloadAction<boolean>) => {
+      state.cameraOn = action.payload
     },
     setLoggedIn: (state, action: PayloadAction<boolean>) => {
       state.loggedIn = action.payload
@@ -111,7 +115,8 @@ export const userSlice = createSlice({
 export const {
   toggleBackgroundMode,
   setSessionId,
-  setVideoConnected,
+  setMicOn,
+  setCameraOn,
   setLoggedIn,
   setPlayerNameMap,
   removePlayerNameMap,

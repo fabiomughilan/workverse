@@ -14,10 +14,6 @@ const Host = styled.div`
   overflow: hidden;
   background: ${quiver.background};
   transform: translateZ(0);
-
-  .video-grid {
-    top: 16px;
-  }
 `
 
 // Elements the game draws outside React. They move into the pane while it is mounted

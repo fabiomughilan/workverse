@@ -27,6 +27,15 @@ const Backdrop = styled.div`
   width: 360px;
   max-height: 55vh;
   max-width: 100%;
+  /* The call bar moves up at this width, so the chat stays above it. */
+  @media (max-width: 1280px) {
+    bottom: 138px;
+    max-height: 45vh;
+  }
+  /* Phones: leaves room for a video tile above the chat. */
+  @media (max-width: 760px) {
+    max-height: 38vh;
+  }
   display: flex;
   flex-direction: column;
   /* The frame keeps its size when the chat is closed, so clicks go through it to the office. */
