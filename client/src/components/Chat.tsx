@@ -13,6 +13,7 @@ import Game from '../scenes/Game'
 import { getColorByString } from '../util'
 import { useAppDispatch, useAppSelector } from '../hooks'
 import { MessageType, setFocused, setShowChat } from '../stores/ChatStore'
+import { setMessagesOpen } from '../stores/MessagesStore'
 
 // ─── Styled ────────────────────────────────────────────────────────────────
 
@@ -253,6 +254,7 @@ export default function Chat() {
   const chatMessages = useAppSelector((state) => state.chat.chatMessages)
   const focused = useAppSelector((state) => state.chat.focused)
   const showChat = useAppSelector((state) => state.chat.showChat)
+  const messagesOpen = useAppSelector((state) => state.messages.open)
   const dispatch = useAppDispatch()
   const game = phaserGame.scene.keys.game as Game
 
@@ -276,8 +278,17 @@ export default function Chat() {
   }
 
   useEffect(() => {
-    if (focused) inputRef.current?.focus()
+    // Other text boxes set `focused` too, to stop the keys walking. Leave the keyboard with them.
+    if (focused && !document.activeElement?.matches('input, textarea')) inputRef.current?.focus()
   }, [focused])
+
+  // This panel and Messages share the left side, so opening one closes the other.
+  useEffect(() => {
+    if (messagesOpen) dispatch(setShowChat(false))
+  }, [messagesOpen, dispatch])
+  useEffect(() => {
+    if (showChat) dispatch(setMessagesOpen(false))
+  }, [showChat, dispatch])
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })

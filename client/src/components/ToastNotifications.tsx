@@ -37,13 +37,10 @@ const ToastEl = styled.div<{ $type: ToastType }>`
     p.$type === 'zone' ? '#2563eb' : '#2563eb'};
   box-shadow: 0 4px 16px rgba(0,0,0,0.5);
   color: #262626;
-  font-size: 13px;
-  font-family: Arial, sans-serif;
-  max-width: 280px;
+  font-size: 14px;
+  max-width: min(340px, calc(100vw - 32px));
   animation: ${slideIn} 0.3s ease;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 `
 
 const iconColor: Record<ToastType, string> = {
@@ -82,7 +79,7 @@ export default function ToastNotifications() {
   const toasts = useAppSelector((state) => state.toast.toasts)
 
   return (
-    <Container>
+    <Container role="status">
       {toasts.slice(-5).map((t) => (
         <ToastItem key={t.id} toast={t} />
       ))}

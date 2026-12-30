@@ -23,7 +23,7 @@ import OfficeHost from './OfficeHost'
 import MessagesPanel from './MessagesPanel'
 import { useAppSelector, useAppDispatch } from '../hooks'
 import {
-  ensureConversation, setActiveConversation, STARTER_CHANNELS, roomKey, roomTarget,
+  Conversation, STARTER_CHANNELS, ensureConversation, setActiveConversation,
 } from '../stores/MessagesStore'
 
 import { conversationsOfTeam } from '../utils/directMessages'
@@ -46,40 +46,6 @@ const PickConversation = styled.div`
   p {
     margin: 0 0 18px;
     color: ${ws.inkSoft};
-  }
-`
-
-const Conversation = styled.div`
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  background: ${ws.paper};
-
-  header {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-height: 64px;
-    padding: 8px 24px;
-    border-bottom: 1px solid ${ws.line};
-  }
-
-  h2 {
-    margin: 0;
-    min-width: 0;
-    font-size: 20px;
-    font-weight: 700;
-    letter-spacing: -0.03em;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  @media ${PHONE} {
-    header {
-      padding: 4px 8px;
-    }
   }
 `
 
@@ -136,10 +102,15 @@ function RoomSelectionInner({ officeContent }: { officeContent?: ReactNode }) {
   const authStatus = useAppSelector((state) => state.account.authStatus)
   const currentTeam = useAppSelector((state) => state.account.currentTeam)
   const currentTeamId = currentTeam?.id ?? null
-  const activeChatKey = useAppSelector((state) => state.messages.activeKey)
+  // A channel of a team you switched away from does not count.
   const activeConversation = useAppSelector((state) =>
-    state.messages.activeKey ? state.messages.conversations[state.messages.activeKey] : undefined
+    conversationsOfTeam(state.messages.conversations, currentTeamId ?? '').find((c) => c.key === state.messages.activeKey)
   )
+  const latestKey = useAppSelector((state) => {
+    const last = (c: Conversation) => c.messages[c.messages.length - 1]?.createdAt ?? 0
+    const [latest] = conversationsOfTeam(state.messages.conversations, currentTeamId ?? '').sort((a, b) => last(b) - last(a))
+    return latest && last(latest) > 0 ? latest.key : null
+  })
   const unread = useAppSelector((state) =>
     conversationsOfTeam(state.messages.conversations, currentTeamId ?? '').reduce((n, c) => n + c.unread, 0)
   )
@@ -157,11 +128,10 @@ function RoomSelectionInner({ officeContent }: { officeContent?: ReactNode }) {
     if (roomJoined || autoJoining) setSection('office')
   }, [roomJoined, autoJoining])
 
-  // A message that arrives in the conversation on screen has been seen.
-  const seenNow = section === 'chat' && (activeConversation?.unread ?? 0) > 0
+  // Beside the list there is room for a conversation, so Chat opens on the latest one.
   useEffect(() => {
-    if (seenNow) dispatch(setActiveConversation(activeChatKey))
-  }, [seenNow, activeChatKey, dispatch])
+    if (section === 'chat' && !narrow && !activeConversation && latestKey) dispatch(setActiveConversation(latestKey))
+  }, [section, narrow, activeConversation, latestKey, dispatch])
 
   // Auto-join from ?room=<matchId> invite link
   useEffect(() => {
@@ -224,13 +194,7 @@ function RoomSelectionInner({ officeContent }: { officeContent?: ReactNode }) {
   // Opens the team's General channel from the empty chat view.
   const openGeneral = () => {
     if (!currentTeamId) return
-    const general = STARTER_CHANNELS[0]
-    const info = {
-      key: roomKey(currentTeamId, general.slug),
-      kind: 'room' as const,
-      title: general.title,
-      target: roomTarget(currentTeamId, general.slug),
-    }
+    const info = network().channelInfo(currentTeamId, STARTER_CHANNELS[0])
     dispatch(ensureConversation(info))
     dispatch(setActiveConversation(info.key))
     network().openConversation(info)
@@ -270,17 +234,7 @@ function RoomSelectionInner({ officeContent }: { officeContent?: ReactNode }) {
       )
     } else if (section === 'chat') {
       const conversation = activeConversation && (
-        <Conversation>
-          <header>
-            {narrow && (
-              <Button color="inherit" startIcon={<ArrowBackIcon />} onClick={() => dispatch(setActiveConversation(null))}>
-                All chats
-              </Button>
-            )}
-            <h2>{activeConversation.kind === 'room' ? `# ${activeConversation.title}` : activeConversation.title}</h2>
-          </header>
-          <MessagesPanel embedded pane="conversation" />
-        </Conversation>
+        <MessagesPanel embedded pane="conversation" onBack={narrow ? () => dispatch(setActiveConversation(null)) : undefined} />
       )
       if (narrow) {
         body = conversation || <MessagesPanel embedded pane="list" />

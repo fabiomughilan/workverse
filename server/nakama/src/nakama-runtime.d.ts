@@ -185,6 +185,12 @@ declare namespace nkruntime {
     storageDelete(objectIds: StorageDeleteRequest[]): void
     storageList(userId: string, collection: string, limit: number, cursor?: string): { objects: StorageObject[]; cursor?: string }
 
+    // Chat
+    channelMessageUpdate(channelId: string, messageId: string, content?: object, senderId?: string, senderUsername?: string, persist?: boolean): object
+
+    // Database
+    sqlQuery(sql: string, args?: any[]): { [column: string]: any }[]
+
     // Misc
     uuidv4(): string
 

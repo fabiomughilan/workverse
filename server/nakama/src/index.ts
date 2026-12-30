@@ -9,6 +9,7 @@ import {
   rpcCreateTeam, rpcListMyTeams, rpcJoinTeam, rpcListTeamMembers,
   rpcSetMemberRole, rpcRemoveMember, rpcResetInviteCode, rpcSetTeamMap, rpcUpdateMemberDetails, requireMember, mapIdOfTeam,
 } from './teams'
+import { rpcCreateChannel, rpcListChannels, rpcReactToMessage } from './chat'
 import { rpcGetTeamLayout, rpcSetTeamLayout } from './teamLayout'
 
 const PROFILE_COLLECTION = 'player_profiles'
@@ -173,6 +174,9 @@ function InitModule(
   initializer.registerRpc('remove_member', rpcRemoveMember)
   initializer.registerRpc('reset_invite_code', rpcResetInviteCode)
   initializer.registerRpc('set_team_map', rpcSetTeamMap)
+  initializer.registerRpc('list_channels', rpcListChannels)
+  initializer.registerRpc('create_channel', rpcCreateChannel)
+  initializer.registerRpc('react_to_message', rpcReactToMessage)
   initializer.registerRpc('get_team_layout', rpcGetTeamLayout)
   initializer.registerRpc('set_team_layout', rpcSetTeamLayout)
 
