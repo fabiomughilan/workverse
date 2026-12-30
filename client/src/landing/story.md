@@ -120,7 +120,7 @@
 | Description for search and sharing (under 155 characters) | An online office for remote teams. See who's in, walk over, and talk. Free, open source, and it runs in your browser. |
 | Skip link | Skip to the questions |
 | Calling | Calling Nancy… |
-| Nancy answers | The blue one. |
+| Nancy answers | The yellow one. |
 | Start again | Ask again |
 | Do not disturb | Adam has Do Not Disturb on |
 | Footer | Workverse is released under the MIT licence. |

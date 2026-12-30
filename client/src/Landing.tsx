@@ -103,7 +103,7 @@ export default function Landing() {
         </div>
         <div className="call" data-call hidden>
           <figure><i className="face you" /><figcaption>You</figcaption><q>Which logo goes on the invoice?</q></figure>
-          <figure><i className="face nancy" /><figcaption>Nancy</figcaption><q className="answer">The blue one.</q></figure>
+          <figure><i className="face nancy" /><figcaption>Nancy</figcaption><q className="answer">The yellow one.</q></figure>
         </div>
         </div>
       </section>

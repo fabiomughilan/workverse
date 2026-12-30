@@ -105,7 +105,7 @@ body.landing { margin: 0; background: #1b3240; }
 .invoice i { height: 9px; border-radius: 3px; background: #dfe5e6; }
 .invoice i:nth-of-type(2) { width: 82%; }
 .invoice i:nth-of-type(3) { width: 64%; }
-.invoice i:nth-of-type(4) { width: 34%; justify-self: end; background: #60a5fa; }
+.invoice i:nth-of-type(4) { width: 34%; justify-self: end; background: #ffd35c; }
 
 /* 8. Questions */
 .questions { display: grid; grid-template-columns: 1fr 1.3fr; gap: 6vw; padding: 20vh var(--side) 22vh; scroll-margin-top: -8vh; }
