@@ -7,7 +7,7 @@ import {
 import { rpcCreateMeeting, rpcListMeetings, rpcCancelMeeting, rpcJoinMeeting } from './meetings'
 import {
   rpcCreateTeam, rpcListMyTeams, rpcJoinTeam, rpcListTeamMembers,
-  rpcSetMemberRole, rpcRemoveMember, rpcResetInviteCode, rpcSetTeamMap, rpcUpdateMemberDetails, requireMember, mapIdOfTeam,
+  rpcSetMemberRole, rpcRemoveMember, rpcResetInviteCode, rpcSetTeamMap, rpcUpdateMemberDetails, requireMember, mapIdOfTeam, SYSTEM_USER,
 } from './teams'
 import { rpcCreateChannel, rpcListChannels, rpcReactToMessage } from './chat'
 import { rpcGetTeamLayout, rpcSetTeamLayout } from './teamLayout'
@@ -22,32 +22,67 @@ function teamIdFrom(payload: string | undefined): string {
   return data.teamId
 }
 
+const MATCHES_READ = 1000
+
 function matchesForTeam(nk: nkruntime.Nakama, teamId: string) {
-  return nk.matchList(10, true, undefined, 0, 100, '*').filter((m) => {
+  // This counts the rooms of every team, so a small limit could leave this team's out.
+  return nk.matchList(MATCHES_READ, true, undefined, 0, PUBLIC_OFFICE_CAP, '*').filter((m) => {
     try { return JSON.parse(m.label ?? '{}').teamId === teamId } catch { return false }
   })
+}
+
+// The shared office each team is using: { matchId }. Nakama lists a new match up to a second late, so
+// two people who joined together each got an office of their own. This record is right at once.
+const OFFICE_COLLECTION = 'team_office'
+const OFFICE_TRIES = 3
+
+function currentOffice(nk: nkruntime.Nakama, teamId: string): { match: nkruntime.Match | null; version: string } {
+  const res = nk.storageRead([{ collection: OFFICE_COLLECTION, key: teamId, userId: SYSTEM_USER }])
+  // Version * saves only if there is no record yet.
+  if (!res || res.length === 0) return { match: null, version: '*' }
+  let match: nkruntime.Match | null = null
+  try { match = nk.matchGet(res[0].value.matchId) } catch { /* It has closed. */ }
+  return { match, version: res[0].version }
 }
 
 const rpcFindOrCreatePublic: nkruntime.RpcFunction = (ctx, logger, nk, payload) => {
   const teamId = teamIdFrom(payload)
   requireMember(nk, teamId, ctx.userId)
-  // Reuse a public office that still has room. A full office is skipped, so a new office is created.
-  const pub = matchesForTeam(nk, teamId).find((m) => {
-    try { return JSON.parse(m.label ?? '{}').public === true && m.size < PUBLIC_OFFICE_CAP } catch { return false }
-  })
-  if (pub) {
-    logger.info(`Reusing public match: ${pub.matchId}`)
-    return JSON.stringify({ matchId: pub.matchId })
+  let created = ''
+  for (let attempt = 1; ; attempt++) {
+    const { match, version } = currentOffice(nk, teamId)
+    if (match && match.size < PUBLIC_OFFICE_CAP) {
+      logger.info(`Reusing public match: ${match.matchId}`)
+      return JSON.stringify({ matchId: match.matchId })
+    }
+    // Another open office with room, the busiest first. A full office is skipped, so a new one is created.
+    const [other] = matchesForTeam(nk, teamId)
+      .filter((m) => {
+        try { return JSON.parse(m.label ?? '{}').public === true && m.size < PUBLIC_OFFICE_CAP } catch { return false }
+      })
+      .sort((a, b) => b.size - a.size)
+    if (!other && !created) {
+      created = nk.matchCreate('workverse', {
+        name: 'Public Lobby',
+        description: 'For making friends and familiarizing yourself with the controls',
+        isPublic: 'true',
+        teamId: teamId,
+        mapId: mapIdOfTeam(nk, teamId),
+      })
+      logger.info(`Created public match: ${created}`)
+    }
+    const matchId = other ? other.matchId : created
+    try {
+      nk.storageWrite([{ collection: OFFICE_COLLECTION, key: teamId, userId: SYSTEM_USER, value: { matchId }, version, permissionRead: 0, permissionWrite: 0 }])
+      return JSON.stringify({ matchId: matchId })
+    } catch (e) {
+      // A teammate got there first, so look again and join theirs. An office nobody enters closes by itself.
+      if (attempt === OFFICE_TRIES) {
+        logger.error(`Could not save the office of team ${teamId}: ${e}`)
+        return JSON.stringify({ matchId: matchId })
+      }
+    }
   }
-  const matchId = nk.matchCreate('workverse', {
-    name: 'Public Lobby',
-    description: 'For making friends and familiarizing yourself with the controls',
-    isPublic: 'true',
-    teamId: teamId,
-    mapId: mapIdOfTeam(nk, teamId),
-  })
-  logger.info(`Created public match: ${matchId}`)
-  return JSON.stringify({ matchId: matchId })
 }
 
 const rpcCreateCustomMatch: nkruntime.RpcFunction = (ctx, logger, nk, payload) => {

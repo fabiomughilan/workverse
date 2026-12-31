@@ -1072,8 +1072,9 @@ function teamIdFrom(payload) {
   if (!data.teamId) throw new Error("Choose a team first");
   return data.teamId;
 }
+var MATCHES_READ = 1e3;
 function matchesForTeam(nk, teamId) {
-  return nk.matchList(10, true, void 0, 0, 100, "*").filter((m) => {
+  return nk.matchList(MATCHES_READ, true, void 0, 0, PUBLIC_OFFICE_CAP, "*").filter((m) => {
     var _a;
     try {
       return JSON.parse((_a = m.label) != null ? _a : "{}").teamId === teamId;
@@ -1082,30 +1083,57 @@ function matchesForTeam(nk, teamId) {
     }
   });
 }
+var OFFICE_COLLECTION = "team_office";
+var OFFICE_TRIES = 3;
+function currentOffice(nk, teamId) {
+  const res = nk.storageRead([{ collection: OFFICE_COLLECTION, key: teamId, userId: SYSTEM_USER }]);
+  if (!res || res.length === 0) return { match: null, version: "*" };
+  let match = null;
+  try {
+    match = nk.matchGet(res[0].value.matchId);
+  } catch (e) {
+  }
+  return { match, version: res[0].version };
+}
 var rpcFindOrCreatePublic = (ctx, logger, nk, payload) => {
   const teamId = teamIdFrom(payload);
   requireMember(nk, teamId, ctx.userId);
-  const pub = matchesForTeam(nk, teamId).find((m) => {
-    var _a;
-    try {
-      return JSON.parse((_a = m.label) != null ? _a : "{}").public === true && m.size < PUBLIC_OFFICE_CAP;
-    } catch (e) {
-      return false;
+  let created = "";
+  for (let attempt = 1; ; attempt++) {
+    const { match, version } = currentOffice(nk, teamId);
+    if (match && match.size < PUBLIC_OFFICE_CAP) {
+      logger.info(`Reusing public match: ${match.matchId}`);
+      return JSON.stringify({ matchId: match.matchId });
     }
-  });
-  if (pub) {
-    logger.info(`Reusing public match: ${pub.matchId}`);
-    return JSON.stringify({ matchId: pub.matchId });
+    const [other] = matchesForTeam(nk, teamId).filter((m) => {
+      var _a;
+      try {
+        return JSON.parse((_a = m.label) != null ? _a : "{}").public === true && m.size < PUBLIC_OFFICE_CAP;
+      } catch (e) {
+        return false;
+      }
+    }).sort((a, b) => b.size - a.size);
+    if (!other && !created) {
+      created = nk.matchCreate("workverse", {
+        name: "Public Lobby",
+        description: "For making friends and familiarizing yourself with the controls",
+        isPublic: "true",
+        teamId,
+        mapId: mapIdOfTeam(nk, teamId)
+      });
+      logger.info(`Created public match: ${created}`);
+    }
+    const matchId = other ? other.matchId : created;
+    try {
+      nk.storageWrite([{ collection: OFFICE_COLLECTION, key: teamId, userId: SYSTEM_USER, value: { matchId }, version, permissionRead: 0, permissionWrite: 0 }]);
+      return JSON.stringify({ matchId });
+    } catch (e) {
+      if (attempt === OFFICE_TRIES) {
+        logger.error(`Could not save the office of team ${teamId}: ${e}`);
+        return JSON.stringify({ matchId });
+      }
+    }
   }
-  const matchId = nk.matchCreate("workverse", {
-    name: "Public Lobby",
-    description: "For making friends and familiarizing yourself with the controls",
-    isPublic: "true",
-    teamId,
-    mapId: mapIdOfTeam(nk, teamId)
-  });
-  logger.info(`Created public match: ${matchId}`);
-  return JSON.stringify({ matchId });
 };
 var rpcCreateCustomMatch = (ctx, logger, nk, payload) => {
   var _a;
