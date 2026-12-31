@@ -29,6 +29,8 @@ interface AccountState {
   authStatus: AuthStatus
   teams: MyTeam[]
   currentTeam: CurrentTeam | null
+  // The connection dropped and is being made again.
+  reconnecting: boolean
 }
 
 export const accountSlice = createSlice({
@@ -37,10 +39,14 @@ export const accountSlice = createSlice({
     authStatus: 'unknown',
     teams: [],
     currentTeam: null,
+    reconnecting: false,
   } as AccountState,
   reducers: {
     setAuthStatus: (state, action: PayloadAction<AuthStatus>) => {
       state.authStatus = action.payload
+    },
+    setReconnecting: (state, action: PayloadAction<boolean>) => {
+      state.reconnecting = action.payload
     },
     setMyTeams: (state, action: PayloadAction<MyTeam[]>) => {
       state.teams = action.payload
@@ -54,6 +60,6 @@ export const accountSlice = createSlice({
   },
 })
 
-export const { setAuthStatus, setMyTeams, setCurrentTeam, setCurrentTeamRole } = accountSlice.actions
+export const { setAuthStatus, setReconnecting, setMyTeams, setCurrentTeam, setCurrentTeamRole } = accountSlice.actions
 
 export default accountSlice.reducer

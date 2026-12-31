@@ -225,6 +225,7 @@ export default class Game extends Phaser.Scene {
     this.network.onPlayerUpdated(this.handlePlayerUpdated, this)
     this.network.onItemUserAdded(this.handleItemUserAdded, this)
     this.network.onItemUserRemoved(this.handleItemUserRemoved, this)
+    phaserEvents.on(Event.ITEM_USERS_CLEARED, this.handleItemUsersCleared, this)
     this.network.onChatMessageAdded(this.handleChatMessageAdded, this)
 
     // Players who joined before this scene started listening are drawn from the roster.
@@ -644,6 +645,12 @@ export default class Game extends Phaser.Scene {
     } else if (itemType === ItemType.WHITEBOARD) {
       const whiteboard = this.whiteboardMap.get(itemId)
       whiteboard?.removeCurrentUser(playerId)
+    }
+  }
+
+  private handleItemUsersCleared() {
+    for (const item of [...this.computerMap.values(), ...this.whiteboardMap.values()]) {
+      for (const userId of [...item.currentUsers]) item.removeCurrentUser(userId)
     }
   }
 

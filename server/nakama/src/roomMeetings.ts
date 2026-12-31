@@ -24,6 +24,17 @@ export function leaveMeeting(meetings: Meetings, sessionId: string, except?: str
   return false
 }
 
+// Keeps someone in their meeting when their connection changes. True if they were in one.
+export function renameMember(meetings: Meetings, from: string, to: string): boolean {
+  for (const meeting of Object.values(meetings)) {
+    if (!meeting.members[from]) continue
+    meeting.members[to] = meeting.members[from]
+    delete meeting.members[from]
+    return true
+  }
+  return false
+}
+
 // Joins a room's meeting, changes what this person has on in it, or leaves for a null room.
 // True if anything changed.
 export function updateMeeting(meetings: Meetings, sessionId: string, data: any, newBoardId: () => string): boolean {

@@ -294,6 +294,15 @@ function leaveMeeting(meetings, sessionId, except) {
   }
   return false;
 }
+function renameMember(meetings, from, to) {
+  for (const meeting of Object.values(meetings)) {
+    if (!meeting.members[from]) continue;
+    meeting.members[to] = meeting.members[from];
+    delete meeting.members[from];
+    return true;
+  }
+  return false;
+}
 function updateMeeting(meetings, sessionId, data, newBoardId) {
   if (data.roomId === null) return leaveMeeting(meetings, sessionId);
   if (typeof data.roomId !== "string" || !ROOM_ID.test(data.roomId)) return false;
@@ -431,15 +440,18 @@ var matchInit = (_ctx, _logger, _nk, params) => {
   for (let i = 0; i < MAX_COMPUTERS; i++) computers[String(i)] = { connectedUser: [] };
   const whiteboards = {};
   for (let i = 0; i < MAX_WHITEBOARDS; i++) whiteboards[String(i)] = { roomId: generateRoomId(), connectedUser: [] };
-  const state = { teamId, players: {}, computers, whiteboards, chatMessages: [], name, description, password, isPublic, mapId, emptyTicks: 0, moved: {}, presences: {}, lastWaveTick: {}, desks: {}, lastDeskTick: {}, meetings: {} };
+  const state = { teamId, players: {}, computers, whiteboards, chatMessages: [], name, description, password, isPublic, mapId, emptyTicks: 0, moved: {}, presences: {}, lastWaveTick: {}, desks: {}, lastDeskTick: {}, meetings: {}, returning: {} };
   const label = JSON.stringify({ name, description, hasPassword: !!password, public: isPublic, teamId, mapId });
   return { state, tickRate: MATCH_TICK_RATE, label };
 };
 var matchJoinAttempt = (_ctx, _logger, nk, _dispatcher, _tick, state, presence, metadata) => {
+  var _a;
   if (!readMembership(nk, state.teamId, presence.userId)) {
     return { state, accept: false, rejectMessage: "You are not a member of this team" };
   }
-  if (state.isPublic && Object.keys(state.players).length >= PUBLIC_OFFICE_CAP) {
+  const was = metadata["was"];
+  const returning = typeof was === "string" && ((_a = state.players[was]) == null ? void 0 : _a.userId) === presence.userId;
+  if (state.isPublic && !returning && Object.keys(state.players).length >= PUBLIC_OFFICE_CAP) {
     return { state, accept: false, rejectMessage: "This office is full. Try again in a moment." };
   }
   if (state.password) {
@@ -447,8 +459,29 @@ var matchJoinAttempt = (_ctx, _logger, nk, _dispatcher, _tick, state, presence, 
     if (!incoming) return { state, accept: false, rejectMessage: "Password is required" };
     if (!nk.bcryptCompare(incoming, state.password)) return { state, accept: false, rejectMessage: "Password is incorrect" };
   }
+  if (returning) state.returning[presence.sessionId] = was;
   return { state, accept: true };
 };
+function leaveItems(dispatcher, state, sid) {
+  for (const id of Object.keys(state.computers)) {
+    const comp = state.computers[id];
+    if (!comp.connectedUser.includes(sid)) continue;
+    comp.connectedUser = comp.connectedUser.filter((user) => user !== sid);
+    send(dispatcher, OpCode.COMPUTER_USER_REMOVED, { computerId: id, sessionId: sid });
+  }
+  for (const id of Object.keys(state.whiteboards)) {
+    const wb = state.whiteboards[id];
+    if (!wb.connectedUser.includes(sid)) continue;
+    wb.connectedUser = wb.connectedUser.filter((user) => user !== sid);
+    send(dispatcher, OpCode.WHITEBOARD_USER_REMOVED, { whiteboardId: id, sessionId: sid });
+  }
+}
+function forget(state, sid) {
+  delete state.players[sid];
+  delete state.presences[sid];
+  delete state.lastWaveTick[sid];
+  delete state.lastDeskTick[sid];
+}
 var matchJoin = (_ctx, logger, nk, dispatcher, _tick, state, presences) => {
   try {
     state.desks = readDesks(nk, state.teamId);
@@ -456,8 +489,17 @@ var matchJoin = (_ctx, logger, nk, dispatcher, _tick, state, presences) => {
     logger.error(`Could not read desks: ${e}`);
   }
   for (const p of presences) {
+    const was = state.returning[p.sessionId];
+    delete state.returning[p.sessionId];
+    const before = was ? state.players[was] : void 0;
+    let inMeeting = false;
+    if (before) {
+      leaveItems(dispatcher, state, was);
+      forget(state, was);
+      inMeeting = renameMember(state.meetings, was, p.sessionId);
+    }
     state.presences[p.sessionId] = p;
-    state.players[p.sessionId] = {
+    state.players[p.sessionId] = before != null ? before : {
       userId: p.userId,
       name: "",
       x: 705,
@@ -478,20 +520,21 @@ var matchJoin = (_ctx, logger, nk, dispatcher, _tick, state, presences) => {
       desks: state.desks,
       meetings: state.meetings,
       now: Date.now(),
-      mySessionId: p.sessionId
+      mySessionId: p.sessionId,
+      back: !!before
     }, [p]);
-    send(dispatcher, OpCode.PLAYER_ADDED, { sessionId: p.sessionId, player: state.players[p.sessionId] });
+    if (before) send(dispatcher, OpCode.PLAYER_REMOVED, { sessionId: was, back: true });
+    send(dispatcher, OpCode.PLAYER_ADDED, { sessionId: p.sessionId, player: state.players[p.sessionId], back: !!before });
+    if (inMeeting) sendMeetings(dispatcher, state);
   }
   return { state };
 };
 var matchLeave = (_ctx, _logger, _nk, dispatcher, _tick, state, presences) => {
   for (const p of presences) {
-    delete state.players[p.sessionId];
-    delete state.presences[p.sessionId];
-    delete state.lastWaveTick[p.sessionId];
-    delete state.lastDeskTick[p.sessionId];
-    for (const comp of Object.values(state.computers)) comp.connectedUser = comp.connectedUser.filter((id) => id !== p.sessionId);
-    for (const wb of Object.values(state.whiteboards)) wb.connectedUser = wb.connectedUser.filter((id) => id !== p.sessionId);
+    delete state.returning[p.sessionId];
+    if (!state.players[p.sessionId]) continue;
+    forget(state, p.sessionId);
+    leaveItems(dispatcher, state, p.sessionId);
     send(dispatcher, OpCode.PLAYER_REMOVED, { sessionId: p.sessionId });
     if (leaveMeeting(state.meetings, p.sessionId)) sendMeetings(dispatcher, state);
   }

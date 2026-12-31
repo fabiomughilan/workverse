@@ -12,6 +12,8 @@ const OUTGOING_CALL_TIMEOUT_MS = 30000
 // take before we try again.
 const MEETING_CHECK_MS = 3000
 const MEETING_CALL_TIMEOUT_MS = 12000
+// How long to wait before going back to the call service after it dropped us.
+const CALL_SERVICE_RETRY_MS = 4000
 
 export default class WebRTC {
   private myPeer: Peer
@@ -50,6 +52,12 @@ export default class WebRTC {
     this.myPeer.on('error', (err) => {
       console.log(err.type)
       console.error(err)
+    })
+    // It drops us when the phone sleeps or the network changes. Without it nobody can call us.
+    this.myPeer.on('disconnected', () => {
+      window.setTimeout(() => {
+        if (this.myPeer.disconnected && !this.myPeer.destroyed) this.myPeer.reconnect()
+      }, CALL_SERVICE_RETRY_MS)
     })
 
     // mute your own video stream (you don't want to hear yourself)
@@ -243,6 +251,19 @@ export default class WebRTC {
       this.addVideoStream(video, stream)
       store.dispatch(setCallStream({ id: call.peer, stream }))
     })
+  }
+
+  // Goes back to the call service at once, as its connection may be dead without either side knowing.
+  // Calls going on do not pass through it.
+  reconnect() {
+    if (this.myPeer.destroyed) return
+    if (!this.myPeer.disconnected) this.myPeer.disconnect()
+    this.myPeer.reconnect()
+  }
+
+  // The others dropped their side while we were away.
+  dropCalls() {
+    for (const id of new Set([...this.peers.keys(), ...this.onCalledPeers.keys()])) this.endCall(id)
   }
 
   private endCall(id: string) {

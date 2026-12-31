@@ -2,7 +2,7 @@
 
 import { readMembership } from './teams'
 import { DEFAULT_MAP_ID, isMapId } from './maps'
-import { leaveMeeting, Meetings, updateMeeting } from './roomMeetings'
+import { leaveMeeting, Meetings, renameMember, updateMeeting } from './roomMeetings'
 import { changeDesk, Desks, isDeskId, readDesks } from './desks'
 
 // Movement reaches the room as one snapshot per tick (10 ticks per second).
@@ -106,6 +106,8 @@ export interface MatchState {
   desks: Desks
   lastDeskTick: Record<string, number>
   meetings: Meetings
+  // People coming back on a new connection while the office still has their old one: new -> old.
+  returning: Record<string, string>
 }
 
 function generateRoomId(): string {
@@ -137,7 +139,7 @@ export const matchInit: nkruntime.MatchInitFunction<MatchState> = (_ctx, _logger
   const whiteboards: Record<string, WhiteboardState> = {}
   for (let i = 0; i < MAX_WHITEBOARDS; i++) whiteboards[String(i)] = { roomId: generateRoomId(), connectedUser: [] }
 
-  const state: MatchState = { teamId: teamId, players: {}, computers: computers, whiteboards: whiteboards, chatMessages: [], name: name, description: description, password: password, isPublic: isPublic, mapId: mapId, emptyTicks: 0, moved: {}, presences: {}, lastWaveTick: {}, desks: {}, lastDeskTick: {}, meetings: {} }
+  const state: MatchState = { teamId: teamId, players: {}, computers: computers, whiteboards: whiteboards, chatMessages: [], name: name, description: description, password: password, isPublic: isPublic, mapId: mapId, emptyTicks: 0, moved: {}, presences: {}, lastWaveTick: {}, desks: {}, lastDeskTick: {}, meetings: {}, returning: {} }
   const label = JSON.stringify({ name: name, description: description, hasPassword: !!password, public: isPublic, teamId: teamId, mapId: mapId })
   return { state: state, tickRate: MATCH_TICK_RATE, label: label }
 }
@@ -146,7 +148,9 @@ export const matchJoinAttempt: nkruntime.MatchJoinAttemptFunction<MatchState> = 
   if (!readMembership(nk, state.teamId, presence.userId)) {
     return { state: state, accept: false, rejectMessage: 'You are not a member of this team' }
   }
-  if (state.isPublic && Object.keys(state.players).length >= PUBLIC_OFFICE_CAP) {
+  const was = metadata['was']
+  const returning = typeof was === 'string' && state.players[was]?.userId === presence.userId
+  if (state.isPublic && !returning && Object.keys(state.players).length >= PUBLIC_OFFICE_CAP) {
     return { state: state, accept: false, rejectMessage: 'This office is full. Try again in a moment.' }
   }
   if (state.password) {
@@ -154,15 +158,49 @@ export const matchJoinAttempt: nkruntime.MatchJoinAttemptFunction<MatchState> = 
     if (!incoming) return { state: state, accept: false, rejectMessage: 'Password is required' }
     if (!nk.bcryptCompare(incoming, state.password)) return { state: state, accept: false, rejectMessage: 'Password is incorrect' }
   }
+  if (returning) state.returning[presence.sessionId] = was
   return { state: state, accept: true }
+}
+
+// Takes someone off the computers and whiteboards they were using.
+function leaveItems(dispatcher: nkruntime.MatchDispatcher, state: MatchState, sid: string) {
+  for (const id of Object.keys(state.computers)) {
+    const comp = state.computers[id]
+    if (!comp.connectedUser.includes(sid)) continue
+    comp.connectedUser = comp.connectedUser.filter((user) => user !== sid)
+    send(dispatcher, OpCode.COMPUTER_USER_REMOVED, { computerId: id, sessionId: sid })
+  }
+  for (const id of Object.keys(state.whiteboards)) {
+    const wb = state.whiteboards[id]
+    if (!wb.connectedUser.includes(sid)) continue
+    wb.connectedUser = wb.connectedUser.filter((user) => user !== sid)
+    send(dispatcher, OpCode.WHITEBOARD_USER_REMOVED, { whiteboardId: id, sessionId: sid })
+  }
+}
+
+function forget(state: MatchState, sid: string) {
+  delete state.players[sid]
+  delete state.presences[sid]
+  delete state.lastWaveTick[sid]
+  delete state.lastDeskTick[sid]
 }
 
 export const matchJoin: nkruntime.MatchJoinFunction<MatchState> = (_ctx, logger, nk, dispatcher, _tick, state, presences) => {
   // Read again each time, as desks are also claimed in the team's other rooms.
   try { state.desks = readDesks(nk, state.teamId) } catch (e) { logger.error(`Could not read desks: ${e}`) }
   for (const p of presences) {
+    // Someone whose connection dropped carries on where they were, so nobody sees them twice.
+    const was = state.returning[p.sessionId]
+    delete state.returning[p.sessionId]
+    const before = was ? state.players[was] : undefined
+    let inMeeting = false
+    if (before) {
+      leaveItems(dispatcher, state, was)
+      forget(state, was)
+      inMeeting = renameMember(state.meetings, was, p.sessionId)
+    }
     state.presences[p.sessionId] = p
-    state.players[p.sessionId] = {
+    state.players[p.sessionId] = before ?? {
       userId: p.userId, name: '', x: 705, y: 500, anim: 'adam_idle_down',
       readyToConnect: false, videoConnected: false,
       status: 'available', statusNote: { text: '', until: 0 }, jobTitle: '',
@@ -172,21 +210,22 @@ export const matchJoin: nkruntime.MatchJoinFunction<MatchState> = (_ctx, logger,
       players: state.players, computers: state.computers,
       whiteboards: state.whiteboards, chatMessages: state.chatMessages, desks: state.desks,
       meetings: state.meetings, now: Date.now(),
-      mySessionId: p.sessionId,
+      mySessionId: p.sessionId, back: !!before,
     }, [p])
-    send(dispatcher, OpCode.PLAYER_ADDED, { sessionId: p.sessionId, player: state.players[p.sessionId] })
+    if (before) send(dispatcher, OpCode.PLAYER_REMOVED, { sessionId: was, back: true })
+    send(dispatcher, OpCode.PLAYER_ADDED, { sessionId: p.sessionId, player: state.players[p.sessionId], back: !!before })
+    if (inMeeting) sendMeetings(dispatcher, state)
   }
   return { state: state }
 }
 
 export const matchLeave: nkruntime.MatchLeaveFunction<MatchState> = (_ctx, _logger, _nk, dispatcher, _tick, state, presences) => {
   for (const p of presences) {
-    delete state.players[p.sessionId]
-    delete state.presences[p.sessionId]
-    delete state.lastWaveTick[p.sessionId]
-    delete state.lastDeskTick[p.sessionId]
-    for (const comp of Object.values(state.computers)) comp.connectedUser = comp.connectedUser.filter(id => id !== p.sessionId)
-    for (const wb of Object.values(state.whiteboards)) wb.connectedUser = wb.connectedUser.filter(id => id !== p.sessionId)
+    delete state.returning[p.sessionId]
+    // The old connection of someone who is already back.
+    if (!state.players[p.sessionId]) continue
+    forget(state, p.sessionId)
+    leaveItems(dispatcher, state, p.sessionId)
     send(dispatcher, OpCode.PLAYER_REMOVED, { sessionId: p.sessionId })
     if (leaveMeeting(state.meetings, p.sessionId)) sendMeetings(dispatcher, state)
   }
