@@ -14,6 +14,7 @@ import { ChannelEntry, Conversation, ensureConversation, readChannelList, STARTE
 import { Contact, directMessageInfo, readContacts, rememberContact } from '../../utils/directMessages'
 import { formatClock } from '../../utils/status'
 import { statusOf, useTeamPeople } from '../../utils/teamPeople'
+import { plainText } from '../../utils/formatting'
 import Person from './Person'
 
 const MAX_FOUND = 20
@@ -312,7 +313,7 @@ export default function ChatList({ onClose }: { onClose?: () => void }) {
           {e.kind === 'dm' ? <Person name={e.title} person={person} size={40} /> : <span className="tag"><ChannelIcon fontSize="small" /></span>}
           <span style={{ minWidth: 0 }}>
             <span className="name">{e.title}</span>
-            <span className="last">{last ? from + last.text : 'No messages yet'}</span>
+            <span className="last">{last ? from + plainText(last.text) : 'No messages yet'}</span>
           </span>
           <span className="side">
             <span className="time">{last ? whenLabel(last.createdAt) : ''}</span>
@@ -395,7 +396,7 @@ export default function ChatList({ onClose }: { onClose?: () => void }) {
               {e.kind === 'dm' ? <Person name={e.title} person={people.find((p) => `dm:${p.userId}` === e.key)} size={40} /> : <span className="tag"><ChannelIcon fontSize="small" /></span>}
               <span style={{ minWidth: 0 }}>
                 <span className="name">{m.senderId === myUserId ? 'You' : m.name} in {e.title}</span>
-                <span className="last">{m.text}</span>
+                <span className="last">{plainText(m.text)}</span>
               </span>
               <span className="side"><span className="time">{whenLabel(m.createdAt)}</span></span>
             </RowButton>

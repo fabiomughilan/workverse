@@ -30,6 +30,7 @@ import { setLobbyJoined, setJoinedRoomData, setAvailableRooms } from '../stores/
 import { loadChatMessages, pushChatMessage, pushPlayerJoinedMessage, pushPlayerLeftMessage } from '../stores/ChatStore'
 import { addToast } from '../stores/ToastStore'
 import { DeskOwners, setDeskOwners } from '../stores/DeskStore'
+import { notifyMessage } from '../utils/notify'
 import { sanitizeId } from '../util'
 import { setWhiteboardUrls } from '../stores/WhiteboardStore'
 import type { MeetingItem } from '../utils/meetings'
@@ -258,6 +259,7 @@ export default class Network {
       else if (code === MESSAGE_REMOVED) store.dispatch(removeMessage({ channelId, id: channelMessage.message_id }))
       else if (code === MESSAGE_NEW) {
         store.dispatch(receiveMessage({ channelId, item: toChatItem(channelMessage), myUserId, myName, away: document.hidden }))
+        notifyMessage(channelId, toChatItem(channelMessage), myUserId, myName)
       }
     }
 

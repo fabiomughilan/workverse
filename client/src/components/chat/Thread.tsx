@@ -25,12 +25,14 @@ import Bootstrap from '../../scenes/Bootstrap'
 import { useAppDispatch, useAppSelector } from '../../hooks'
 import { ChatItem, Conversation, setJumpTo, togglePinned, viewConversation } from '../../stores/MessagesStore'
 import { QUICK_REACTIONS } from '../../utils/emoji'
+import { plainText } from '../../utils/formatting'
 import { formatClock } from '../../utils/status'
 import { statusOf, useTeamPeople } from '../../utils/teamPeople'
 import Composer from './Composer'
 import EmojiPicker from './EmojiPicker'
 import MessageText, { isOnlyEmoji } from './MessageText'
 import Person from './Person'
+import { formatted } from './skin'
 
 // Messages from one person this close together share a name and a face.
 const GROUP_WITHIN = 5 * 60000
@@ -213,6 +215,7 @@ const Row = styled.div<{ $own: boolean; $first: boolean }>`
     white-space: pre-wrap;
     overflow-wrap: anywhere;
     transition: box-shadow 0.3s;
+    ${formatted}
   }
 
   .bubble.found {
@@ -573,7 +576,7 @@ export default function Thread({ conversation, onBack, backLabel = 'All chats', 
                   data-id={m.id}
                   tabIndex={0}
                   role="article"
-                  aria-label={`${own ? 'You' : name}, ${formatClock(m.createdAt)}: ${m.text}`}
+                  aria-label={`${own ? 'You' : name}, ${formatClock(m.createdAt)}: ${plainText(m.text)}`}
                 >
                   <div
                     className={['bubble', found === m.id && 'found', isOnlyEmoji(m.text) && !m.replyTo && 'big'].filter(Boolean).join(' ')}
@@ -582,7 +585,7 @@ export default function Thread({ conversation, onBack, backLabel = 'All chats', 
                   >
                     {m.replyTo && (
                       <button type="button" className="quote" onClick={(e) => { e.stopPropagation(); show(m.replyTo!.id) }}>
-                        <b>{m.replyTo.name}</b> {m.replyTo.text}
+                        <b>{m.replyTo.name}</b> {plainText(m.replyTo.text)}
                       </button>
                     )}
                     <MessageText text={m.text} names={names} myName={myName} />
@@ -661,6 +664,7 @@ export default function Thread({ conversation, onBack, backLabel = 'All chats', 
             if (mine) edit(mine)
           }}
           onSend={send}
+          offerNotify
         />
       </div>
 

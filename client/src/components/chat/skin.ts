@@ -46,3 +46,43 @@ export const darkChat = css`
   --c-ring: rgb(37 99 235 / 0.45);
   --c-size: 15px;
 `
+
+// What the message box can do to text. Goes inside a rule for the message.
+export const formatted = css`
+  ul,
+  ol,
+  blockquote,
+  pre {
+    margin: 4px 0;
+  }
+
+  ul,
+  ol {
+    padding-left: 24px;
+  }
+
+  blockquote {
+    padding-left: 10px;
+    border-left: 3px solid var(--c-soft);
+    color: var(--c-soft);
+  }
+
+  code,
+  pre {
+    font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+    font-size: 0.9em;
+    background: var(--c-hover);
+  }
+
+  code {
+    padding: 1px 5px;
+    border-radius: 5px;
+  }
+
+  pre {
+    padding: 8px 10px;
+    border-radius: 8px;
+    overflow-x: auto;
+    white-space: pre;
+  }
+`

@@ -97,7 +97,7 @@ export function roomTarget(teamId: string, slug: string) {
   return `workverse-${teamId}-${slug}`
 }
 
-function mentionsMe(text: string, myName: string) {
+export function mentionsMe(text: string, myName: string) {
   return myName !== '' && text.toLowerCase().includes(`@${myName.toLowerCase()}`)
 }
 
