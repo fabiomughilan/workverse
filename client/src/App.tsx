@@ -18,6 +18,8 @@ import ToastNotifications from './components/ToastNotifications'
 import PlayerCard from './components/PlayerCard'
 import PeopleSearch from './components/PeopleSearch'
 import WavePrompts from './components/WavePrompts'
+import ZoomButtons from './components/ZoomButtons'
+import DeskPrompt from './components/DeskPrompt'
 import TeamSidebar from './components/TeamSidebar'
 import MessagesPanel from './components/MessagesPanel'
 
@@ -64,6 +66,8 @@ function OfficeOverlays() {
           <IncomingCall />
           <OutgoingCall />
           <WavePrompts />
+          {loggedIn && <ZoomButtons />}
+          {loggedIn && <DeskPrompt />}
           {loggedIn && <PeopleSearch />}
         </>
       )}

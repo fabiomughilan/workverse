@@ -1,4 +1,5 @@
 import type { Place } from '../studio/layout'
+import { keepScreenSize } from '../utils/zoom'
 
 export interface MeetingZone {
   id: string
@@ -80,17 +81,17 @@ export function createZoneOverlays(scene: Phaser.Scene, zones: MeetingZone[]) {
     graphics.strokeRect(zone.x, zone.y, zone.w, zone.h)
 
     // Label text
-    scene.add
+    const label = scene.add
       .text(zone.x + zone.w / 2, zone.y + 12, zone.label, {
         fontFamily: 'Arial',
-        fontSize: '11px',
-        color: `#${zone.color.toString(16).padStart(6, '0')}`,
-        backgroundColor: '#00000066',
+        fontSize: '13px',
+        color: '#fafafa',
+        backgroundColor: '#1c1c1eb3',
         padding: { x: 6, y: 2 },
       })
       .setOrigin(0.5, 0)
-      .setAlpha(0.85)
       .setDepth(9999)
+    keepScreenSize(label)
   }
 }
 

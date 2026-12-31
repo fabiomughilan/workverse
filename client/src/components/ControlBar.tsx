@@ -9,6 +9,8 @@ import Popover from '@mui/material/Popover'
 import CallEndIcon from '@mui/icons-material/CallEnd'
 import ChatIcon from '@mui/icons-material/ChatBubbleOutlineOutlined'
 import CloseIcon from '@mui/icons-material/Close'
+import DeskIcon from '@mui/icons-material/DeskOutlined'
+import GiveUpDeskIcon from '@mui/icons-material/RemoveCircleOutlined'
 import DarkModeIcon from '@mui/icons-material/DarkModeOutlined'
 import ForumIcon from '@mui/icons-material/ForumOutlined'
 import HelpIcon from '@mui/icons-material/HelpOutlineOutlined'
@@ -31,8 +33,9 @@ import { setMessagesOpen } from '../stores/MessagesStore'
 import { addToast } from '../stores/ToastStore'
 import { setShowJoystick, toggleBackgroundMode } from '../stores/UserStore'
 import { getAvatarString } from '../util'
-import { gameScene } from '../utils/people'
+import { gameScene, useGameKeysOff } from '../utils/people'
 import { NO_NOTE, noteLabel } from '../utils/status'
+import CharacterPicker, { characters } from './CharacterPicker'
 import DeviceButton from './DeviceButton'
 import StatusDialog from './StatusDialog'
 
@@ -151,6 +154,22 @@ const Me = styled(Round)`
   font-size: 17px;
   font-weight: 700;
 
+  /* The head of the character. */
+  .face {
+    width: 44px;
+    height: 44px;
+    border-radius: 14px;
+    overflow: hidden;
+  }
+
+  .face img {
+    display: block;
+    width: 48px;
+    height: 72px;
+    margin: -8px 0 0 -2px;
+    image-rendering: pixelated;
+  }
+
   .dot {
     position: absolute;
     right: -3px;
@@ -184,6 +203,19 @@ const Reactions = styled.div`
 
   button:focus-visible {
     outline: 2px solid #2563eb;
+  }
+`
+
+const Looks = styled.div`
+  box-sizing: border-box;
+  width: 340px;
+  max-width: 100%;
+  padding: 16px;
+
+  h3 {
+    margin: 0 0 12px;
+    font-size: 14px;
+    font-weight: 600;
   }
 `
 
@@ -261,10 +293,12 @@ const MenuHeading = styled.li`
 
 const CONTROLS = [
   ['W A S D, arrows', 'Move'],
+  ['Click', 'Walk to a spot, or sit down on a seat'],
   ['E', 'Sit down when you are next to a seat, and stand up'],
   ['R', 'Use a computer or whiteboard'],
   ['T', 'Call someone nearby'],
   ['Ctrl+K', 'Find someone and walk to them'],
+  ['+ and -, or scroll', 'Zoom in and out'],
   ['Enter', 'Open office chat'],
   ['Esc', 'Close office chat'],
 ]
@@ -275,7 +309,7 @@ const ABOVE = {
   transformOrigin: { vertical: 'bottom', horizontal: 'center' },
 } as const
 
-type OpenMenu = { name: 'status' | 'reactions' | 'more'; anchor: HTMLElement } | null
+type OpenMenu = { name: 'status' | 'character' | 'reactions' | 'more'; anchor: HTMLElement } | null
 
 // The one bar of controls at the bottom of the office. While a screen share or whiteboard fills
 // the office, only the call controls stay.
@@ -289,15 +323,20 @@ export default function ControlBar({ callOnly = false }: { callOnly?: boolean })
   const messagesUnread = useAppSelector((s) =>
     Object.values(s.messages.conversations).reduce((sum, c) => sum + c.unread, 0)
   )
+  const myDesk = useAppSelector((s) => s.desk.myDesk)
+  const hasDeskHere = useAppSelector((s) => s.desk.here.includes(s.desk.myDesk ?? ''))
   const [menu, setMenu] = useState<OpenMenu>(null)
   const [panel, setPanel] = useState<'room' | 'controls' | null>(null)
   const [editingStatus, setEditingStatus] = useState(false)
+  // Arrow keys move between the characters, so they must not move the avatar.
+  useGameKeysOff(menu?.name === 'character')
 
   if (!user.loggedIn) return null
 
   const webRTC = (phaserGame.scene.keys.bootstrap as Bootstrap).network.webRTC
   const name = user.savedProfile?.name || gameScene().myPlayer.playerName.text || 'You'
   const status = STATUS_CONFIG[user.myStatus]
+  const character = characters.find((c) => c.key === user.myCharacter)
   const statusText = noteLabel(user.myStatusNote) || status.label
 
   const anchorFor = (wanted: NonNullable<OpenMenu>['name']) => (menu?.name === wanted ? menu.anchor : null)
@@ -310,6 +349,12 @@ export default function ControlBar({ callOnly = false }: { callOnly?: boolean })
   const pick = (action: () => void) => () => {
     setMenu(null)
     action()
+  }
+
+  const changeCharacter = (key: string) => {
+    const game = gameScene()
+    game.myPlayer.setPlayerTexture(key)
+    game.network.saveProfile(name, key)
   }
 
   const react = (emoji: string) => {
@@ -333,6 +378,7 @@ export default function ControlBar({ callOnly = false }: { callOnly?: boolean })
   }
 
   const findPeople = () => phaserEvents.emit(Event.OPEN_PEOPLE_SEARCH)
+  const goToDesk = () => gameScene().walkToMyDesk()
   const toggleMessages = () => dispatch(setMessagesOpen(!messagesOpen))
   const showDeviceError = (message: string | null) => {
     if (message) dispatch(addToast({ type: 'info', message }))
@@ -409,7 +455,13 @@ export default function ControlBar({ callOnly = false }: { callOnly?: boolean })
           title={`${name} · ${statusText}`}
           {...opener('status')}
         >
-          {getAvatarString(name).toUpperCase()}
+          {character ? (
+            <span className="face">
+              <img src={character.img} alt="" />
+            </span>
+          ) : (
+            getAvatarString(name).toUpperCase()
+          )}
           <span className="dot" style={{ background: status.color }} />
         </Me>
         {devices}
@@ -417,6 +469,11 @@ export default function ControlBar({ callOnly = false }: { callOnly?: boolean })
           <SmileIcon />
         </Round>
         <span className="divider" />
+        {hasDeskHere && (
+          <Round type="button" className="wide-only" aria-label="Go to my desk" title="Go to my desk" onClick={goToDesk}>
+            <DeskIcon />
+          </Round>
+        )}
         <Round type="button" className="wide-only" aria-label="Find people" title="Find people (Ctrl+K)" onClick={findPeople}>
           <PersonSearchIcon />
         </Round>
@@ -469,7 +526,17 @@ export default function ControlBar({ callOnly = false }: { callOnly?: boolean })
         <MenuItem onClick={pick(() => setEditingStatus(true))} sx={{ fontSize: 14 }}>
           Add a note and end time…
         </MenuItem>
+        <MenuItem onClick={() => menu && setMenu({ name: 'character', anchor: menu.anchor })} sx={{ fontSize: 14 }}>
+          Change character…
+        </MenuItem>
       </Menu>
+
+      <Popover anchorEl={anchorFor('character')} open={menu?.name === 'character'} onClose={() => setMenu(null)} {...ABOVE}>
+        <Looks role="radiogroup" aria-labelledby="character-heading">
+          <h3 id="character-heading">Choose your character</h3>
+          <CharacterPicker value={user.myCharacter} onPick={changeCharacter} />
+        </Looks>
+      </Popover>
 
       <Popover anchorEl={anchorFor('reactions')} open={menu?.name === 'reactions'} onClose={() => setMenu(null)} {...ABOVE}>
         <Reactions>
@@ -482,8 +549,10 @@ export default function ControlBar({ callOnly = false }: { callOnly?: boolean })
       </Popover>
 
       <Menu anchorEl={anchorFor('more')} open={menu?.name === 'more'} onClose={() => setMenu(null)} {...ABOVE}>
+        {hasDeskHere && moreItem(<DeskIcon fontSize="small" />, 'Go to my desk', goToDesk, true)}
         {moreItem(<PersonSearchIcon fontSize="small" />, 'Find people', findPeople, true)}
         {moreItem(<ForumIcon fontSize="small" />, messagesUnread ? `Messages (${messagesUnread})` : 'Messages', toggleMessages, true)}
+        {myDesk && moreItem(<GiveUpDeskIcon fontSize="small" />, 'Give up my desk', () => gameScene().network.claimDesk(null))}
         {moreItem(<LinkIcon fontSize="small" />, 'Copy invite link', copyInvite)}
         {moreItem(<InfoIcon fontSize="small" />, 'Room info', () => setPanel('room'))}
         {moreItem(<HelpIcon fontSize="small" />, 'Controls', () => setPanel('controls'))}

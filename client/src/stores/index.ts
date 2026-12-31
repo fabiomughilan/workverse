@@ -8,6 +8,7 @@ import roomReducer from './RoomStore'
 import toastReducer from './ToastStore'
 import messagesReducer from './MessagesStore'
 import accountReducer from './AccountStore'
+import deskReducer from './DeskStore'
 
 enableMapSet()
 
@@ -21,6 +22,7 @@ const store = configureStore({
     toast: toastReducer,
     messages: messagesReducer,
     account: accountReducer,
+    desk: deskReducer,
   },
   // Temporary disable serialize check for redux as we store MediaStream in ComputerStore.
   // https://stackoverflow.com/a/63244831

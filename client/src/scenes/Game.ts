@@ -17,18 +17,22 @@ import PlayerSelector from '../characters/PlayerSelector'
 import Network from '../services/Network'
 import { IPlayer, IStatusNote } from '../../../types/IOfficeState'
 import { ChosenStatus } from '../utils/status'
-import { buildWalkGrid, findPathBeside, Point, Rect, WalkGrid } from '../utils/pathfinding'
+import { saveZoom, ZOOM_CHANGED, ZOOM_LEVELS } from '../utils/zoom'
+import { buildWalkGrid, findPathBeside, findPathTo, Point, Rect, standingSpot, WalkGrid } from '../utils/pathfinding'
 import { PlayerBehavior } from '../../../types/PlayerBehavior'
 import { ItemType } from '../../../types/Items'
 
 import store from '../stores'
 import { setFocused, setShowChat } from '../stores/ChatStore'
-import { setNearbyPlayerId, setWalkingToId } from '../stores/UserStore'
+import { setNearbyPlayerId, setOfficeZoom, setWalkingToId } from '../stores/UserStore'
 import { addToast } from '../stores/ToastStore'
+import { setDeskSeat, setDesksHere } from '../stores/DeskStore'
 import { phaserEvents, Event } from '../events/EventCenter'
 import { NavKeys, Keyboard } from '../../../types/KeyboardState'
 import type { Office } from '../studio/layout'
 import { groundCanvas } from '../studio/render'
+import DeskPlates, { facesDesk, isSeated } from './DeskPlates'
+import { addSpotMarker } from './SpotMarker'
 import { createZoneOverlays, getZoneAt, zonesForMap, MeetingZone } from './MeetingZones'
 
 // How close two people must be (in pixels) before they can talk or call. Tiles are 32 pixels.
@@ -37,6 +41,27 @@ const NEARBY_RANGE = 64
 const POINTER_RANGE = 24
 // When the person being walked to has moved this far, the route is planned again.
 const REPLAN_DISTANCE = 48
+// How much scrolling takes the zoom one level on, and the shortest time between two levels, so one
+// swipe on a trackpad does not run through all of them.
+const WHEEL_STEP = 80
+const WHEEL_PAUSE_MS = 200
+// How far two fingers move apart, or together, for one level.
+const PINCH_STEP = 1.3
+// Room on screen past the walls, so the bottom bar does not cover someone standing at the edge.
+const EDGE_ROOM = 110
+const TILE = 32
+// A press that moves further than this is not a click.
+const CLICK_SLOP = 10
+
+// Somewhere a click walks to. The square is drawn around `mark`.
+interface Spot {
+  mark: Point
+  to: Point
+  // Sit down here on arrival.
+  chair?: Chair
+}
+
+const seatSpot = (chair: Chair): Spot => ({ chair, to: { x: chair.x, y: chair.y - 4 }, mark: { x: chair.x, y: chair.y + 13 } })
 
 export default class Game extends Phaser.Scene {
   network!: Network
@@ -58,7 +83,17 @@ export default class Game extends Phaser.Scene {
   private mapSize = { w: 0, h: 0 }
   private solids: Rect[] = []
   private walkGrid?: WalkGrid
+  private view = { zoom: 0, w: 0, h: 0 }
+  private wheel = { sum: 0, at: 0 }
+  private pinchFrom: number | null = null
   private walkTarget: { id: string; seenAt: Point; retried: boolean } | null = null
+  private walkSpot: (Spot & { retried: boolean }) | null = null
+  private chairs: Chair[] = []
+  // Tables and computers. A seat that faces one is a desk.
+  private deskTops: Rect[] = []
+  private deskPlates!: DeskPlates
+  private markSpot!: (at: Point | null) => void
+  private clicking = false
 
   constructor() {
     super('game')
@@ -82,6 +117,12 @@ export default class Game extends Phaser.Scene {
     keyboard.on('keydown-ESC', () => {
       store.dispatch(setShowChat(false))
     })
+    keyboard.on('keydown', (e: KeyboardEvent) => {
+      // With Ctrl or Cmd these zoom the browser itself.
+      if (e.ctrlKey || e.metaKey) return
+      if (e.key === '+' || e.key === '=') this.zoomBy(1)
+      else if (e.key === '-') this.zoomBy(-1)
+    })
   }
 
   disableKeys() {
@@ -101,10 +142,17 @@ export default class Game extends Phaser.Scene {
       this.network = data.network
     }
 
+    // Before anything is drawn, as names and hints size themselves by it.
+    this.view = { zoom: 0, w: 0, h: 0 }
+    this.cameras.main.setZoom(store.getState().user.officeZoom)
+
     createCharacterAnims(this.anims)
     this.solids = []
     this.walkGrid = undefined
     this.walkTarget = null
+    this.walkSpot = null
+    this.chairs = []
+    this.deskTops = []
 
     this.myPlayer = this.add.myPlayer(data.spawn?.x ?? 705, data.spawn?.y ?? 500, 'adam', this.network.mySessionId)
     this.playerSelector = new PlayerSelector(this, 0, 0, 16, 16)
@@ -116,10 +164,14 @@ export default class Game extends Phaser.Scene {
     this.computerMap.clear()
     this.whiteboardMap.clear()
     const items = data.office ? this.createStudioOffice(data.office) : this.createTiledOffice(data.mapId)
+    for (const chair of this.chairs) if (!facesDesk(chair, this.deskTops)) chair.deskId = undefined
+    const desks = this.chairs.filter((c) => c.deskId)
+    this.deskPlates = new DeskPlates(this, desks)
+    this.markSpot = addSpotMarker(this)
+    store.dispatch(setDesksHere(desks.map((c) => c.deskId!)))
 
     this.otherPlayers = this.physics.add.group({ classType: OtherPlayer })
 
-    this.cameras.main.zoom = 1.5
     this.cameras.main.startFollow(this.myPlayer, true)
 
     this.physics.add.overlap(
@@ -139,7 +191,21 @@ export default class Game extends Phaser.Scene {
       const player = this.playerAtPointer(pointer)
       if (player) phaserEvents.emit(Event.PIN_PLAYER_CARD, player.playerId, pointer.x, pointer.y)
       else phaserEvents.emit(Event.UNPIN_PLAYER_CARD)
+      this.clicking = !player && pointer.leftButtonDown()
     })
+    // Walking starts when the button or finger comes up, so a pinch does not send you off.
+    this.input.on('pointerup', (pointer: Phaser.Input.Pointer) => {
+      const spot = this.clicking && pointer.getDistance() < CLICK_SLOP ? this.spotAt(pointer) : null
+      this.clicking = false
+      if (spot) this.walkToSpot(spot)
+    })
+
+    this.input.on('wheel', (pointer: Phaser.Input.Pointer, _over: unknown, _dx: number, dy: number) => {
+      // A pinch on a trackpad arrives as small scrolls with Ctrl held.
+      this.scrollZoom((pointer.event as WheelEvent).ctrlKey ? dy * 5 : dy)
+    })
+    // The second finger of a pinch.
+    if (this.input.manager.pointersTotal < 3) this.input.addPointer(1)
 
     // register network event listeners
     phaserEvents.on(Event.MY_PLAYER_STATUS_CHANGE, this.handleMyStatusChange, this)
@@ -182,6 +248,7 @@ export default class Game extends Phaser.Scene {
       const item = this.addObjectFromTiled(chairs, chairObj, 'chairs', 'chair') as Chair
       // custom properties[0] is the object direction specified in Tiled
       item.itemDirection = chairObj.properties[0].value
+      item.deskId = `${templateById(mapId).id}:${Math.round(chairObj.x!)},${Math.round(chairObj.y!)}`
       this.addSeat(item)
     })
 
@@ -194,6 +261,7 @@ export default class Game extends Phaser.Scene {
       const id = `${i}`
       item.id = id
       this.computerMap.set(id, item)
+      this.deskTops.push({ x: obj.x!, y: obj.y! - obj.height!, w: obj.width!, h: obj.height! })
     })
 
     // import whiteboards objects from Tiled map to Phaser
@@ -254,16 +322,18 @@ export default class Game extends Phaser.Scene {
     const whiteboardNumber = numbers('whiteboard')
 
     for (const s of office.sprites) {
+      const { width: w, height: h } = this.textures.getFrame('studio', s.frame)
+      if (s.as === 'computer' || s.frame.startsWith('desk-')) this.deskTops.push({ x: s.x, y: s.y, w, h })
       if (!s.as) {
         this.add.image(s.x, s.y, 'studio', s.frame).setOrigin(0).setDepth(s.depth)
         continue
       }
-      const frame = this.textures.getFrame('studio', s.frame)
       const make = <T extends Item>(group: Phaser.Physics.Arcade.StaticGroup) =>
-        group.get(s.x + frame.width / 2, s.y + frame.height / 2, 'studio', s.frame).setDepth(s.depth) as T
+        group.get(s.x + w / 2, s.y + h / 2, 'studio', s.frame).setDepth(s.depth) as T
       if (s.as === 'seat') {
         const chair = make<Chair>(chairs)
         chair.itemDirection = s.dir
+        chair.deskId = `team:${s.objectId}`
         this.addSeat(chair)
       } else if (s.as === 'computer') {
         const computer = make<Computer>(computers)
@@ -288,6 +358,7 @@ export default class Game extends Phaser.Scene {
     const seat = chair.seatBox()
     this.seats.add(this.add.zone(seat.x + seat.w / 2, seat.y + seat.h / 2, seat.w, seat.h))
     this.solids.push(seat)
+    this.chairs.push(chair)
   }
 
   private handleItemSelectorOverlap(playerSelector, selectionItem) {
@@ -376,6 +447,7 @@ export default class Game extends Phaser.Scene {
     if (!target) return
     // The route starts beside the seat, not in it.
     this.myPlayer.standUp(this.playerSelector as PlayerSelector, this.network)
+    this.walkSpot = null
     this.walkTarget = { id, seenAt: { x: target.x, y: target.y }, retried: false }
     store.dispatch(setWalkingToId(id))
     this.planWalk(target)
@@ -385,9 +457,80 @@ export default class Game extends Phaser.Scene {
     this.myPlayer.cancelWalk()
   }
 
+  private grid() {
+    return (this.walkGrid ??= buildWalkGrid(this.mapSize.w, this.mapSize.h, this.solids))
+  }
+
+  // What a click here would walk to: a seat, or the floor tile. Null on walls and furniture.
+  private spotAt(pointer: Phaser.Input.Pointer): Spot | null {
+    if (!store.getState().user.loggedIn) return null
+    // The office can move under a pointer that stays still.
+    pointer.updateWorldPoint(this.cameras.main)
+    const { worldX: x, worldY: y } = pointer
+    const chair = this.chairs.find((c) => Math.abs(x - c.x) <= TILE / 2 && y >= c.y - 14 && y <= c.y + 30)
+    if (chair) return chair === this.myPlayer.seat ? null : seatSpot(chair)
+    const tile = { x: Math.floor(x / TILE) * TILE, y: Math.floor(y / TILE) * TILE }
+    if (x < 0 || y < 0 || x >= this.mapSize.w || y >= this.mapSize.h) return null
+    const to = standingSpot(this.grid(), tile)
+    return to && { mark: { x: tile.x + TILE / 2, y: tile.y + TILE / 2 }, to }
+  }
+
+  private walkToSpot(spot: Spot) {
+    this.myPlayer.standUp(this.playerSelector as PlayerSelector, this.network)
+    this.finishWalk()
+    this.walkSpot = { ...spot, retried: false }
+    this.planSpotWalk()
+  }
+
+  private planSpotWalk() {
+    const { to, chair } = this.walkSpot!
+    const path = (chair ? findPathBeside : findPathTo)(this.grid(), this.myPlayer, to)
+    if (!path) {
+      this.myPlayer.cancelWalk()
+      this.walkSpot = null
+      store.dispatch(addToast({ type: 'info', message: 'There is no way to walk there' }))
+      return
+    }
+    this.myPlayer.startWalk(path, (end) => {
+      if (end === 'blocked' && this.walkSpot && !this.walkSpot.retried) {
+        this.walkSpot.retried = true
+        this.planSpotWalk()
+        return
+      }
+      this.walkSpot = null
+      const taken = chair && [...this.otherPlayerMap.values()].some((p) => isSeated(p, chair))
+      if (end === 'arrived' && chair && !taken) this.myPlayer.sitOn(chair, this.playerSelector as PlayerSelector, this.network)
+    })
+  }
+
+  walkToMyDesk() {
+    const { myDesk } = store.getState().desk
+    const chair = this.chairs.find((c) => c.deskId && c.deskId === myDesk)
+    if (chair && chair !== this.myPlayer.seat) this.walkToSpot(seatSpot(chair))
+  }
+
+  // Where to put something over my head, in pixels from the corner of the office on screen.
+  overMyHead(): Point {
+    const { worldView, zoom } = this.cameras.main
+    return { x: (this.myPlayer.x - worldView.x) * zoom, y: (this.myPlayer.overheadTop() - worldView.y) * zoom }
+  }
+
+  private updateDesks() {
+    const { owners, myDesk, seat } = store.getState().desk
+    this.deskPlates.update(owners, myDesk, [this.myPlayer, ...this.otherPlayerMap.values()])
+    const sitting = this.myPlayer.seat?.deskId ?? null
+    if (sitting !== seat) store.dispatch(setDeskSeat(sitting))
+  }
+
+  // The square under the pointer, or where I am walking to. Fingers have no pointer to show.
+  private updateMarker() {
+    const pointer = this.input.activePointer
+    const over = !this.hoveredPlayerId && this.input.isOver && !pointer.wasTouch ? this.spotAt(pointer) : null
+    this.markSpot((over ?? this.walkSpot)?.mark ?? null)
+  }
+
   private planWalk(target: OtherPlayer) {
-    this.walkGrid ??= buildWalkGrid(this.mapSize.w, this.mapSize.h, this.solids)
-    const path = findPathBeside(this.walkGrid, this.myPlayer, target)
+    const path = findPathBeside(this.grid(), this.myPlayer, target)
     if (!path) {
       this.finishWalk()
       store.dispatch(addToast({ type: 'info', message: 'There is no way to walk there' }))
@@ -495,13 +638,63 @@ export default class Game extends Phaser.Scene {
     otherPlayer?.updateDialogBubble(content)
   }
 
+  // Moves in (1) or out (-1) by one level.
+  zoomBy(step: 1 | -1) {
+    const next = ZOOM_LEVELS[ZOOM_LEVELS.indexOf(store.getState().user.officeZoom) + step]
+    if (!next) return
+    store.dispatch(setOfficeZoom(next))
+    saveZoom(next)
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) this.cameras.main.setZoom(next)
+    else this.cameras.main.zoomTo(next, 180, 'Sine.easeOut', true)
+  }
+
+  private scrollZoom(delta: number) {
+    const { wheel } = this
+    const now = Date.now()
+    if (now - wheel.at < WHEEL_PAUSE_MS) return
+    // Turning the other way starts over.
+    wheel.sum = wheel.sum * delta < 0 ? delta : wheel.sum + delta
+    if (Math.abs(wheel.sum) < WHEEL_STEP) return
+    this.zoomBy(wheel.sum < 0 ? 1 : -1)
+    wheel.sum = 0
+    wheel.at = now
+  }
+
+  private updateView() {
+    const { pointer1, pointer2 } = this.input
+    if (pointer1.isDown && pointer2.isDown) {
+      const apart = Phaser.Math.Distance.BetweenPoints(pointer1, pointer2)
+      this.pinchFrom ??= apart
+      if (apart > this.pinchFrom * PINCH_STEP || apart < this.pinchFrom / PINCH_STEP) {
+        this.zoomBy(apart > this.pinchFrom ? 1 : -1)
+        this.pinchFrom = apart
+      }
+      this.clicking = false
+    } else {
+      this.pinchFrom = null
+    }
+
+    const camera = this.cameras.main
+    const { zoom, displayWidth: w, displayHeight: h } = camera
+    if (zoom === this.view.zoom && w === this.view.w && h === this.view.h) return
+    if (zoom !== this.view.zoom) this.events.emit(ZOOM_CHANGED)
+    this.view = { zoom, w, h }
+    // The view stops near the walls. An office smaller than the screen sits in the middle.
+    const boundsW = Math.max(w, this.mapSize.w + (EDGE_ROOM * 2) / zoom)
+    const boundsH = Math.max(h, this.mapSize.h + (EDGE_ROOM * 2) / zoom)
+    camera.setBounds((this.mapSize.w - boundsW) / 2, (this.mapSize.h - boundsH) / 2, boundsW, boundsH)
+  }
+
   update(t: number, dt: number) {
     if (this.myPlayer && this.network) {
+      this.updateView()
       this.playerSelector.update(this.myPlayer, this.cursors)
       this.updateWalkTarget()
       this.myPlayer.update(this.playerSelector, this.cursors, this.keyE, this.keyR, this.network)
       this.updateZoneDetection()
       this.updateHoverDetection()
+      this.updateMarker()
+      this.updateDesks()
       this.updateNearbyPlayer()
       // A call starts within range and stays up until someone presses Cut call.
       for (const player of this.otherPlayerMap.values()) {

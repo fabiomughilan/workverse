@@ -4,6 +4,7 @@ import { BackgroundMode } from '../../../types/BackgroundMode'
 import { PlayerStatus } from '../../../types/PlayerStatus'
 import { IStatusNote } from '../../../types/IOfficeState'
 import { NO_NOTE } from '../utils/status'
+import { savedZoom } from '../utils/zoom'
 
 import phaserGame from '../PhaserGame'
 import Bootstrap from '../scenes/Bootstrap'
@@ -35,6 +36,9 @@ export const userSlice = createSlice({
     myStatusNote: NO_NOTE as IStatusNote,
     myJobTitle: '',
     savedProfile: null as SavedProfile | null,
+    // The character I am in the office.
+    myCharacter: '',
+    officeZoom: savedZoom(),
     currentZone: null as { id: string; label: string } | null,
     playerStatusMap: {} as Record<string, string>,
     playerStatusNoteMap: {} as Record<string, IStatusNote>,
@@ -87,6 +91,12 @@ export const userSlice = createSlice({
     setSavedProfile: (state, action: PayloadAction<SavedProfile | null>) => {
       state.savedProfile = action.payload
     },
+    setMyCharacter: (state, action: PayloadAction<string>) => {
+      state.myCharacter = action.payload
+    },
+    setOfficeZoom: (state, action: PayloadAction<number>) => {
+      state.officeZoom = action.payload
+    },
     setCurrentZone: (state, action: PayloadAction<{ id: string; label: string } | null>) => {
       state.currentZone = action.payload
     },
@@ -130,6 +140,8 @@ export const {
   setMyStatus,
   setMyJobTitle,
   setSavedProfile,
+  setMyCharacter,
+  setOfficeZoom,
   setCurrentZone,
   setPlayerStatus,
   setPlayerStatusNote,

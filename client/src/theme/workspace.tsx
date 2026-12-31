@@ -8,6 +8,10 @@ import '@fontsource-variable/geist'
 export const ws = {
   night: '#1b3240',
   nightDeep: '#17242c',
+  // Around the page: the sidebar and the edge.
+  frame: '#0f1619',
+  frameHover: '#1a2529',
+  frameHigh: '#263338',
   lawn: '#d9eed9',
   paper: '#ffffff',
   mist: '#eef7ec',

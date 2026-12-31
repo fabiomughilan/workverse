@@ -23,7 +23,7 @@ export default class OtherPlayer extends Player {
   ) {
     super(scene, x, y, texture, id, frame)
     this.targetPosition = [x, y]
-    this.playerName.setText(name)
+    this.setNameText(name)
     this.playContainerBody = this.playerContainer.body as Phaser.Physics.Arcade.Body
   }
 
@@ -62,7 +62,7 @@ export default class OtherPlayer extends Player {
   updateOtherPlayer(field: string, value: number | string | boolean | IStatusNote) {
     switch (field) {
       case 'name':
-        if (typeof value === 'string') this.playerName.setText(value)
+        if (typeof value === 'string') this.setNameText(value)
         break
       case 'x':
         if (typeof value === 'number') this.targetPosition[0] = value

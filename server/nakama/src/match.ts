@@ -2,6 +2,7 @@
 
 import { readMembership } from './teams'
 import { DEFAULT_MAP_ID, isMapId } from './maps'
+import { changeDesk, Desks, isDeskId, readDesks } from './desks'
 
 // Movement reaches the room as one snapshot per tick (10 ticks per second).
 const MATCH_TICK_RATE = 10
@@ -30,10 +31,14 @@ export const OpCode = {
   UPDATE_JOB_TITLE: 13,
   // Client sends { to }. The server answers both people with { from, to, blocked }.
   WAVE: 14,
+  // Client sends { deskId }, or null to give up the desk they have. The server answers with DESKS.
+  CLAIM_DESK: 15,
   // Server → Client only
   FULL_STATE: 50,
   // Positions of every player that moved since the last tick: { players: [{ sessionId, x, y, anim }] }
   SNAPSHOT: 60,
+  // Who has which desk: { desks: { [deskId]: { userId, name } } }
+  DESKS: 61,
   PLAYER_ADDED: 51,
   PLAYER_REMOVED: 52,
   PLAYER_UPDATED: 53,
@@ -70,6 +75,8 @@ const MAX_WHITEBOARDS = 8
 const STATUS_TEXT_MAX = 60
 // One wave per person every two seconds.
 const WAVE_GAP_TICKS = 2 * MATCH_TICK_RATE
+// A desk change is saved to the database, so a double click counts once.
+const DESK_GAP_TICKS = MATCH_TICK_RATE / 2
 
 export interface MatchState {
   teamId: string
@@ -88,6 +95,8 @@ export interface MatchState {
   // Needed to send a message to one person.
   presences: Record<string, nkruntime.Presence>
   lastWaveTick: Record<string, number>
+  desks: Desks
+  lastDeskTick: Record<string, number>
 }
 
 function generateRoomId(): string {
@@ -115,7 +124,7 @@ export const matchInit: nkruntime.MatchInitFunction<MatchState> = (_ctx, _logger
   const whiteboards: Record<string, WhiteboardState> = {}
   for (let i = 0; i < MAX_WHITEBOARDS; i++) whiteboards[String(i)] = { roomId: generateRoomId(), connectedUser: [] }
 
-  const state: MatchState = { teamId: teamId, players: {}, computers: computers, whiteboards: whiteboards, chatMessages: [], name: name, description: description, password: password, isPublic: isPublic, mapId: mapId, emptyTicks: 0, moved: {}, presences: {}, lastWaveTick: {} }
+  const state: MatchState = { teamId: teamId, players: {}, computers: computers, whiteboards: whiteboards, chatMessages: [], name: name, description: description, password: password, isPublic: isPublic, mapId: mapId, emptyTicks: 0, moved: {}, presences: {}, lastWaveTick: {}, desks: {}, lastDeskTick: {} }
   const label = JSON.stringify({ name: name, description: description, hasPassword: !!password, public: isPublic, teamId: teamId, mapId: mapId })
   return { state: state, tickRate: MATCH_TICK_RATE, label: label }
 }
@@ -135,7 +144,9 @@ export const matchJoinAttempt: nkruntime.MatchJoinAttemptFunction<MatchState> = 
   return { state: state, accept: true }
 }
 
-export const matchJoin: nkruntime.MatchJoinFunction<MatchState> = (_ctx, _logger, _nk, dispatcher, _tick, state, presences) => {
+export const matchJoin: nkruntime.MatchJoinFunction<MatchState> = (_ctx, logger, nk, dispatcher, _tick, state, presences) => {
+  // Read again each time, as desks are also claimed in the team's other rooms.
+  try { state.desks = readDesks(nk, state.teamId) } catch (e) { logger.error(`Could not read desks: ${e}`) }
   for (const p of presences) {
     state.presences[p.sessionId] = p
     state.players[p.sessionId] = {
@@ -146,7 +157,7 @@ export const matchJoin: nkruntime.MatchJoinFunction<MatchState> = (_ctx, _logger
     send(dispatcher, OpCode.SEND_ROOM_DATA, { id: p.sessionId, name: state.name, description: state.description }, [p])
     send(dispatcher, OpCode.FULL_STATE, {
       players: state.players, computers: state.computers,
-      whiteboards: state.whiteboards, chatMessages: state.chatMessages,
+      whiteboards: state.whiteboards, chatMessages: state.chatMessages, desks: state.desks,
       mySessionId: p.sessionId,
     }, [p])
     send(dispatcher, OpCode.PLAYER_ADDED, { sessionId: p.sessionId, player: state.players[p.sessionId] })
@@ -159,6 +170,7 @@ export const matchLeave: nkruntime.MatchLeaveFunction<MatchState> = (_ctx, _logg
     delete state.players[p.sessionId]
     delete state.presences[p.sessionId]
     delete state.lastWaveTick[p.sessionId]
+    delete state.lastDeskTick[p.sessionId]
     for (const comp of Object.values(state.computers)) comp.connectedUser = comp.connectedUser.filter(id => id !== p.sessionId)
     for (const wb of Object.values(state.whiteboards)) wb.connectedUser = wb.connectedUser.filter(id => id !== p.sessionId)
     send(dispatcher, OpCode.PLAYER_REMOVED, { sessionId: p.sessionId })
@@ -190,7 +202,7 @@ function matchDataText(data: unknown): string {
   return out
 }
 
-export const matchLoop: nkruntime.MatchLoopFunction<MatchState> = (_ctx, _logger, _nk, dispatcher, tick, state, messages) => {
+export const matchLoop: nkruntime.MatchLoopFunction<MatchState> = (_ctx, logger, nk, dispatcher, tick, state, messages) => {
   for (const msg of messages) {
     const sid = msg.sender.sessionId
     let data: any = {}
@@ -213,6 +225,11 @@ export const matchLoop: nkruntime.MatchLoopFunction<MatchState> = (_ctx, _logger
         if (!p || !data.name) break
         p.name = data.name
         send(dispatcher, OpCode.PLAYER_UPDATED, { sessionId: sid, field: 'name', value: data.name })
+        const desk = Object.values(state.desks).find((d) => d.userId === p.userId)
+        if (desk && desk.name !== data.name) {
+          desk.name = data.name
+          send(dispatcher, OpCode.DESKS, { desks: state.desks })
+        }
         break
       }
       case OpCode.UPDATE_STATUS: {
@@ -239,6 +256,17 @@ export const matchLoop: nkruntime.MatchLoopFunction<MatchState> = (_ctx, _logger
         state.lastWaveTick[sid] = tick
         const blocked = target.status === 'dnd'
         send(dispatcher, OpCode.WAVE, { from: sid, to: data.to, blocked: blocked }, blocked ? [senderPresence] : [senderPresence, targetPresence])
+        break
+      }
+      case OpCode.CLAIM_DESK: {
+        const p = state.players[sid]
+        if (!p || (data.deskId !== null && !isDeskId(data.deskId))) break
+        const last = state.lastDeskTick[sid]
+        if (last !== undefined && tick - last < DESK_GAP_TICKS) break
+        state.lastDeskTick[sid] = tick
+        // An error here would close the office for everyone in it.
+        try { state.desks = changeDesk(nk, state.teamId, p.userId, data.deskId) } catch (e) { logger.error(`Could not save a desk: ${e}`) }
+        send(dispatcher, OpCode.DESKS, { desks: state.desks })
         break
       }
       case OpCode.UPDATE_JOB_TITLE: {

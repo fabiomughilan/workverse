@@ -11,6 +11,7 @@ import Whiteboard from '../items/Whiteboard'
 import { phaserEvents, Event } from '../events/EventCenter'
 import store from '../stores'
 import { pushPlayerJoinedMessage } from '../stores/ChatStore'
+import { setMyCharacter } from '../stores/UserStore'
 import { ItemType } from '../../../types/Items'
 import { NavKeys } from '../../../types/KeyboardState'
 import { JoystickMovement } from '../components/Joystick'
@@ -55,14 +56,17 @@ export default class MyPlayer extends Player {
   }
 
   setPlayerName(name: string) {
-    this.playerName.setText(name)
+    this.setNameText(name)
     phaserEvents.emit(Event.MY_PLAYER_NAME_CHANGE, name)
     store.dispatch(pushPlayerJoinedMessage(name))
   }
 
+  // Changes how I look, in the pose I am in, so it also works while seated.
   setPlayerTexture(texture: string) {
     this.playerTexture = texture
-    this.anims.play(`${this.playerTexture}_idle_down`, true)
+    const [, ...pose] = this.anims.currentAnim!.key.split('_')
+    this.anims.play([texture, ...pose].join('_'), true)
+    store.dispatch(setMyCharacter(texture))
     phaserEvents.emit(Event.MY_PLAYER_TEXTURE_CHANGE, this.x, this.y, this.anims.currentAnim!.key)
   }
 
@@ -177,40 +181,7 @@ export default class MyPlayer extends Player {
       case PlayerBehavior.IDLE: {
         const chairItem = playerSelector.selectedChair
         if (Phaser.Input.Keyboard.JustDown(keyE) && chairItem) {
-          this.stoodAt = { x: this.x, y: this.y }
-          this.setSolid(false)
-          this.scene.time.addEvent({
-            delay: 10,
-            callback: () => {
-              this.setVelocity(0, 0)
-              if (chairItem.itemDirection) {
-                this.setPosition(
-                  chairItem.x + sittingShiftData[chairItem.itemDirection][0],
-                  chairItem.y + sittingShiftData[chairItem.itemDirection][1]
-                ).setDepth(chairItem.depth + sittingShiftData[chairItem.itemDirection][2])
-                this.playContainerBody.setVelocity(0, 0)
-                this.playerContainer.setPosition(
-                  chairItem.x + sittingShiftData[chairItem.itemDirection][0],
-                  chairItem.y + sittingShiftData[chairItem.itemDirection][1] - 30
-                )
-              }
-              this.play(`${this.playerTexture}_sit_${chairItem.itemDirection}`, true)
-              if (chairItem.itemDirection === 'up') {
-                playerSelector.setPosition(this.x, this.y - this.height)
-              } else {
-                playerSelector.setPosition(0, 0)
-              }
-              network.updatePlayer(this.x, this.y, this.anims.currentAnim!.key)
-            },
-            loop: false,
-          })
-          playerSelector.selectedItem?.clearDialogBox()
-          playerSelector.selectedItem = undefined
-          playerSelector.selectedChair = undefined
-          chairItem.clearDialogBox()
-          chairItem.setDialogBox('Press E to leave')
-          this.chairOnSit = chairItem
-          this.playerBehavior = PlayerBehavior.SITTING
+          this.sitOn(chairItem, playerSelector, network)
           return
         }
 
@@ -291,6 +262,48 @@ export default class MyPlayer extends Player {
         }
         break
     }
+  }
+
+  // The chair I am sitting on.
+  get seat(): Chair | undefined {
+    return this.playerBehavior === PlayerBehavior.SITTING ? this.chairOnSit : undefined
+  }
+
+  sitOn(chair: Chair, playerSelector: PlayerSelector, network: Network) {
+    this.stoodAt = { x: this.x, y: this.y }
+    this.setSolid(false)
+    this.scene.time.addEvent({
+      delay: 10,
+      callback: () => {
+        this.setVelocity(0, 0)
+        if (chair.itemDirection) {
+          this.setPosition(
+            chair.x + sittingShiftData[chair.itemDirection][0],
+            chair.y + sittingShiftData[chair.itemDirection][1]
+          ).setDepth(chair.depth + sittingShiftData[chair.itemDirection][2])
+          this.playContainerBody.setVelocity(0, 0)
+          this.playerContainer.setPosition(
+            chair.x + sittingShiftData[chair.itemDirection][0],
+            chair.y + sittingShiftData[chair.itemDirection][1] - 30
+          )
+        }
+        this.play(`${this.playerTexture}_sit_${chair.itemDirection}`, true)
+        if (chair.itemDirection === 'up') {
+          playerSelector.setPosition(this.x, this.y - this.height)
+        } else {
+          playerSelector.setPosition(0, 0)
+        }
+        network.updatePlayer(this.x, this.y, this.anims.currentAnim!.key)
+      },
+      loop: false,
+    })
+    playerSelector.selectedItem?.clearDialogBox()
+    playerSelector.selectedItem = undefined
+    playerSelector.selectedChair = undefined
+    chair.clearDialogBox()
+    chair.setDialogBox('Press E to leave')
+    this.chairOnSit = chair
+    this.playerBehavior = PlayerBehavior.SITTING
   }
 
   standUp(playerSelector: PlayerSelector, network: Network) {

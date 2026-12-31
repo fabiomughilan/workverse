@@ -29,6 +29,7 @@ import { setSessionId, setPlayerNameMap, removePlayerNameMap, setMyStatus, setMy
 import { setLobbyJoined, setJoinedRoomData, setAvailableRooms } from '../stores/RoomStore'
 import { pushChatMessage, pushPlayerJoinedMessage, pushPlayerLeftMessage } from '../stores/ChatStore'
 import { addToast } from '../stores/ToastStore'
+import { DeskOwners, setDeskOwners } from '../stores/DeskStore'
 import { sanitizeId } from '../util'
 import { setWhiteboardUrls } from '../stores/WhiteboardStore'
 import type { MeetingItem } from '../utils/meetings'
@@ -89,12 +90,15 @@ const OpCode = {
   UPDATE_JOB_TITLE: 13,
   // Sent with { to }; the server answers both people with { from, to, blocked }.
   WAVE: 14,
+  // Sent with { deskId }, or null to give up the desk; the server answers everyone with DESKS.
+  CLAIM_DESK: 15,
   FULL_STATE: 50,
   PLAYER_ADDED: 51,
   PLAYER_REMOVED: 52,
   PLAYER_UPDATED: 53,
   // Positions of every player that moved since the last server tick
   SNAPSHOT: 60,
+  DESKS: 61,
   COMPUTER_USER_ADDED: 54,
   COMPUTER_USER_REMOVED: 55,
   WHITEBOARD_USER_ADDED: 56,
@@ -539,6 +543,7 @@ export default class Network {
         }
 
         for (const msg of state.chatMessages) store.dispatch(pushChatMessage(msg))
+        this.setDesks(state.desks ?? null)
         break
       }
 
@@ -629,6 +634,13 @@ export default class Network {
         if (streamUserId) this.webRTC?.hangUpFrom(streamUserId)
         break
       }
+      case OpCode.DESKS: {
+        const before = store.getState().desk.myDesk
+        this.setDesks(data.desks)
+        const mine = store.getState().desk.myDesk
+        if (mine !== before) store.dispatch(addToast({ type: 'info', message: mine ? 'This is your desk now' : 'You gave up your desk' }))
+        break
+      }
       case OpCode.WAVE: {
         const { from, to, blocked } = data as { from: string; to: string; blocked: boolean }
         if (from !== this.matchSessionId) {
@@ -645,6 +657,15 @@ export default class Network {
         break
       }
     }
+  }
+
+  private setDesks(owners: DeskOwners | null) {
+    store.dispatch(setDeskOwners({ owners, myUserId: this.mySessionId }))
+  }
+
+  // Null gives up the desk I have.
+  claimDesk(deskId: string | null) {
+    this.send(OpCode.CLAIM_DESK, { deskId })
   }
 
   private send(opCode: number, data: unknown = {}) {

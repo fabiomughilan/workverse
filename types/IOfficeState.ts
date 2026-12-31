@@ -37,4 +37,6 @@ export interface IOfficeState {
   computers: Record<string, IComputer>
   whiteboards: Record<string, IWhiteboard>
   chatMessages: IChatMessage[]
+  // Who has which desk. A server from before desks could be claimed does not send it.
+  desks?: Record<string, { userId: string; name: string }>
 }

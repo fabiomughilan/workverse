@@ -283,6 +283,52 @@ var rpcResetInviteCode = (ctx, _logger, nk, payload) => {
   return JSON.stringify(updated);
 };
 
+// src/desks.ts
+var DESK_COLLECTION = "team_desks";
+var DESK_ID = /^[a-z_]{1,30}:\d{1,6}(,\d{1,6})?$/;
+var SAVE_TRIES = 3;
+function isDeskId(v) {
+  return typeof v === "string" && DESK_ID.test(v);
+}
+function readRecord(nk, teamId) {
+  var _a;
+  const res = nk.storageRead([{ collection: DESK_COLLECTION, key: teamId, userId: SYSTEM_USER }]);
+  return res && res.length > 0 ? { desks: (_a = res[0].value.desks) != null ? _a : {}, version: res[0].version } : { desks: {}, version: "*" };
+}
+function withOwners(nk, teamId, desks) {
+  const userIds = Object.values(desks);
+  if (!userIds.length) return {};
+  const members = nk.storageRead(userIds.map((id) => ({ collection: TEAM_MEMBER_COLLECTION, key: memberKey(teamId, id), userId: SYSTEM_USER })));
+  const profiles = nk.storageRead(userIds.map((id) => ({ collection: PROFILE_COLLECTION, key: PROFILE_KEY, userId: id })));
+  const out = {};
+  for (const deskId of Object.keys(desks)) {
+    const userId = desks[deskId];
+    if (!members.some((m) => m.value.userId === userId)) continue;
+    const profile = profiles.find((p) => p.userId === userId);
+    out[deskId] = { userId, name: (profile == null ? void 0 : profile.value.name) || "Someone" };
+  }
+  return out;
+}
+function readDesks(nk, teamId) {
+  return withOwners(nk, teamId, readRecord(nk, teamId).desks);
+}
+function changeDesk(nk, teamId, userId, deskId) {
+  for (let attempt = 1; ; attempt++) {
+    const { desks, version } = readRecord(nk, teamId);
+    const current = withOwners(nk, teamId, desks);
+    if (deskId && current[deskId]) return current;
+    const next = {};
+    for (const id of Object.keys(current)) if (current[id].userId !== userId) next[id] = current[id].userId;
+    if (deskId) next[deskId] = userId;
+    try {
+      nk.storageWrite([{ collection: DESK_COLLECTION, key: teamId, userId: SYSTEM_USER, value: { desks: next }, version, permissionRead: 0, permissionWrite: 0 }]);
+      return withOwners(nk, teamId, next);
+    } catch (e) {
+      if (attempt === SAVE_TRIES) throw e;
+    }
+  }
+}
+
 // src/match.ts
 var MATCH_TICK_RATE = 10;
 var PUBLIC_CLOSE_AFTER_TICKS = 30 * MATCH_TICK_RATE;
@@ -305,10 +351,14 @@ var OpCode = {
   UPDATE_JOB_TITLE: 13,
   // Client sends { to }. The server answers both people with { from, to, blocked }.
   WAVE: 14,
+  // Client sends { deskId }, or null to give up the desk they have. The server answers with DESKS.
+  CLAIM_DESK: 15,
   // Server → Client only
   FULL_STATE: 50,
   // Positions of every player that moved since the last tick: { players: [{ sessionId, x, y, anim }] }
   SNAPSHOT: 60,
+  // Who has which desk: { desks: { [deskId]: { userId, name } } }
+  DESKS: 61,
   PLAYER_ADDED: 51,
   PLAYER_REMOVED: 52,
   PLAYER_UPDATED: 53,
@@ -322,6 +372,7 @@ var MAX_COMPUTERS = 32;
 var MAX_WHITEBOARDS = 8;
 var STATUS_TEXT_MAX = 60;
 var WAVE_GAP_TICKS = 2 * MATCH_TICK_RATE;
+var DESK_GAP_TICKS = MATCH_TICK_RATE / 2;
 function generateRoomId() {
   const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
   let r = "";
@@ -343,7 +394,7 @@ var matchInit = (_ctx, _logger, _nk, params) => {
   for (let i = 0; i < MAX_COMPUTERS; i++) computers[String(i)] = { connectedUser: [] };
   const whiteboards = {};
   for (let i = 0; i < MAX_WHITEBOARDS; i++) whiteboards[String(i)] = { roomId: generateRoomId(), connectedUser: [] };
-  const state = { teamId, players: {}, computers, whiteboards, chatMessages: [], name, description, password, isPublic, mapId, emptyTicks: 0, moved: {}, presences: {}, lastWaveTick: {} };
+  const state = { teamId, players: {}, computers, whiteboards, chatMessages: [], name, description, password, isPublic, mapId, emptyTicks: 0, moved: {}, presences: {}, lastWaveTick: {}, desks: {}, lastDeskTick: {} };
   const label = JSON.stringify({ name, description, hasPassword: !!password, public: isPublic, teamId, mapId });
   return { state, tickRate: MATCH_TICK_RATE, label };
 };
@@ -361,7 +412,12 @@ var matchJoinAttempt = (_ctx, _logger, nk, _dispatcher, _tick, state, presence, 
   }
   return { state, accept: true };
 };
-var matchJoin = (_ctx, _logger, _nk, dispatcher, _tick, state, presences) => {
+var matchJoin = (_ctx, logger, nk, dispatcher, _tick, state, presences) => {
+  try {
+    state.desks = readDesks(nk, state.teamId);
+  } catch (e) {
+    logger.error(`Could not read desks: ${e}`);
+  }
   for (const p of presences) {
     state.presences[p.sessionId] = p;
     state.players[p.sessionId] = {
@@ -382,6 +438,7 @@ var matchJoin = (_ctx, _logger, _nk, dispatcher, _tick, state, presences) => {
       computers: state.computers,
       whiteboards: state.whiteboards,
       chatMessages: state.chatMessages,
+      desks: state.desks,
       mySessionId: p.sessionId
     }, [p]);
     send(dispatcher, OpCode.PLAYER_ADDED, { sessionId: p.sessionId, player: state.players[p.sessionId] });
@@ -393,6 +450,7 @@ var matchLeave = (_ctx, _logger, _nk, dispatcher, _tick, state, presences) => {
     delete state.players[p.sessionId];
     delete state.presences[p.sessionId];
     delete state.lastWaveTick[p.sessionId];
+    delete state.lastDeskTick[p.sessionId];
     for (const comp of Object.values(state.computers)) comp.connectedUser = comp.connectedUser.filter((id) => id !== p.sessionId);
     for (const wb of Object.values(state.whiteboards)) wb.connectedUser = wb.connectedUser.filter((id) => id !== p.sessionId);
     send(dispatcher, OpCode.PLAYER_REMOVED, { sessionId: p.sessionId });
@@ -420,7 +478,7 @@ function matchDataText(data) {
   }
   return out;
 }
-var matchLoop = (_ctx, _logger, _nk, dispatcher, tick, state, messages) => {
+var matchLoop = (_ctx, logger, nk, dispatcher, tick, state, messages) => {
   var _a, _b;
   for (const msg of messages) {
     const sid = msg.sender.sessionId;
@@ -446,6 +504,11 @@ var matchLoop = (_ctx, _logger, _nk, dispatcher, tick, state, messages) => {
         if (!p || !data.name) break;
         p.name = data.name;
         send(dispatcher, OpCode.PLAYER_UPDATED, { sessionId: sid, field: "name", value: data.name });
+        const desk = Object.values(state.desks).find((d) => d.userId === p.userId);
+        if (desk && desk.name !== data.name) {
+          desk.name = data.name;
+          send(dispatcher, OpCode.DESKS, { desks: state.desks });
+        }
         break;
       }
       case OpCode.UPDATE_STATUS: {
@@ -471,6 +534,20 @@ var matchLoop = (_ctx, _logger, _nk, dispatcher, tick, state, messages) => {
         state.lastWaveTick[sid] = tick;
         const blocked = target.status === "dnd";
         send(dispatcher, OpCode.WAVE, { from: sid, to: data.to, blocked }, blocked ? [senderPresence] : [senderPresence, targetPresence]);
+        break;
+      }
+      case OpCode.CLAIM_DESK: {
+        const p = state.players[sid];
+        if (!p || data.deskId !== null && !isDeskId(data.deskId)) break;
+        const last = state.lastDeskTick[sid];
+        if (last !== void 0 && tick - last < DESK_GAP_TICKS) break;
+        state.lastDeskTick[sid] = tick;
+        try {
+          state.desks = changeDesk(nk, state.teamId, p.userId, data.deskId);
+        } catch (e) {
+          logger.error(`Could not save a desk: ${e}`);
+        }
+        send(dispatcher, OpCode.DESKS, { desks: state.desks });
         break;
       }
       case OpCode.UPDATE_JOB_TITLE: {

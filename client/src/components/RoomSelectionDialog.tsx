@@ -331,7 +331,6 @@ function RoomSelectionInner({ officeContent }: { officeContent?: ReactNode }) {
           onSectionChange={go}
           teamName={currentTeam.name}
           unread={unread}
-          slim={inOffice}
           list={list}
           onSwitchTeam={() => network().clearCurrentTeam()}
           onSignOut={() => network().signOut()}
