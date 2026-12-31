@@ -9,11 +9,7 @@ import { ensureConversation, setActiveConversation, setMessagesOpen } from '../s
 import { sanitizeId } from '../util'
 
 const Prompt = styled.div`
-  position: fixed;
-  top: 16px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 900;
+  pointer-events: auto;
   display: flex;
   align-items: center;
   gap: 12px;

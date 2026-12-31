@@ -7,6 +7,7 @@ import { useAppDispatch, useAppSelector } from '../hooks'
 import phaserGame from '../PhaserGame'
 import Bootstrap from '../scenes/Bootstrap'
 import type { OfficePerson, TeamMember } from '../services/Network'
+import { plainText } from '../utils/formatting'
 import { Conversation, STARTER_CHANNELS, ensureConversation, roomKey, setActiveConversation } from '../stores/MessagesStore'
 import { Face, Panel, PHONE, ws } from '../theme/workspace'
 import { Contact, conversationsOfTeam, directMessageInfo, rememberContact } from '../utils/directMessages'
@@ -474,7 +475,7 @@ export default function HomePanel({ onGo, onSchedule, onJoinOffice, onJoinMeetin
                             <span className="soft small">{where(c, mine)}</span>
                             <span className="soft small when">{messageTime(last.createdAt, now)}</span>
                           </span>
-                          <span className="text">{last.text}</span>
+                          <span className="text">{plainText(last.text)}</span>
                         </span>
                         {c.unread > 0 && <span className="unread"><Unseen>Unread</Unseen></span>}
                       </button>

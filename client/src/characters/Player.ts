@@ -2,6 +2,7 @@ import Phaser from 'phaser'
 import { PlayerBehavior } from '../../../types/PlayerBehavior'
 import { PlayerStatus, STATUS_CONFIG } from '../../../types/PlayerStatus'
 import { IStatusNote } from '../../../types/IOfficeState'
+import { plainText } from '../utils/formatting'
 import { noteLabel } from '../utils/status'
 import { keepScreenSize } from '../utils/zoom'
 
@@ -132,8 +133,9 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
     this.arrangeOverhead()
   }
 
-  updateDialogBubble(content: string) {
+  updateDialogBubble(message: string) {
     this.clearDialogBubble()
+    const content = plainText(message)
 
     const isReaction = /^\p{Extended_Pictographic}\uFE0F?$/u.test(content)
 

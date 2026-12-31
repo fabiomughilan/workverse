@@ -2,6 +2,7 @@
 
 import { readMembership } from './teams'
 import { DEFAULT_MAP_ID, isMapId } from './maps'
+import { leaveMeeting, Meetings, updateMeeting } from './roomMeetings'
 import { changeDesk, Desks, isDeskId, readDesks } from './desks'
 
 // Movement reaches the room as one snapshot per tick (10 ticks per second).
@@ -33,12 +34,19 @@ export const OpCode = {
   WAVE: 14,
   // Client sends { deskId }, or null to give up the desk they have. The server answers with DESKS.
   CLAIM_DESK: 15,
+  // Client sends { roomId, mic, camera, screen, board } to join a meeting room's meeting or change what
+  // it shares there, or { roomId: null } to leave. The server answers everyone with MEETINGS.
+  MEETING: 16,
+  // Client sends { to } when it declines or cancels a call. Only that person gets DISCONNECT_STREAM.
+  END_CALL: 17,
   // Server → Client only
   FULL_STATE: 50,
   // Positions of every player that moved since the last tick: { players: [{ sessionId, x, y, anim }] }
   SNAPSHOT: 60,
   // Who has which desk: { desks: { [deskId]: { userId, name } } }
   DESKS: 61,
+  // The meetings going on now: { now, meetings: { [roomId]: Meeting } }
+  MEETINGS: 62,
   PLAYER_ADDED: 51,
   PLAYER_REMOVED: 52,
   PLAYER_UPDATED: 53,
@@ -97,6 +105,7 @@ export interface MatchState {
   lastWaveTick: Record<string, number>
   desks: Desks
   lastDeskTick: Record<string, number>
+  meetings: Meetings
 }
 
 function generateRoomId(): string {
@@ -108,6 +117,10 @@ function generateRoomId(): string {
 
 function send(dispatcher: nkruntime.MatchDispatcher, opCode: number, data: unknown, presences: nkruntime.Presence[] | null = null) {
   dispatcher.broadcastMessage(opCode, JSON.stringify(data), presences)
+}
+
+function sendMeetings(dispatcher: nkruntime.MatchDispatcher, state: MatchState) {
+  send(dispatcher, OpCode.MEETINGS, { now: Date.now(), meetings: state.meetings })
 }
 
 export const matchInit: nkruntime.MatchInitFunction<MatchState> = (_ctx, _logger, _nk, params) => {
@@ -124,7 +137,7 @@ export const matchInit: nkruntime.MatchInitFunction<MatchState> = (_ctx, _logger
   const whiteboards: Record<string, WhiteboardState> = {}
   for (let i = 0; i < MAX_WHITEBOARDS; i++) whiteboards[String(i)] = { roomId: generateRoomId(), connectedUser: [] }
 
-  const state: MatchState = { teamId: teamId, players: {}, computers: computers, whiteboards: whiteboards, chatMessages: [], name: name, description: description, password: password, isPublic: isPublic, mapId: mapId, emptyTicks: 0, moved: {}, presences: {}, lastWaveTick: {}, desks: {}, lastDeskTick: {} }
+  const state: MatchState = { teamId: teamId, players: {}, computers: computers, whiteboards: whiteboards, chatMessages: [], name: name, description: description, password: password, isPublic: isPublic, mapId: mapId, emptyTicks: 0, moved: {}, presences: {}, lastWaveTick: {}, desks: {}, lastDeskTick: {}, meetings: {} }
   const label = JSON.stringify({ name: name, description: description, hasPassword: !!password, public: isPublic, teamId: teamId, mapId: mapId })
   return { state: state, tickRate: MATCH_TICK_RATE, label: label }
 }
@@ -158,6 +171,7 @@ export const matchJoin: nkruntime.MatchJoinFunction<MatchState> = (_ctx, logger,
     send(dispatcher, OpCode.FULL_STATE, {
       players: state.players, computers: state.computers,
       whiteboards: state.whiteboards, chatMessages: state.chatMessages, desks: state.desks,
+      meetings: state.meetings, now: Date.now(),
       mySessionId: p.sessionId,
     }, [p])
     send(dispatcher, OpCode.PLAYER_ADDED, { sessionId: p.sessionId, player: state.players[p.sessionId] })
@@ -174,6 +188,7 @@ export const matchLeave: nkruntime.MatchLeaveFunction<MatchState> = (_ctx, _logg
     for (const comp of Object.values(state.computers)) comp.connectedUser = comp.connectedUser.filter(id => id !== p.sessionId)
     for (const wb of Object.values(state.whiteboards)) wb.connectedUser = wb.connectedUser.filter(id => id !== p.sessionId)
     send(dispatcher, OpCode.PLAYER_REMOVED, { sessionId: p.sessionId })
+    if (leaveMeeting(state.meetings, p.sessionId)) sendMeetings(dispatcher, state)
   }
   return { state: state }
 }
@@ -269,6 +284,10 @@ export const matchLoop: nkruntime.MatchLoopFunction<MatchState> = (_ctx, logger,
         send(dispatcher, OpCode.DESKS, { desks: state.desks })
         break
       }
+      case OpCode.MEETING: {
+        if (state.players[sid] && updateMeeting(state.meetings, sid, data, generateRoomId)) sendMeetings(dispatcher, state)
+        break
+      }
       case OpCode.UPDATE_JOB_TITLE: {
         const p = state.players[sid]
         if (!p) break
@@ -334,6 +353,11 @@ export const matchLoop: nkruntime.MatchLoopFunction<MatchState> = (_ctx, logger,
       case OpCode.DISCONNECT_STREAM:
         send(dispatcher, OpCode.DISCONNECT_STREAM, { clientId: sid })
         break
+      case OpCode.END_CALL: {
+        const to = state.presences[data.to]
+        if (to) send(dispatcher, OpCode.DISCONNECT_STREAM, { clientId: sid }, [to])
+        break
+      }
     }
   }
   const moved = Object.keys(state.moved)

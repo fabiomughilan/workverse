@@ -30,6 +30,8 @@ import { setLobbyJoined, setJoinedRoomData, setAvailableRooms } from '../stores/
 import { loadChatMessages, pushChatMessage, pushPlayerJoinedMessage, pushPlayerLeftMessage } from '../stores/ChatStore'
 import { addToast } from '../stores/ToastStore'
 import { DeskOwners, setDeskOwners } from '../stores/DeskStore'
+import { notifyMessage } from '../utils/notify'
+import { Meeting, setMeetingRoom, setMeetings } from '../stores/MeetingStore'
 import { sanitizeId } from '../util'
 import { setWhiteboardUrls } from '../stores/WhiteboardStore'
 import type { MeetingItem } from '../utils/meetings'
@@ -92,6 +94,11 @@ const OpCode = {
   WAVE: 14,
   // Sent with { deskId }, or null to give up the desk; the server answers everyone with DESKS.
   CLAIM_DESK: 15,
+  // Sent with { roomId, mic, camera, screen, board } to join a room's meeting or change what I share in
+  // it, or { roomId: null } to leave; the server answers everyone with MEETINGS.
+  MEETING: 16,
+  // Sent with { to } when I decline or cancel a call; the server passes it on as DISCONNECT_STREAM.
+  END_CALL: 17,
   FULL_STATE: 50,
   PLAYER_ADDED: 51,
   PLAYER_REMOVED: 52,
@@ -99,6 +106,7 @@ const OpCode = {
   // Positions of every player that moved since the last server tick
   SNAPSHOT: 60,
   DESKS: 61,
+  MEETINGS: 62,
   COMPUTER_USER_ADDED: 54,
   COMPUTER_USER_REMOVED: 55,
   WHITEBOARD_USER_ADDED: 56,
@@ -258,6 +266,7 @@ export default class Network {
       else if (code === MESSAGE_REMOVED) store.dispatch(removeMessage({ channelId, id: channelMessage.message_id }))
       else if (code === MESSAGE_NEW) {
         store.dispatch(receiveMessage({ channelId, item: toChatItem(channelMessage), myUserId, myName, away: document.hidden }))
+        notifyMessage(channelId, toChatItem(channelMessage), myUserId, myName)
       }
     }
 
@@ -544,6 +553,7 @@ export default class Network {
 
         store.dispatch(loadChatMessages(state.chatMessages))
         this.setDesks(state.desks ?? null)
+        this.setMeetings(state.meetings ?? null, state.now)
         break
       }
 
@@ -569,6 +579,7 @@ export default class Network {
         // Video is keyed by user id, so map the departing session to its user first.
         const leavingUserId = store.getState().user.playerUserIdMap[sessionId]
         if (leavingUserId) {
+          this.webRTC?.dropRinging(leavingUserId)
           this.webRTC?.deleteVideoStream(leavingUserId)
           this.webRTC?.deleteOnCalledVideoStream(leavingUserId)
         }
@@ -631,7 +642,9 @@ export default class Network {
         break
       case OpCode.DISCONNECT_STREAM: {
         const streamUserId = store.getState().user.playerUserIdMap[data.clientId]
-        if (streamUserId) this.webRTC?.hangUpFrom(streamUserId)
+        if (!streamUserId) break
+        this.webRTC?.dropRinging(streamUserId)
+        this.webRTC?.hangUpFrom(streamUserId)
         break
       }
       case OpCode.DESKS: {
@@ -641,6 +654,9 @@ export default class Network {
         if (mine !== before) store.dispatch(addToast({ type: 'info', message: mine ? 'This is your desk now' : 'You gave up your desk' }))
         break
       }
+      case OpCode.MEETINGS:
+        this.setMeetings(data.meetings, data.now)
+        break
       case OpCode.WAVE: {
         const { from, to, blocked } = data as { from: string; to: string; blocked: boolean }
         if (from !== this.matchSessionId) {
@@ -661,6 +677,43 @@ export default class Network {
 
   private setDesks(owners: DeskOwners | null) {
     store.dispatch(setDeskOwners({ owners, myUserId: this.mySessionId }))
+  }
+
+  private setMeetings(meetings: Record<string, Meeting> | null, now = Date.now()) {
+    const myId = this.matchSessionId ?? ''
+    store.dispatch(setMeetings({ meetings, now, myId }))
+    const { meeting, user } = store.getState()
+    const members = meeting.room && meetings?.[meeting.room.id]?.members
+    // Not in it yet when the answer to our own message is still on its way.
+    if (!members?.[myId]) return
+    const others = Object.keys(members).filter((id) => id !== myId)
+    this.webRTC?.setMeeting(others.map((id) => user.playerUserIdMap[id]).filter(Boolean))
+  }
+
+  // Starts the meeting of a meeting room, or joins the one going on there.
+  enterMeeting(room: { id: string; label: string }) {
+    // People outside the meeting should not hear it.
+    this.webRTC?.hangUpAll()
+    this.webRTC?.setMeeting([])
+    store.dispatch(setMeetingRoom(room))
+    this.shareMeetingState()
+  }
+
+  leaveMeeting() {
+    if (!store.getState().meeting.room) return
+    this.webRTC?.stopScreen()
+    this.webRTC?.setMeeting(null)
+    store.dispatch(setMeetingRoom(null))
+    this.send(OpCode.MEETING, { roomId: null })
+  }
+
+  // Tells the people in my meeting what I have on.
+  shareMeetingState() {
+    const { meeting, user } = store.getState()
+    if (!meeting.room) return
+    this.send(OpCode.MEETING, {
+      roomId: meeting.room.id, mic: user.micOn, camera: user.cameraOn, screen: meeting.sharing, board: meeting.boardOpen,
+    })
   }
 
   // Null gives up the desk I have.
@@ -761,6 +814,15 @@ export default class Network {
   // Cut call: the server relays this to everyone, and each of them ends their calls with us.
   hangUpCall() {
     this.send(OpCode.DISCONNECT_STREAM)
+  }
+
+  // Tells one person that the call between us is over. A call nobody answered yet has no line of its own
+  // to say so.
+  endCallWith(peerId: string) {
+    const { playerUserIdMap } = store.getState().user
+    for (const sessionId of Object.keys(playerUserIdMap)) {
+      if (playerUserIdMap[sessionId].replace(/[^0-9a-z]/gi, 'G') === peerId) this.send(OpCode.END_CALL, { to: sessionId })
+    }
   }
 
   enterZone(zone: MeetingZone) {

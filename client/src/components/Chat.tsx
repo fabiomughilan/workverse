@@ -1,11 +1,8 @@
-import React, { useRef, useState, useEffect } from 'react'
+import React, { useRef, useEffect } from 'react'
 import styled from 'styled-components'
 import Tooltip from '@mui/material/Tooltip'
 import IconButton from '@mui/material/IconButton'
-import InputBase from '@mui/material/InputBase'
-import { CloseIcon, SmileIcon } from '../icons'
-import data from '@emoji-mart/data'
-import Picker from '@emoji-mart/react'
+import { CloseIcon } from '../icons'
 
 import phaserGame from '../PhaserGame'
 import Game from '../scenes/Game'
@@ -13,10 +10,14 @@ import { getColorByString } from '../util'
 import { useAppDispatch, useAppSelector } from '../hooks'
 import { MessageType, setFocused, setShowChat } from '../stores/ChatStore'
 import { setMessagesOpen } from '../stores/MessagesStore'
+import Composer from './chat/Composer'
+import MessageText from './chat/MessageText'
+import { darkChat, formatted } from './chat/skin'
 
 // ─── Styled ────────────────────────────────────────────────────────────────
 
 const Backdrop = styled.div`
+  ${darkChat}
   position: fixed;
   bottom: 16px;
   left: 0;
@@ -118,10 +119,10 @@ const AuthorRow = styled.div`
   margin-bottom: 1px;
 `
 
-const AuthorName = styled.span<{ color: string }>`
+const AuthorName = styled.span`
   font-size: 12px;
   font-weight: 700;
-  color: ${(p) => p.color};
+  color: #d4d4d4;
 `
 
 const Timestamp = styled.span`
@@ -129,13 +130,17 @@ const Timestamp = styled.span`
   color: #a3a3a3;
 `
 
-const MessageText = styled.p`
-  margin: 0;
+const Words = styled.div`
+  ${formatted}
   font-size: 13px;
   color: #fafafa;
   line-height: 1.45;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
+
+  a {
+    color: var(--c-link);
+  }
 `
 
 const NoticeText = styled.p`
@@ -146,37 +151,6 @@ const NoticeText = styled.p`
   line-height: 1.4;
   text-align: center;
   padding: 2px 0;
-`
-
-const InputWrapper = styled.form`
-  display: flex;
-  align-items: center;
-  padding: 8px 10px;
-  border-top: 1px solid #262626;
-  gap: 4px;
-`
-
-const StyledInput = styled(InputBase)`
-  flex: 1;
-  font-size: 13px;
-
-  input {
-    padding: 6px 10px;
-    border-radius: 8px;
-    background: rgba(255, 255, 255, 0.04);
-    color: #fafafa;
-    border: 1px solid #262626;
-
-    &::placeholder { color: #a3a3a3; }
-    &:focus { border-color: #2563eb; }
-  }
-`
-
-const EmojiPickerWrapper = styled.div`
-  position: absolute;
-  bottom: 56px;
-  left: 12px;
-  z-index: 999;
 `
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
@@ -230,11 +204,13 @@ function renderMessages(entries: MsgEntry[]) {
         <MessageBody>
           {isFirst && (
             <AuthorRow>
-              <AuthorName color={color}>{author}</AuthorName>
+              <AuthorName>{author}</AuthorName>
               <Timestamp>{formatTime(createdAt)}</Timestamp>
             </AuthorRow>
           )}
-          <MessageText>{content}</MessageText>
+          <Words>
+            <MessageText text={content} names={[]} myName="" />
+          </Words>
         </MessageBody>
       </MessageGroup>
     )
@@ -245,11 +221,8 @@ function renderMessages(entries: MsgEntry[]) {
 // ─── Component ───────────────────────────────────────────────────────────────
 
 export default function Chat() {
-  const [inputValue, setInputValue] = useState('')
-  const [showEmojiPicker, setShowEmojiPicker] = useState(false)
-  const [readyToSubmit, setReadyToSubmit] = useState(false)
   const messagesEndRef = useRef<HTMLDivElement>(null)
-  const inputRef = useRef<HTMLInputElement>(null)
+  const panelRef = useRef<HTMLDivElement>(null)
   const chatMessages = useAppSelector((state) => state.chat.chatMessages)
   const focused = useAppSelector((state) => state.chat.focused)
   const showChat = useAppSelector((state) => state.chat.showChat)
@@ -257,29 +230,28 @@ export default function Chat() {
   const dispatch = useAppDispatch()
   const game = phaserGame.scene.keys.game as Game
 
-  const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+  const handleKeyDown = (event: React.KeyboardEvent) => {
     if (event.key === 'Escape') {
-      inputRef.current?.blur()
+      ;(document.activeElement as HTMLElement | null)?.blur()
       dispatch(setShowChat(false))
     }
   }
 
-  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    if (!readyToSubmit) { setReadyToSubmit(true); return }
-    inputRef.current?.blur()
-    const val = inputValue.trim()
-    setInputValue('')
-    if (val) {
-      game.network.addChatMessage(val)
-      game.myPlayer.updateDialogBubble(val)
-    }
+  const send = async (text: string) => {
+    game.network.addChatMessage(text.trim())
+    game.myPlayer.updateDialogBubble(text.trim())
+    // Back to walking, once the Enter that sent this has done its work.
+    setTimeout(() => (document.activeElement as HTMLElement | null)?.blur())
+    return true
   }
 
   useEffect(() => {
     // Other text boxes set `focused` too, to stop the keys walking. Leave the keyboard with them.
-    if (focused && !document.activeElement?.matches('input, textarea')) inputRef.current?.focus()
-  }, [focused])
+    if (!focused || !showChat || document.activeElement?.matches('input, textarea')) return
+    // The Enter that opened this must not type a new line in it.
+    const timer = setTimeout(() => panelRef.current?.querySelector('textarea')?.focus())
+    return () => clearTimeout(timer)
+  }, [focused, showChat])
 
   // This panel and Messages share the left side, so opening one closes the other.
   useEffect(() => {
@@ -298,10 +270,10 @@ export default function Chat() {
 
   return (
     <Backdrop>
-      <Panel>
+      <Panel ref={panelRef} onKeyDown={handleKeyDown}>
         <ChatHeader>
           <span className="title">Office chat</span>
-          <IconButton size="small" onClick={() => dispatch(setShowChat(false))}>
+          <IconButton size="small" aria-label="Close" onClick={() => dispatch(setShowChat(false))}>
             <CloseIcon sx={{ fontSize: 16, color: '#737373' }} />
           </IconButton>
         </ChatHeader>
@@ -309,42 +281,18 @@ export default function Chat() {
         <MessagesArea>
           {renderMessages(chatMessages as any)}
           <div ref={messagesEndRef} />
-          {showEmojiPicker && (
-            <EmojiPickerWrapper>
-              <Picker
-                data={data}
-                theme="dark"
-                onEmojiSelect={(emoji: { native: string }) => {
-                  setInputValue((v) => v + emoji.native)
-                  setShowEmojiPicker(false)
-                  dispatch(setFocused(true))
-                }}
-              />
-            </EmojiPickerWrapper>
-          )}
         </MessagesArea>
 
-        <InputWrapper onSubmit={handleSubmit}>
-          <StyledInput
-            inputRef={inputRef}
-            autoFocus={focused}
-            fullWidth
-            placeholder="Message… (Enter to send)"
-            value={inputValue}
-            onKeyDown={handleKeyDown}
-            onChange={(e) => setInputValue(e.target.value)}
-            onFocus={() => {
-              if (!focused) { dispatch(setFocused(true)); setReadyToSubmit(true) }
-            }}
-            onBlur={() => {
-              dispatch(setFocused(false))
-              setReadyToSubmit(false)
-            }}
-          />
-          <IconButton size="small" onClick={() => setShowEmojiPicker((v) => !v)}>
-            <SmileIcon sx={{ fontSize: 18, color: showEmojiPicker ? '#fafafa' : '#737373' }} />
-          </IconButton>
-        </InputWrapper>
+        <Composer
+          conversationKey="office"
+          placeholder="Message everyone in the office"
+          mentionable={[]}
+          replying={null}
+          editing={null}
+          onCancel={() => {}}
+          onEditLast={() => {}}
+          onSend={send}
+        />
       </Panel>
     </Backdrop>
   )

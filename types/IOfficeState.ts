@@ -32,6 +32,13 @@ export interface IChatMessage {
   content: string
 }
 
+// The meeting in one meeting room, and what everyone in it has on.
+export interface IMeeting {
+  startedAt: number
+  boardId: string
+  members: Record<string, { mic: boolean; camera: boolean; screen: boolean; board: boolean }>
+}
+
 export interface IOfficeState {
   players: Record<string, IPlayer>
   computers: Record<string, IComputer>
@@ -39,4 +46,7 @@ export interface IOfficeState {
   chatMessages: IChatMessage[]
   // Who has which desk. A server from before desks could be claimed does not send it.
   desks?: Record<string, { userId: string; name: string }>
+  // The meetings going on, by room, and the server's time. Older servers do not send them.
+  meetings?: Record<string, IMeeting>
+  now?: number
 }

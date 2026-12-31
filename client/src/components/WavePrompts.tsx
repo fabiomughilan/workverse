@@ -8,20 +8,6 @@ import { gameScene, usePeople } from '../utils/people'
 
 const WAVE_SHOWN_MS = 20000
 
-// Sits below the "nearby" and call prompts.
-const Stack = styled.div`
-  position: fixed;
-  top: 136px;
-  left: 12px;
-  right: 12px;
-  pointer-events: none;
-  z-index: 940;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-`
-
 const Prompt = styled.div`
   pointer-events: auto;
   display: flex;
@@ -90,7 +76,7 @@ export default function WavePrompts() {
   const walkingTo = people.find((p) => p.id === walkingToId)
 
   return (
-    <Stack>
+    <>
       {walkingTo && (
         <Prompt role="status">
           <span className="text">Walking to {walkingTo.name}</span>
@@ -117,6 +103,6 @@ export default function WavePrompts() {
           </Prompt>
         )
       })}
-    </Stack>
+    </>
   )
 }

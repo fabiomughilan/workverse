@@ -6,6 +6,7 @@ import ListItemIcon from '@mui/material/ListItemIcon'
 import Menu from '@mui/material/Menu'
 import MenuItem from '@mui/material/MenuItem'
 import Popover from '@mui/material/Popover'
+import useMediaQuery from '@mui/material/useMediaQuery'
 import {
   CloseIcon,
   DeskIcon,
@@ -34,21 +35,14 @@ import { setFocused, setShowChat } from '../stores/ChatStore'
 import { setMessagesOpen } from '../stores/MessagesStore'
 import { addToast } from '../stores/ToastStore'
 import { setShowJoystick, toggleBackgroundMode } from '../stores/UserStore'
+import { PHONE } from '../theme/workspace'
 import { getAvatarString } from '../util'
 import { gameScene, useGameKeysOff } from '../utils/people'
 import { NO_NOTE, noteLabel } from '../utils/status'
 import CharacterPicker, { characters } from './CharacterPicker'
 import DeviceButton from './DeviceButton'
+import { copyInvite, react, REACTIONS } from '../utils/office'
 import StatusDialog from './StatusDialog'
-
-const REACTIONS = [
-  { emoji: '👋', name: 'Wave' },
-  { emoji: '👍', name: 'Thumbs up' },
-  { emoji: '❤️', name: 'Heart' },
-  { emoji: '😂', name: 'Laugh' },
-  { emoji: '🎉', name: 'Celebrate' },
-  { emoji: '👏', name: 'Clap' },
-]
 
 const Dock = styled.div`
   position: fixed;
@@ -183,7 +177,7 @@ const Me = styled(Round)`
   }
 `
 
-const Reactions = styled.div`
+export const Reactions = styled.div`
   display: flex;
   gap: 2px;
   padding: 6px;
@@ -330,8 +324,9 @@ export default function ControlBar({ callOnly = false }: { callOnly?: boolean })
   const [menu, setMenu] = useState<OpenMenu>(null)
   const [panel, setPanel] = useState<'room' | 'controls' | null>(null)
   const [editingStatus, setEditingStatus] = useState(false)
-  // Arrow keys move between the characters, so they must not move the avatar.
-  useGameKeysOff(menu?.name === 'character')
+  const narrow = useMediaQuery(PHONE)
+  // Arrow keys move inside an open menu, so they must not move the avatar.
+  useGameKeysOff(menu !== null)
 
   if (!user.loggedIn) return null
 
@@ -359,24 +354,9 @@ export default function ControlBar({ callOnly = false }: { callOnly?: boolean })
     game.network.saveProfile(name, key)
   }
 
-  const react = (emoji: string) => {
-    const game = gameScene()
-    game.network.addChatMessage(emoji)
-    game.myPlayer.updateDialogBubble(emoji)
-  }
-
   const toggleChat = () => {
     dispatch(setShowChat(!showChat))
     if (!showChat) dispatch(setFocused(true))
-  }
-
-  const copyInvite = async () => {
-    try {
-      await navigator.clipboard.writeText(`${window.location.origin}${window.location.pathname}?room=${room.roomId}`)
-      dispatch(addToast({ type: 'info', message: 'Invite link copied' }))
-    } catch {
-      dispatch(addToast({ type: 'info', message: 'Could not copy the link. Allow clipboard access and try again.' }))
-    }
   }
 
   const findPeople = () => phaserEvents.emit(Event.OPEN_PEOPLE_SEARCH)
@@ -386,8 +366,8 @@ export default function ControlBar({ callOnly = false }: { callOnly?: boolean })
     if (message) dispatch(addToast({ type: 'info', message }))
   }
 
-  const moreItem = (icon: ReactNode, label: string, action: () => void, narrowOnly = false) => (
-    <MenuItem onClick={pick(action)} sx={{ fontSize: 14, ...(narrowOnly && { '@media (min-width: 761px)': { display: 'none' } }) }}>
+  const moreItem = (icon: ReactNode, label: string, action: () => void) => (
+    <MenuItem onClick={pick(action)} sx={{ fontSize: 14 }}>
       <ListItemIcon>{icon}</ListItemIcon>
       {label}
     </MenuItem>
@@ -551,9 +531,10 @@ export default function ControlBar({ callOnly = false }: { callOnly?: boolean })
       </Popover>
 
       <Menu anchorEl={anchorFor('more')} open={menu?.name === 'more'} onClose={() => setMenu(null)} {...ABOVE}>
-        {hasDeskHere && moreItem(<DeskIcon fontSize="small" />, 'Go to my desk', goToDesk, true)}
-        {moreItem(<FindPeopleIcon fontSize="small" />, 'Find people', findPeople, true)}
-        {moreItem(<MessagesIcon fontSize="small" />, messagesUnread ? `Messages (${messagesUnread})` : 'Messages', toggleMessages, true)}
+        {/* These have their own buttons on a wider screen. Left out, not hidden: the menu focuses its first item. */}
+        {narrow && hasDeskHere && moreItem(<DeskIcon fontSize="small" />, 'Go to my desk', goToDesk)}
+        {narrow && moreItem(<FindPeopleIcon fontSize="small" />, 'Find people', findPeople)}
+        {narrow && moreItem(<MessagesIcon fontSize="small" />, messagesUnread ? `Messages (${messagesUnread})` : 'Messages', toggleMessages)}
         {myDesk && moreItem(<GiveUpIcon fontSize="small" />, 'Give up my desk', () => gameScene().network.claimDesk(null))}
         {moreItem(<LinkIcon fontSize="small" />, 'Copy invite link', copyInvite)}
         {moreItem(<InfoIcon fontSize="small" />, 'Room info', () => setPanel('room'))}

@@ -13,7 +13,8 @@ import OutgoingCall from './components/OutgoingCall'
 import Chat from './components/Chat'
 import ControlBar from './components/ControlBar'
 import MobileVirtualJoystick from './components/MobileVirtualJoystick'
-import ZoneBanner from './components/ZoneBanner'
+import MeetingCard from './components/MeetingCard'
+import MeetingScreen from './components/MeetingScreen'
 import ToastNotifications from './components/ToastNotifications'
 import PlayerCard from './components/PlayerCard'
 import PeopleSearch from './components/PeopleSearch'
@@ -30,6 +31,20 @@ const Backdrop = styled.div`
   width: 100%;
 `
 
+// Everything that asks for attention, one under the other at the top of the office.
+const Prompts = styled.div`
+  position: fixed;
+  top: 16px;
+  left: 12px;
+  right: 12px;
+  z-index: 950;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+`
+
 // The in-game UI. It is rendered inside the office pane of the workspace shell
 // (see RoomSelectionDialog), so the workspace stays on screen while you are in the room.
 function OfficeOverlays() {
@@ -37,7 +52,11 @@ function OfficeOverlays() {
   const computerDialogOpen = useAppSelector((state) => state.computer.computerDialogOpen)
   const whiteboardDialogOpen = useAppSelector((state) => state.whiteboard.whiteboardDialogOpen)
 
+  const inMeeting = useAppSelector((state) => state.meeting.room !== null)
+
   const [peopleOpen, setPeopleOpen] = useState(false)
+
+  if (inMeeting) return <MeetingScreen />
 
   let ui: React.ReactElement
   if (!loggedIn) {
@@ -62,13 +81,15 @@ function OfficeOverlays() {
       <ControlBar callOnly={computerDialogOpen || whiteboardDialogOpen} />
       {!computerDialogOpen && !whiteboardDialogOpen && (
         <>
-          <ZoneBanner />
           <TeamSidebar open={peopleOpen} setOpen={setPeopleOpen} />
           <MessagesPanel />
-          <NearbyTalk />
-          <IncomingCall />
-          <OutgoingCall />
-          <WavePrompts />
+          <Prompts>
+            {loggedIn && <MeetingCard />}
+            <NearbyTalk />
+            <IncomingCall />
+            <OutgoingCall />
+            <WavePrompts />
+          </Prompts>
           {loggedIn && <ZoomButtons />}
           {loggedIn && <DeskPrompt />}
           {loggedIn && <KeyHints besidePanel={peopleOpen} />}
