@@ -51,13 +51,28 @@ const Side = styled.div`
   }
 
   @media (max-width: 900px) {
+    /* A sheet over the picture, with the form in the middle of it. */
+    z-index: 1;
     min-height: 0;
-    padding: 16px 20px 24px;
+    margin-top: -20px;
+    padding: 18px max(20px, calc(50% - 230px)) max(24px, env(safe-area-inset-bottom));
+    border-radius: 20px 20px 0 0;
+
+    h1 {
+      font-size: 44px;
+    }
 
     .middle {
-      max-width: 520px;
+      max-width: none;
       margin: 0;
-      padding: 24px 0;
+      padding: 20px 0 24px;
+    }
+  }
+
+  /* The installed app has no browser around it. */
+  @media (display-mode: standalone) {
+    > .small {
+      display: none;
     }
   }
 `
@@ -104,11 +119,11 @@ const View = styled.div`
   @media (max-width: 900px) {
     order: -1;
     position: static;
-    height: clamp(150px, 26vh, 260px);
+    height: clamp(150px, 30vh, 440px);
 
     img {
-      width: max(135%, 560px);
-      margin-left: calc(50% - max(67.5%, 280px));
+      width: max(135%, 620px);
+      margin-left: calc(50% - max(67.5%, 310px));
     }
   }
 `

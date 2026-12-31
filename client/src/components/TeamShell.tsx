@@ -1,9 +1,10 @@
 import React, { ReactNode, useState } from 'react'
-import styled from 'styled-components'
+import styled, { css } from 'styled-components'
 import Divider from '@mui/material/Divider'
 import ListItemIcon from '@mui/material/ListItemIcon'
 import Menu from '@mui/material/Menu'
 import MenuItem from '@mui/material/MenuItem'
+import useMediaQuery from '@mui/material/useMediaQuery'
 import {
   CalendarIcon,
   DownIcon,
@@ -16,7 +17,7 @@ import {
 } from '../icons'
 
 import { useAppSelector } from '../hooks'
-import { PHONE, workspaceText, ws } from '../theme/workspace'
+import { Face, PHONE, workspaceText, ws } from '../theme/workspace'
 
 export type ShellSection = 'home' | 'chat' | 'team' | 'meetings' | 'office'
 
@@ -41,7 +42,47 @@ const Root = styled.div`
   }
 `
 
-const Side = styled.nav<{ $wideOnly: boolean }>`
+// On a phone's Home the bar floats over the page, with icons only.
+const floating = css`
+  position: absolute;
+  right: 16px;
+  bottom: max(14px, env(safe-area-inset-bottom));
+  left: 16px;
+  z-index: 1;
+  width: auto;
+  max-width: 440px;
+  margin: 0 auto;
+  padding: 6px;
+  border-radius: 999px;
+  background: ${ws.frame};
+  box-shadow: 0 6px 20px rgb(18 38 43 / 0.35);
+
+  .icon {
+    width: 100%;
+    height: 48px;
+    border-radius: 999px;
+  }
+
+  .icon > svg {
+    width: 26px;
+    height: 26px;
+  }
+
+  .count {
+    top: 3px;
+    right: calc(50% - 24px);
+  }
+
+  .label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+`
+
+const Side = styled.nav<{ $wideOnly: boolean; $floating: boolean }>`
   flex: none;
   display: flex;
   flex-direction: column;
@@ -172,6 +213,8 @@ const Side = styled.nav<{ $wideOnly: boolean }>`
     .icon {
       height: 34px;
     }
+
+    ${(p) => p.$floating && floating}
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -179,6 +222,18 @@ const Side = styled.nav<{ $wideOnly: boolean }>`
       transition: none;
     }
   }
+`
+
+// A phone has no sidebar, so on Home your own face opens the team menu. It scrolls with the page.
+const Me = styled.button`
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  padding: 2px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
 `
 
 const TeamName = styled.li`
@@ -189,7 +244,7 @@ const TeamName = styled.li`
 `
 
 // The page you are on, as a sheet with round corners beside the sidebar.
-const Sheet = styled.div`
+const Sheet = styled.div<{ $toBottom: boolean }>`
   flex: 1;
   display: flex;
   min-width: 0;
@@ -201,7 +256,7 @@ const Sheet = styled.div`
 
   @media ${PHONE} {
     margin: 0;
-    border-radius: 0 0 14px 14px;
+    ${(p) => p.$toBottom && 'border-radius: 14px 14px 0 0;'}
   }
 `
 
@@ -220,6 +275,7 @@ const ListPane = styled.aside`
 `
 
 const Main = styled.main`
+  position: relative;
   flex: 1;
   min-width: 0;
   min-height: 0;
@@ -246,8 +302,8 @@ export const Page = styled.div<{ $width?: number }>`
     padding: 22px 16px 28px;
 
     h1 {
-      margin-bottom: 18px;
-      font-size: 38px;
+      margin-bottom: 16px;
+      font-size: 32px;
     }
   }
 `
@@ -277,6 +333,8 @@ export default function TeamShell({ section, onSectionChange, teamName, unread, 
   // A phone has no room for both this and the meeting's own buttons.
   const inMeeting = useAppSelector((s) => s.meeting.room !== null)
   const meetingOnScreen = inMeeting && section === 'office'
+  const myName = useAppSelector((s) => s.user.savedProfile?.name ?? '')
+  const phoneHome = useMediaQuery(PHONE) && section === 'home'
   const [teamMenu, setTeamMenu] = useState<HTMLElement | null>(null)
   // Closes the menu, then does what was picked.
   const pick = (action: () => void) => () => {
@@ -284,18 +342,18 @@ export default function TeamShell({ section, onSectionChange, teamName, unread, 
     action()
   }
 
+  const menuButton = {
+    type: 'button',
+    'aria-label': `Team menu, ${teamName}`,
+    'aria-haspopup': 'menu',
+    'aria-expanded': !!teamMenu,
+    onClick: (e: React.MouseEvent<HTMLElement>) => setTeamMenu(e.currentTarget),
+  } as const
+
   return (
     <Root>
-      <Side aria-label="Workspace" $wideOnly={meetingOnScreen}>
-        <button
-          type="button"
-          className="brand"
-          aria-label={`Team menu, ${teamName}`}
-          title={teamName}
-          aria-haspopup="menu"
-          aria-expanded={!!teamMenu}
-          onClick={(e) => setTeamMenu(e.currentTarget)}
-        >
+      <Side aria-label="Workspace" $wideOnly={meetingOnScreen} $floating={phoneHome}>
+        <button {...menuButton} className="brand" title={teamName}>
           <img src="/logo-mark.svg" alt="" />
           <DownIcon />
         </button>
@@ -316,7 +374,7 @@ export default function TeamShell({ section, onSectionChange, teamName, unread, 
                 </span>
               )}
             </span>
-            {s.label}
+            <span className="label">{s.label}</span>
           </button>
         ))}
       </Side>
@@ -325,8 +383,8 @@ export default function TeamShell({ section, onSectionChange, teamName, unread, 
         anchorEl={teamMenu}
         open={!!teamMenu}
         onClose={() => setTeamMenu(null)}
-        anchorOrigin={{ vertical: 'top', horizontal: 'right' }}
-        transformOrigin={{ vertical: 'top', horizontal: -8 }}
+        anchorOrigin={phoneHome ? { vertical: 'bottom', horizontal: 'right' } : { vertical: 'top', horizontal: 'right' }}
+        transformOrigin={{ vertical: 'top', horizontal: phoneHome ? 'right' : -8 }}
       >
         <TeamName role="presentation">{teamName}</TeamName>
         <Divider />
@@ -344,9 +402,16 @@ export default function TeamShell({ section, onSectionChange, teamName, unread, 
         </MenuItem>
       </Menu>
 
-      <Sheet>
+      <Sheet $toBottom={phoneHome}>
         {list !== undefined && <ListPane>{list}</ListPane>}
-        <Main>{children}</Main>
+        <Main>
+          {phoneHome && (
+            <Me {...menuButton}>
+              <Face name={myName || teamName} />
+            </Me>
+          )}
+          {children}
+        </Main>
       </Sheet>
     </Root>
   )
