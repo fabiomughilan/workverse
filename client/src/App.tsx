@@ -15,6 +15,7 @@ import ControlBar from './components/ControlBar'
 import MobileVirtualJoystick from './components/MobileVirtualJoystick'
 import MeetingCard from './components/MeetingCard'
 import MeetingScreen from './components/MeetingScreen'
+import ConnectionNotice from './components/ConnectionNotice'
 import ToastNotifications from './components/ToastNotifications'
 import PlayerCard from './components/PlayerCard'
 import PeopleSearch from './components/PeopleSearch'
@@ -107,6 +108,7 @@ function App() {
     <Backdrop>
       <RoomSelectionDialog officeContent={roomJoined ? <OfficeOverlays /> : undefined} />
       <ToastNotifications />
+      <ConnectionNotice />
     </Backdrop>
   )
 }

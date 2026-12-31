@@ -14,7 +14,7 @@ const Backdrop = styled.div`
   width: 100%;
   height: 100%;
   overflow: hidden;
-  padding: 16px 180px 16px 16px;
+  padding: 16px 180px calc(16px + var(--bar-room, 0px)) 16px;
 `
 
 const Wrapper = styled.div`

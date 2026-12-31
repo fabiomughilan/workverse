@@ -46,7 +46,7 @@ import StatusDialog from './StatusDialog'
 
 const Dock = styled.div`
   position: fixed;
-  bottom: 16px;
+  bottom: calc(16px + var(--bar-room, 0px));
   left: 50%;
   transform: translateX(-50%);
   z-index: 100;

@@ -28,7 +28,7 @@ const Backdrop = styled.div`
   max-width: 100%;
   /* The control bar reaches the chat at this width, so the chat sits above it. */
   @media (max-width: 1440px) {
-    bottom: 92px;
+    bottom: calc(92px + var(--bar-room, 0px));
   }
   /* Phones: leaves room for a video tile above the chat. */
   @media (max-width: 760px) {

@@ -26,8 +26,11 @@ export const chatSlice = createSlice({
       if (!state.showChat) state.unreadCount += 1
     },
     // What was said before I came in. It is not new, so it does not count as unread.
+    // After a lost connection most of it is here already.
     loadChatMessages: (state, action: PayloadAction<IChatMessage[]>) => {
+      const here = new Set(state.chatMessages.map(({ chatMessage: m }) => `${m.createdAt}|${m.author}|${m.content}`))
       for (const chatMessage of action.payload) {
+        if (here.has(`${chatMessage.createdAt}|${chatMessage.author}|${chatMessage.content}`)) continue
         state.chatMessages.push({ messageType: MessageType.REGULAR_MESSAGE, chatMessage })
       }
     },

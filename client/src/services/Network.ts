@@ -1,10 +1,10 @@
-import { Client, Session, Socket } from '@heroiclabs/nakama-js'
+import { Client, DefaultSocket, Session, WebSocketAdapterText } from '@heroiclabs/nakama-js'
 import { templateById } from '../maps/templates'
 import type { TeamLayout } from '../maps/teamLayout'
 import type { StudioLayout } from '../studio/layout'
 
 // Rooms record their map and team in the match label. Rooms made before maps existed have none.
-function labelField(label: string | undefined, field: 'mapId' | 'teamId'): string | undefined {
+function labelField<F extends 'mapId' | 'teamId' | 'public'>(label: string | undefined, field: F): (F extends 'public' ? boolean : string) | undefined {
   try {
     return JSON.parse(label ?? '{}')[field]
   } catch {
@@ -36,7 +36,7 @@ import { sanitizeId } from '../util'
 import { setWhiteboardUrls } from '../stores/WhiteboardStore'
 import type { MeetingItem } from '../utils/meetings'
 import { claimOffice, OFFICE_OPEN_ELSEWHERE } from './OfficeClaim'
-import { setAuthStatus, setMyTeams, setCurrentTeam, MyTeam, TeamRole, TeamSummary } from '../stores/AccountStore'
+import { setAuthStatus, setMyTeams, setReconnecting, setCurrentTeam, MyTeam, TeamRole, TeamSummary } from '../stores/AccountStore'
 import {
   ChannelEntry, ChatItem, ConversationInfo, Quote, STARTER_CHANNELS, channelsStorageKey, ensureConversation, readChannelList,
   receiveMessage, removeMessage, roomKey, roomTarget, setChannelId, setChatMemory, setHistory, setTeamChannels, toggleReaction, updateMessage,
@@ -147,6 +147,19 @@ function decode(data: string | Uint8Array): any {
 const SESSION_KEY = 'workverse_session'
 const LAST_TEAM_KEY = 'workverse_last_team'
 
+// Waits between tries to connect again. The last one repeats.
+const RETRY_WAITS_MS = [1000, 2000, 4000, 8000, 15000]
+// How long the server may take to answer when we look whether the connection still works.
+const CHECK_TIMEOUT_MS = 5000
+// Shorter breaks than this are not worth a message.
+const NOTICEABLE_BREAK_MS = 2000
+// Nakama's answers when an office cannot be joined.
+const MATCH_NOT_FOUND = 4
+const MATCH_JOIN_REJECTED = 5
+
+// The server answered, and the answer is no. Anything else is worth another try.
+const isRefusal = (e: unknown) => e instanceof Response && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429
+
 export interface TeamMember {
   userId: string
   role: TeamRole
@@ -173,7 +186,13 @@ const POSITION_INTERVAL_MS = 100
 export default class Network {
   private nakamaClient: Client
   private session!: Session
-  private socket!: Socket
+  private socket!: DefaultSocket
+  private closeSocket = () => {}
+  // True from the first connection until it drops. While it is made again, `reconnecting` is set.
+  private live = false
+  private reconnecting?: Promise<void>
+  // Ends the wait before the next try.
+  private retryNow = () => {}
   private matchId?: string
   // Map of the room this client is in. Set on join, read when the game scene starts.
   roomMapId?: string
@@ -187,6 +206,7 @@ export default class Network {
   private listPollTimer?: ReturnType<typeof setInterval>
   private joinedPlayerIds = new Set<string>()
   private channelJoins = new Map<string, Promise<string>>()
+  private chats = new Map<string, ConversationInfo & { target: string }>()
   // Everyone in the office except me, as the server last reported them. Kept so a game scene
   // that starts after the join (and so misses the join events) can still draw every player.
   private roster = new Map<string, IPlayer>()
@@ -195,6 +215,15 @@ export default class Network {
   private statusEndTimer?: ReturnType<typeof setTimeout>
   private inMeetingRoom = false
   private idle = false
+  // What the office needs to hear again after a lost connection.
+  private joinDetails?: Record<string, string>
+  private sharedOffice = false
+  private returning = false
+  private inside = false
+  private onVideo = false
+  private myName = ''
+  private myTitle = ''
+  private lastPosition?: { x: number; y: number; anim: string }
 
   webRTC?: WebRTC
   mySessionId!: string
@@ -205,30 +234,51 @@ export default class Network {
     phaserEvents.on(Event.MY_PLAYER_NAME_CHANGE, this.updatePlayerName, this)
     phaserEvents.on(Event.MY_PLAYER_TEXTURE_CHANGE, this.updatePlayer, this)
     phaserEvents.on(Event.MY_PLAYER_JOB_TITLE_CHANGE, this.updateJobTitle, this)
+    // A phone cuts the connection when it locks or shows another app, and the page may not hear of it.
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) this.keepSession()
+      else this.checkConnection()
+    })
+    window.addEventListener('online', () => this.checkConnection())
   }
 
   private async restoreSession() {
-    const saved = localStorage.getItem(SESSION_KEY)
-    if (!saved) {
-      store.dispatch(setAuthStatus('signedOut'))
-      return
-    }
-    try {
-      const { token, refreshToken } = JSON.parse(saved) as { token: string; refreshToken: string }
-      const now = Date.now() / 1000
-      let session = Session.restore(token, refreshToken)
-      if (session.isexpired(now)) {
-        if (session.isrefreshexpired(now)) throw new Error('Session expired')
-        session = await this.nakamaClient.sessionRefresh(session)
-        this.saveSession(session)
-      }
-      this.session = session
-    } catch {
+    const signedOut = () => {
       localStorage.removeItem(SESSION_KEY)
       store.dispatch(setAuthStatus('signedOut'))
-      return
     }
-    await this.startSocket()
+    try {
+      const { token, refreshToken } = JSON.parse(localStorage.getItem(SESSION_KEY) ?? '') as { token: string; refreshToken: string }
+      this.session = Session.restore(token, refreshToken)
+    } catch {
+      return signedOut()
+    }
+    const now = Date.now() / 1000
+    if (this.session.isexpired(now)) {
+      if (this.session.isrefreshexpired(now)) return signedOut()
+      try {
+        await this.keepTrying(() => this.renewSession())
+      } catch {
+        return signedOut()
+      }
+    }
+    await this.keepTrying(() => this.openSocket())
+    await this.enterWorkspace()
+  }
+
+  private async renewSession() {
+    this.session = await this.nakamaClient.sessionRefresh(this.session)
+    this.saveSession(this.session)
+  }
+
+  // Saves the newest sign-in, which is renewed all the time, unless this browser signed out or changed account.
+  private keepSession() {
+    try {
+      const { token, refreshToken } = JSON.parse(localStorage.getItem(SESSION_KEY) ?? '')
+      if (Session.restore(token, refreshToken).user_id === this.session.user_id) this.saveSession(this.session)
+    } catch {
+      // Not signed in.
+    }
   }
 
   private saveSession(session: Session) {
@@ -240,7 +290,8 @@ export default class Network {
     const session = await this.nakamaClient.authenticateEmail(email, password, create)
     this.session = session
     this.saveSession(session)
-    await this.startSocket()
+    await this.openSocket()
+    await this.enterWorkspace()
   }
 
   signOut() {
@@ -249,15 +300,26 @@ export default class Network {
     window.location.reload()
   }
 
-  private async startSocket() {
-    this.socket = this.nakamaClient.createSocket(USE_SSL)
+  private async openSocket() {
+    const adapter = new WebSocketAdapterText()
+    const socket = this.nakamaClient.createSocket(USE_SSL, false, adapter) as DefaultSocket
+    this.closeSocket = () => {
+      try {
+        adapter.close()
+      } catch {
+        // Closed already.
+      }
+    }
+    this.socket = socket
 
-    this.socket.onmatchdata = (matchData) => {
+    socket.onmatchdata = (matchData) => {
+      if (this.socket !== socket) return
       const data = matchData.data ? decode(matchData.data) : {}
       this.handleMatchData(matchData.op_code, data)
     }
 
-    this.socket.onchannelmessage = (channelMessage) => {
+    socket.onchannelmessage = (channelMessage) => {
+      if (this.socket !== socket) return
       const myUserId = this.session.user_id!
       const myName = store.getState().user.savedProfile?.name ?? ''
       const channelId = channelMessage.channel_id
@@ -270,11 +332,143 @@ export default class Network {
       }
     }
 
-    this.socket.onnotification = (notification) => {
+    socket.onnotification = (notification) => {
       if (notification.code === DIRECT_MESSAGE_OPENED && notification.sender_id) this.answerDirectMessage(notification.sender_id)
     }
 
-    await this.socket.connect(this.session, false)
+    const lost = () => {
+      if (this.socket === socket) this.connectionLost()
+    }
+    socket.ondisconnect = lost
+    socket.onheartbeattimeout = lost
+
+    try {
+      await socket.connect(this.session, false)
+    } catch (e) {
+      this.closeSocket()
+      throw e
+    }
+    this.live = true
+  }
+
+  // ─── Lost connections ─────────────────────────────────────────────────────
+
+  // Repeats something until the server can be reached. Fails only when the server says no.
+  private async keepTrying(task: () => Promise<void>) {
+    for (let tries = 0; ; tries++) {
+      try {
+        return await task()
+      } catch (e) {
+        if (isRefusal(e)) throw e
+        console.warn('Could not reach the server. Trying again.', e)
+      }
+      await new Promise<void>((resolve) => {
+        this.retryNow = resolve
+        setTimeout(resolve, RETRY_WAITS_MS[Math.min(tries, RETRY_WAITS_MS.length - 1)])
+      })
+    }
+  }
+
+  // A connection that died while the phone slept can still look open, so ask the server for an answer.
+  private async checkConnection() {
+    this.retryNow()
+    if (!this.live) return
+    const socket = this.socket
+    try {
+      await socket.send({ ping: {} }, CHECK_TIMEOUT_MS)
+    } catch {
+      if (this.socket === socket) this.connectionLost()
+    }
+  }
+
+  private connectionLost() {
+    if (!this.live) return
+    this.live = false
+    this.closeSocket()
+    if (this.reconnecting) return
+    store.dispatch(setReconnecting(true))
+    const lostAt = Date.now()
+    this.reconnecting = this.keepTrying(async () => {
+      await this.renewSession()
+      await this.openSocket()
+      try {
+        await this.returnToOffice()
+      } catch (e) {
+        this.live = false
+        this.closeSocket()
+        throw e
+      }
+      // It dropped again in the meantime.
+      if (!this.live) throw new Error('Lost the connection again')
+    }).then(
+      () => {
+        this.reconnecting = undefined
+        store.dispatch(setReconnecting(false))
+        if (Date.now() - lostAt > NOTICEABLE_BREAK_MS) store.dispatch(addToast({ type: 'info', message: 'You are connected again' }))
+        this.webRTC?.reconnect()
+        if (this.matchId) this.tellOffice()
+        this.rejoinChats()
+      },
+      // The sign-in ran out, or the office is not ours to enter any more. A fresh start sorts out which.
+      () => window.location.reload()
+    )
+  }
+
+  private async returnToOffice() {
+    if (!this.matchId) return
+    const was = this.matchSessionId
+    const join = (matchId: string) => {
+      this.returning = true
+      return this.socket.joinMatch(matchId, undefined, { ...this.joinDetails, ...(was ? { was } : {}) })
+    }
+    try {
+      await join(this.matchId)
+    } catch (e) {
+      const { code } = e as { code?: number }
+      if (code !== MATCH_NOT_FOUND && code !== MATCH_JOIN_REJECTED) throw e
+      // The room closed while we were away. The team's office opens again, but only for the team.
+      await this.loadMyTeams()
+      const { teams, currentTeam } = store.getState().account
+      if (!this.sharedOffice || !teams.some((t) => t.team.id === currentTeam?.id)) throw new Response(null, { status: 404 })
+      const matchId = await this.findOffice()
+      const match = await join(matchId)
+      this.matchId = matchId
+      // The team changed its map, so the office has to be drawn again.
+      if (labelField(match.label, 'mapId') !== this.roomMapId) window.location.reload()
+    }
+  }
+
+  // Everything the office knows about me, as it may have forgotten.
+  private tellOffice() {
+    if (!this.inside) return
+    this.send(OpCode.UPDATE_PLAYER_NAME, { name: this.myName })
+    if (this.lastPosition) this.send(OpCode.UPDATE_PLAYER, this.lastPosition)
+    if (this.myTitle) this.send(OpCode.UPDATE_JOB_TITLE, { jobTitle: this.myTitle })
+    this.send(OpCode.READY_TO_CONNECT)
+    if (this.onVideo) this.send(OpCode.VIDEO_CONNECTED)
+    this.shareStatus()
+    const { computer, whiteboard, meeting } = store.getState()
+    if (computer.computerDialogOpen && computer.computerId) this.connectToComputer(computer.computerId)
+    if (whiteboard.whiteboardDialogOpen && whiteboard.whiteboardId) this.connectToWhiteboard(whiteboard.whiteboardId)
+    if (meeting.room) this.shareMeetingState()
+    else this.send(OpCode.MEETING, { roomId: null })
+  }
+
+  // Joins every chat again and loads what was said in the meantime.
+  private rejoinChats() {
+    this.channelJoins.clear()
+    for (const info of this.chats.values()) {
+      if (!store.getState().messages.conversations[info.key]?.loaded) {
+        this.openConversation(info, true)
+        continue
+      }
+      this.joinChannel(info)
+        .then((channelId) => this.loadHistory(info.key, channelId))
+        .catch((e) => console.warn('Could not catch up on a chat', e))
+    }
+  }
+
+  private async enterWorkspace() {
     this.mySessionId = this.session.user_id!
     store.dispatch(setSessionId(this.mySessionId))
     store.dispatch(setChatMemory(readChatMemory(this.mySessionId)))
@@ -470,9 +664,12 @@ export default class Network {
   }
 
   async joinOrCreatePublic() {
+    await this.joinMatch(await this.findOffice())
+  }
+
+  private async findOffice(): Promise<string> {
     const result = await this.nakamaClient.rpc(this.session, 'find_or_create_public', { teamId: this.requireTeamId() })
-    const { matchId } = parsePayload<{ matchId: string }>(result.payload, { matchId: '' })
-    await this.joinMatch(matchId)
+    return parsePayload<{ matchId: string }>(result.payload, { matchId: '' }).matchId
   }
 
   async joinCustomById(roomId: string, password: string | null) {
@@ -493,12 +690,15 @@ export default class Network {
       clearInterval(this.listPollTimer)
       this.listPollTimer = undefined
     }
+    await this.reconnecting
     this.matchId = matchId
+    this.joinDetails = metadata
     // One peer per tab: a second peer with the same ID would be rejected.
     if (!this.webRTC) this.webRTC = new WebRTC(this.mySessionId, this)
     const match = await this.socket.joinMatch(matchId, undefined, metadata)
     this.roomMapId = labelField(match.label, 'mapId')
     this.roomTeamId = labelField(match.label, 'teamId')
+    this.sharedOffice = labelField(match.label, 'public') === true
   }
 
   private handleMatchData(opCode: number, data: any) {
@@ -513,33 +713,18 @@ export default class Network {
         // The server names this tab's presence here; match events use the same ID.
         this.matchSessionId = myId
 
+        // After a lost connection most of the office is still on screen, so only what changed is touched.
+        const returning = this.returning
+        this.returning = false
+        if (returning) {
+          if (!data.back) this.webRTC?.dropCalls()
+          for (const sid of [...this.roster.keys()]) if (!state.players[sid]) this.removePlayer(sid, true, state.players)
+          phaserEvents.emit(Event.ITEM_USERS_CLEARED)
+        }
+
         this.roster.clear()
         for (const [sid, player] of Object.entries(state.players) as [string, IPlayer][]) {
-          if (sid === myId) continue
-          this.roster.set(sid, player)
-          phaserEvents.emit(Event.PLAYER_JOINED, player, sid)
-          if (player.name) {
-            store.dispatch(setPlayerNameMap({ id: sid, name: player.name }))
-            store.dispatch(pushPlayerJoinedMessage(player.name))
-            this.joinedPlayerIds.add(sid)
-            store.dispatch(addToast({ type: 'join', message: `${player.name} is here` }))
-          }
-          phaserEvents.emit(Event.PLAYER_UPDATED, 'x', player.x, sid)
-          phaserEvents.emit(Event.PLAYER_UPDATED, 'y', player.y, sid)
-          phaserEvents.emit(Event.PLAYER_UPDATED, 'anim', player.anim, sid)
-          if (player.status) {
-            phaserEvents.emit(Event.PLAYER_UPDATED, 'status', player.status, sid)
-            store.dispatch(setPlayerStatus({ id: sid, status: player.status }))
-          }
-          if (player.statusNote) {
-            phaserEvents.emit(Event.PLAYER_UPDATED, 'statusNote', player.statusNote, sid)
-            store.dispatch(setPlayerStatusNote({ id: sid, note: player.statusNote }))
-          }
-          if (player.jobTitle) {
-            phaserEvents.emit(Event.PLAYER_UPDATED, 'jobTitle', player.jobTitle, sid)
-            store.dispatch(setPlayerJobTitle({ id: sid, jobTitle: player.jobTitle }))
-          }
-          if (player.userId) store.dispatch(setPlayerUserId({ id: sid, userId: player.userId }))
+          if (sid !== myId) this.addPlayer(sid, player, returning)
         }
 
         for (const [wbId, wb] of Object.entries(state.whiteboards) as [string, IWhiteboard][]) {
@@ -558,35 +743,15 @@ export default class Network {
       }
 
       case OpCode.PLAYER_ADDED: {
-        const { sessionId, player } = data as { sessionId: string; player: IPlayer }
-        if (sessionId === this.matchSessionId) break
-        this.roster.set(sessionId, player)
-        phaserEvents.emit(Event.PLAYER_JOINED, player, sessionId)
-        if (player.userId) store.dispatch(setPlayerUserId({ id: sessionId, userId: player.userId }))
-        phaserEvents.emit(Event.PLAYER_UPDATED, 'x', player.x, sessionId)
-        phaserEvents.emit(Event.PLAYER_UPDATED, 'y', player.y, sessionId)
-        phaserEvents.emit(Event.PLAYER_UPDATED, 'anim', player.anim, sessionId)
+        // back: someone whose connection dropped for a moment.
+        const { sessionId, player, back } = data as { sessionId: string; player: IPlayer; back?: boolean }
+        if (sessionId !== this.matchSessionId) this.addPlayer(sessionId, player, !!back)
         break
       }
 
       case OpCode.PLAYER_REMOVED: {
-        const { sessionId } = data as { sessionId: string }
-        this.joinedPlayerIds.delete(sessionId)
-        this.roster.delete(sessionId)
-        const nameMap = store.getState().user.playerNameMap
-        const playerName = nameMap[sessionId] ?? ''
-        phaserEvents.emit(Event.PLAYER_LEFT, sessionId)
-        // Video is keyed by user id, so map the departing session to its user first.
-        const leavingUserId = store.getState().user.playerUserIdMap[sessionId]
-        if (leavingUserId) {
-          this.webRTC?.dropRinging(leavingUserId)
-          this.webRTC?.deleteVideoStream(leavingUserId)
-          this.webRTC?.deleteOnCalledVideoStream(leavingUserId)
-        }
-        store.dispatch(pushPlayerLeftMessage(playerName))
-        store.dispatch(removePlayerNameMap(sessionId))
-        store.dispatch(removePlayerData(sessionId))
-        if (playerName) store.dispatch(addToast({ type: 'leave', message: `${playerName} left the office` }))
+        const { sessionId, back } = data as { sessionId: string; back?: boolean }
+        if (this.roster.has(sessionId)) this.removePlayer(sessionId, !!back)
         break
       }
 
@@ -675,6 +840,48 @@ export default class Network {
     }
   }
 
+  private addPlayer(sid: string, player: IPlayer, quiet: boolean) {
+    this.roster.set(sid, player)
+    phaserEvents.emit(Event.PLAYER_JOINED, player, sid)
+    if (player.name) {
+      store.dispatch(setPlayerNameMap({ id: sid, name: player.name }))
+      if (!quiet) {
+        store.dispatch(pushPlayerJoinedMessage(player.name))
+        store.dispatch(addToast({ type: 'join', message: `${player.name} is here` }))
+      }
+      this.joinedPlayerIds.add(sid)
+    }
+    for (const field of ['name', 'x', 'y', 'anim', 'status', 'statusNote', 'jobTitle', 'readyToConnect', 'videoConnected'] as const) {
+      if (player[field] !== undefined && player[field] !== '') phaserEvents.emit(Event.PLAYER_UPDATED, field, player[field], sid)
+    }
+    if (player.status) store.dispatch(setPlayerStatus({ id: sid, status: player.status }))
+    if (player.statusNote) store.dispatch(setPlayerStatusNote({ id: sid, note: player.statusNote }))
+    if (player.jobTitle) store.dispatch(setPlayerJobTitle({ id: sid, jobTitle: player.jobTitle }))
+    if (player.userId) store.dispatch(setPlayerUserId({ id: sid, userId: player.userId }))
+  }
+
+  // quiet: they are coming straight back, or left while I was away.
+  private removePlayer(sid: string, quiet: boolean, stillHere?: Record<string, IPlayer>) {
+    const { playerNameMap, playerUserIdMap } = store.getState().user
+    const name = playerNameMap.get(sanitizeId(sid)) ?? ''
+    const userId = playerUserIdMap[sid]
+    this.joinedPlayerIds.delete(sid)
+    this.roster.delete(sid)
+    phaserEvents.emit(Event.PLAYER_LEFT, sid)
+    store.dispatch(removePlayerNameMap(sid))
+    store.dispatch(removePlayerData(sid))
+    // Calls belong to the person, not to their connection.
+    const back = stillHere ? Object.values(stillHere).some((p) => p.userId === userId) : quiet
+    if (userId && !back) {
+      this.webRTC?.dropRinging(userId)
+      this.webRTC?.deleteVideoStream(userId)
+      this.webRTC?.deleteOnCalledVideoStream(userId)
+    }
+    if (quiet) return
+    store.dispatch(pushPlayerLeftMessage(name))
+    if (name) store.dispatch(addToast({ type: 'leave', message: `${name} left the office` }))
+  }
+
   private setDesks(owners: DeskOwners | null) {
     store.dispatch(setDeskOwners({ owners, myUserId: this.mySessionId }))
   }
@@ -722,8 +929,9 @@ export default class Network {
   }
 
   private send(opCode: number, data: unknown = {}) {
-    if (!this.matchId) return
-    this.socket.sendMatchState(this.matchId, opCode, JSON.stringify(data))
+    // While the connection is away nothing is sent. tellOffice makes up for it.
+    if (!this.matchId || this.reconnecting) return
+    this.socket.sendMatchState(this.matchId, opCode, JSON.stringify(data))?.catch(() => {})
   }
 
   rosterEntries(): [string, IPlayer][] {
@@ -737,7 +945,7 @@ export default class Network {
   // Positions go out at most every POSITION_INTERVAL_MS. The newest one is always sent, even
   // when it arrives inside the interval, so the final stop position is never lost.
   updatePlayer(currentX: number, currentY: number, currentAnim: string) {
-    this.pendingPosition = { x: currentX, y: currentY, anim: currentAnim }
+    this.pendingPosition = this.lastPosition = { x: currentX, y: currentY, anim: currentAnim }
     const wait = this.lastPositionSentAt + POSITION_INTERVAL_MS - Date.now()
     if (wait <= 0) {
       this.flushPosition()
@@ -758,6 +966,7 @@ export default class Network {
   }
 
   updatePlayerName(currentName: string) {
+    this.myName = currentName
     this.send(OpCode.UPDATE_PLAYER_NAME, { name: currentName })
   }
 
@@ -795,11 +1004,13 @@ export default class Network {
   }
 
   updateJobTitle(jobTitle: string) {
+    this.myTitle = jobTitle
     this.send(OpCode.UPDATE_JOB_TITLE, { jobTitle })
     store.dispatch(setMyJobTitle(jobTitle))
   }
 
   readyToConnect() {
+    this.inside = true
     this.send(OpCode.READY_TO_CONNECT)
     // The server starts everyone as Available, so a status kept from an earlier room is sent again.
     this.shareStatus()
@@ -807,6 +1018,7 @@ export default class Network {
   }
 
   videoConnected() {
+    this.onVideo = true
     this.send(OpCode.VIDEO_CONNECTED)
     phaserEvents.emit(Event.MY_PLAYER_VIDEO_CONNECTED)
   }
@@ -869,6 +1081,7 @@ export default class Network {
     const existing = this.channelJoins.get(info.key)
     if (existing) return existing
     store.dispatch(ensureConversation(info))
+    this.chats.set(info.key, info)
     const join = this.socket
       .joinChat(info.target, info.kind === 'dm' ? 2 : 1, true, false)
       .then((channel) => {

@@ -18,7 +18,7 @@ const Panel = styled.div`
   max-width: calc(100vw - 32px);
   /* Leaves the control bar free where the two would meet. */
   @media (max-width: 1440px) {
-    bottom: 92px;
+    bottom: calc(92px + var(--bar-room, 0px));
   }
   display: flex;
   flex-direction: column;
@@ -32,6 +32,7 @@ const Panel = styled.div`
 
 const Embedded = styled.div`
   ${lightChat}
+  --under-bar: var(--bar-room, 0px);
   flex: 1;
   display: flex;
   flex-direction: column;

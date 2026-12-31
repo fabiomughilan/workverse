@@ -36,6 +36,9 @@ export const ws = {
 // Below this width the sidebar becomes a bar along the bottom.
 export const PHONE = '(max-width: 760px)'
 
+// A phone held upright. Its bar floats over the page, which keeps --bar-room free at the end for it.
+export const UPRIGHT = '(max-width: 519px), (max-width: 760px) and (min-height: 501px)'
+
 // A phone held sideways: wide but very short. Goes after PHONE, because many of them match both.
 // The width leaves out an upright phone with its keyboard open.
 export const SIDEWAYS = '(max-height: 500px) and (min-width: 520px)'
