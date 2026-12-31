@@ -25,11 +25,6 @@ export default class Computer extends Item {
     }
   }
 
-  // Under the hint of the chair in front, so it does not cover whoever sits there.
-  onOverlapDialog() {
-    this.setDialogBox(this.currentUsers.size === 0 ? 'Press R to use computer' : 'Press R to join', 40, 1)
-  }
-
   addCurrentUser(userId: string) {
     if (!this.currentUsers || this.currentUsers.has(userId)) return
     this.currentUsers.add(userId)

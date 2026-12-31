@@ -18,8 +18,4 @@ export default class Chair extends Item {
     const w = this.itemDirection === 'left' || this.itemDirection === 'right' ? 24 : 32
     return { x: this.x - w / 2, y: this.y + 2, w, h: 26 }
   }
-
-  onOverlapDialog() {
-    this.setDialogBox('Press E to sit')
-  }
 }

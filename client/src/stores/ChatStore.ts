@@ -14,7 +14,7 @@ export const chatSlice = createSlice({
   initialState: {
     chatMessages: new Array<{ messageType: MessageType; chatMessage: IChatMessage }>(),
     focused: false,
-    showChat: true,
+    showChat: false,
     unreadCount: 0,
   },
   reducers: {
@@ -24,6 +24,12 @@ export const chatSlice = createSlice({
         chatMessage: action.payload,
       })
       if (!state.showChat) state.unreadCount += 1
+    },
+    // What was said before I came in. It is not new, so it does not count as unread.
+    loadChatMessages: (state, action: PayloadAction<IChatMessage[]>) => {
+      for (const chatMessage of action.payload) {
+        state.chatMessages.push({ messageType: MessageType.REGULAR_MESSAGE, chatMessage })
+      }
     },
     pushPlayerJoinedMessage: (state, action: PayloadAction<string>) => {
       state.chatMessages.push({
@@ -65,6 +71,7 @@ export const chatSlice = createSlice({
 
 export const {
   pushChatMessage,
+  loadChatMessages,
   pushPlayerJoinedMessage,
   pushPlayerLeftMessage,
   setFocused,

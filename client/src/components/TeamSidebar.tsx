@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React from 'react'
 import styled, { keyframes } from 'styled-components'
 import IconButton from '@mui/material/IconButton'
 import Tooltip from '@mui/material/Tooltip'
@@ -172,8 +172,7 @@ const STATUS_ORDER: PlayerStatus[] = [
   PlayerStatus.DND,
 ]
 
-export default function TeamSidebar() {
-  const [open, setOpen] = useState(false)
+export default function TeamSidebar({ open, setOpen }: { open: boolean; setOpen: (open: boolean) => void }) {
   const loggedIn = useAppSelector((s) => s.user.loggedIn)
   const others = usePeople()
   const myName = useAppSelector((s) => s.user.savedProfile?.name ?? '')
@@ -199,7 +198,7 @@ export default function TeamSidebar() {
   return (
     <>
       <Tooltip title="Team roster" placement="left">
-        <ToggleBtn onClick={() => setOpen((v) => !v)}>
+        <ToggleBtn onClick={() => setOpen(!open)}>
           <GroupsIcon sx={{ fontSize: 15 }} />
           <OnlineDot />
           {totalOnline}

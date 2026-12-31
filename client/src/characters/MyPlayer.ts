@@ -29,6 +29,7 @@ const WALK_STUCK_MS = 500
 export type WalkEnd = 'arrived' | 'blocked' | 'cancelled'
 
 export default class MyPlayer extends Player {
+  private tapped: 'E' | 'R' | null = null
   private playContainerBody: Phaser.Physics.Arcade.Body
   private chairOnSit?: Chair
   // Where we stood before sitting down. Standing up goes back there, as the seat is solid.
@@ -127,6 +128,11 @@ export default class MyPlayer extends Player {
     phaserEvents.emit(Event.MY_PLAYER_JOB_TITLE_CHANGE, jobTitle)
   }
 
+  // Does what the key does, for a button on screen.
+  tapKey(key: 'E' | 'R') {
+    this.tapped = key
+  }
+
   handleJoystickMovement(movement: JoystickMovement) {
     this.joystickMovement = movement
   }
@@ -163,8 +169,12 @@ export default class MyPlayer extends Player {
     if (!cursors) return
 
     const item = playerSelector.selectedItem
+    const tapped = this.tapped
+    this.tapped = null
+    const pressedE = Phaser.Input.Keyboard.JustDown(keyE) || tapped === 'E'
+    const pressedR = Phaser.Input.Keyboard.JustDown(keyR) || tapped === 'R'
 
-    if (Phaser.Input.Keyboard.JustDown(keyR)) {
+    if (pressedR) {
       switch (item?.itemType) {
         case ItemType.COMPUTER:
           const computer = item as Computer
@@ -180,7 +190,7 @@ export default class MyPlayer extends Player {
     switch (this.playerBehavior) {
       case PlayerBehavior.IDLE: {
         const chairItem = playerSelector.selectedChair
-        if (Phaser.Input.Keyboard.JustDown(keyE) && chairItem) {
+        if (pressedE && chairItem) {
           this.sitOn(chairItem, playerSelector, network)
           return
         }
@@ -256,7 +266,7 @@ export default class MyPlayer extends Player {
       }
 
       case PlayerBehavior.SITTING:
-        if (Phaser.Input.Keyboard.JustDown(keyE)) {
+        if (pressedE) {
           this.standUp(playerSelector, network)
           playerSelector.update(this, cursors)
         }
@@ -297,11 +307,8 @@ export default class MyPlayer extends Player {
       },
       loop: false,
     })
-    playerSelector.selectedItem?.clearDialogBox()
     playerSelector.selectedItem = undefined
     playerSelector.selectedChair = undefined
-    chair.clearDialogBox()
-    chair.setDialogBox('Press E to leave')
     this.chairOnSit = chair
     this.playerBehavior = PlayerBehavior.SITTING
   }
@@ -312,8 +319,6 @@ export default class MyPlayer extends Player {
     parts[1] = 'idle'
     this.play(parts.join('_'), true)
     this.playerBehavior = PlayerBehavior.IDLE
-    this.chairOnSit?.clearDialogBox()
-    playerSelector.selectedItem?.clearDialogBox()
     playerSelector.selectedItem = undefined
     if (this.stoodAt) {
       const { x, y } = this.stoodAt
