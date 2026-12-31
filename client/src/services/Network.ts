@@ -97,6 +97,8 @@ const OpCode = {
   // Sent with { roomId, mic, camera, screen, board } to join a room's meeting or change what I share in
   // it, or { roomId: null } to leave; the server answers everyone with MEETINGS.
   MEETING: 16,
+  // Sent with { to } when I decline or cancel a call; the server passes it on as DISCONNECT_STREAM.
+  END_CALL: 17,
   FULL_STATE: 50,
   PLAYER_ADDED: 51,
   PLAYER_REMOVED: 52,
@@ -577,6 +579,7 @@ export default class Network {
         // Video is keyed by user id, so map the departing session to its user first.
         const leavingUserId = store.getState().user.playerUserIdMap[sessionId]
         if (leavingUserId) {
+          this.webRTC?.dropRinging(leavingUserId)
           this.webRTC?.deleteVideoStream(leavingUserId)
           this.webRTC?.deleteOnCalledVideoStream(leavingUserId)
         }
@@ -639,7 +642,9 @@ export default class Network {
         break
       case OpCode.DISCONNECT_STREAM: {
         const streamUserId = store.getState().user.playerUserIdMap[data.clientId]
-        if (streamUserId) this.webRTC?.hangUpFrom(streamUserId)
+        if (!streamUserId) break
+        this.webRTC?.dropRinging(streamUserId)
+        this.webRTC?.hangUpFrom(streamUserId)
         break
       }
       case OpCode.DESKS: {
@@ -809,6 +814,15 @@ export default class Network {
   // Cut call: the server relays this to everyone, and each of them ends their calls with us.
   hangUpCall() {
     this.send(OpCode.DISCONNECT_STREAM)
+  }
+
+  // Tells one person that the call between us is over. A call nobody answered yet has no line of its own
+  // to say so.
+  endCallWith(peerId: string) {
+    const { playerUserIdMap } = store.getState().user
+    for (const sessionId of Object.keys(playerUserIdMap)) {
+      if (playerUserIdMap[sessionId].replace(/[^0-9a-z]/gi, 'G') === peerId) this.send(OpCode.END_CALL, { to: sessionId })
+    }
   }
 
   enterZone(zone: MeetingZone) {

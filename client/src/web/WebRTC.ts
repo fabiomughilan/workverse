@@ -309,7 +309,7 @@ export default class WebRTC {
     })
     // Stop ringing after a while if nobody answers.
     setTimeout(() => {
-      if (!answered && this.peers.get(sanitizedId)?.call === call) this.hangUpFrom(sanitizedId)
+      if (!answered && this.peers.get(sanitizedId)?.call === call) this.cancelOutgoingCall(sanitizedId)
     }, OUTGOING_CALL_TIMEOUT_MS)
   }
 
@@ -374,6 +374,16 @@ export default class WebRTC {
     phaserEvents.emit(Event.INCOMING_CALL_ENDED, peerId)
     this.hungUp.add(peerId)
     call.close()
+    this.network.endCallWith(peerId)
+  }
+
+  // The caller cancelled or left while we were ringing.
+  dropRinging(userId: string) {
+    const id = this.replaceInvalidId(userId)
+    const call = this.pendingCalls.get(id)
+    if (!call) return
+    this.dropPendingCall(id, call)
+    call.close()
   }
 
   // The caller stopped ringing before we answered.
@@ -425,6 +435,7 @@ export default class WebRTC {
   cancelOutgoingCall(userId: string) {
     this.hangUpFrom(userId)
     phaserEvents.emit(Event.OUTGOING_CALL_ENDED, this.replaceInvalidId(userId))
+    this.network.endCallWith(this.replaceInvalidId(userId))
   }
 
   // Start a call with a nearby user now (the T key). Works with the mic and camera off too.

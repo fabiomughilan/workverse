@@ -383,6 +383,8 @@ var OpCode = {
   // Client sends { roomId, mic, camera, screen, board } to join a meeting room's meeting or change what
   // it shares there, or { roomId: null } to leave. The server answers everyone with MEETINGS.
   MEETING: 16,
+  // Client sends { to } when it declines or cancels a call. Only that person gets DISCONNECT_STREAM.
+  END_CALL: 17,
   // Server → Client only
   FULL_STATE: 50,
   // Positions of every player that moved since the last tick: { players: [{ sessionId, x, y, anim }] }
@@ -657,6 +659,11 @@ var matchLoop = (_ctx, logger, nk, dispatcher, tick, state, messages) => {
       case OpCode.DISCONNECT_STREAM:
         send(dispatcher, OpCode.DISCONNECT_STREAM, { clientId: sid });
         break;
+      case OpCode.END_CALL: {
+        const to = state.presences[data.to];
+        if (to) send(dispatcher, OpCode.DISCONNECT_STREAM, { clientId: sid }, [to]);
+        break;
+      }
     }
   }
   const moved = Object.keys(state.moved).filter((sid) => state.players[sid]).map((sid) => ({ sessionId: sid, x: state.players[sid].x, y: state.players[sid].y, anim: state.players[sid].anim }));
