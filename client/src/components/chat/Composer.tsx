@@ -3,11 +3,7 @@ import styled from 'styled-components'
 import IconButton from '@mui/material/IconButton'
 import InputBase from '@mui/material/InputBase'
 import Tooltip from '@mui/material/Tooltip'
-import CloseIcon from '@mui/icons-material/Close'
-import CheckIcon from '@mui/icons-material/Check'
-import SendIcon from '@mui/icons-material/Send'
-import EmojiIcon from '@mui/icons-material/SentimentSatisfiedAlt'
-import MentionIcon from '@mui/icons-material/AlternateEmail'
+import { CheckIcon, CloseIcon, MentionIcon, SendIcon, SmileIcon } from '../../icons'
 
 import { useAppDispatch } from '../../hooks'
 import { setFocused } from '../../stores/ChatStore'
@@ -259,13 +255,13 @@ export default function Composer({ conversationKey, placeholder, mentionable, re
         )}
         <Tooltip title="Add an emoji">
           <IconButton color="inherit" aria-label="Add an emoji" sx={{ width: 44, height: 44 }} onClick={(e) => setEmojiAt(e.currentTarget)}>
-            <EmojiIcon fontSize="small" />
+            <SmileIcon fontSize="small" />
           </IconButton>
         </Tooltip>
         <Tooltip title={editing ? 'Save' : 'Send'}>
           <span>
             <IconButton aria-label={editing ? 'Save message' : 'Send message'} disabled={!text.trim()} onClick={send} sx={{ width: 44, height: 44, color: 'var(--c-link)' }}>
-              {editing ? <CheckIcon fontSize="small" /> : <SendIcon fontSize="small" />}
+              {editing ? <CheckIcon fontSize="small" /> : <SendIcon fontSize="small" weight="fill" />}
             </IconButton>
           </span>
         </Tooltip>

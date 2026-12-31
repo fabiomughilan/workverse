@@ -2,11 +2,7 @@ import React, { useState } from 'react'
 import styled from 'styled-components'
 import Menu from '@mui/material/Menu'
 import MenuItem from '@mui/material/MenuItem'
-import ExpandLessIcon from '@mui/icons-material/ExpandLess'
-import MicIcon from '@mui/icons-material/MicNone'
-import MicOffIcon from '@mui/icons-material/MicOffOutlined'
-import VideocamIcon from '@mui/icons-material/VideocamOutlined'
-import VideocamOffIcon from '@mui/icons-material/VideocamOffOutlined'
+import { CameraIcon, CameraOffIcon, MicIcon, MicOffIcon, UpIcon } from '../icons'
 
 import WebRTC from '../web/WebRTC'
 import { MediaKind } from '../web/media'
@@ -59,7 +55,7 @@ const Pair = styled.div`
 
 const NAMES = {
   mic: { device: 'microphone', input: 'audioinput', On: MicIcon, Off: MicOffIcon },
-  camera: { device: 'camera', input: 'videoinput', On: VideocamIcon, Off: VideocamOffIcon },
+  camera: { device: 'camera', input: 'videoinput', On: CameraIcon, Off: CameraOffIcon },
 } as const
 
 interface Props {
@@ -100,7 +96,7 @@ export default function DeviceButton({ kind, on, webRTC, onError }: Props) {
         {on ? <On /> : <Off />}
       </button>
       <button type="button" className="choose-device" aria-label={`Choose ${device}`} title={`Choose ${device}`} aria-haspopup="menu" disabled={busy} onClick={openMenu}>
-        <ExpandLessIcon fontSize="small" />
+        <UpIcon fontSize="small" />
       </button>
       <Menu
         anchorEl={anchor}

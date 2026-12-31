@@ -15,8 +15,7 @@ import DialogActions from '@mui/material/DialogActions'
 import DialogContent from '@mui/material/DialogContent'
 import Alert from '@mui/material/Alert'
 import Avatar from '@mui/material/Avatar'
-import PeopleAltIcon from '@mui/icons-material/PeopleAlt'
-import LockIcon from '@mui/icons-material/Lock'
+import { LockIcon, PeopleIcon } from '../icons'
 import { useAppSelector } from '../hooks'
 import { avatarColor, initials, ws } from '../theme/workspace'
 
@@ -134,7 +133,7 @@ export const CustomRoomTable = () => {
               <TableCell>Description</TableCell>
               <TableCell>ID</TableCell>
               <TableCell align="center">
-                <PeopleAltIcon />
+                <PeopleIcon />
               </TableCell>
               <TableCell align="right"></TableCell>
             </TableRow>

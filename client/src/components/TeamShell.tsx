@@ -4,25 +4,27 @@ import Divider from '@mui/material/Divider'
 import ListItemIcon from '@mui/material/ListItemIcon'
 import Menu from '@mui/material/Menu'
 import MenuItem from '@mui/material/MenuItem'
-import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
-import HomeOutlinedIcon from '@mui/icons-material/HomeOutlined'
-import ChatOutlinedIcon from '@mui/icons-material/ChatOutlined'
-import GroupsOutlinedIcon from '@mui/icons-material/GroupsOutlined'
-import CalendarMonthOutlinedIcon from '@mui/icons-material/CalendarMonthOutlined'
-import MeetingRoomOutlinedIcon from '@mui/icons-material/MeetingRoomOutlined'
-import SwapHorizIcon from '@mui/icons-material/SwapHoriz'
-import LogoutIcon from '@mui/icons-material/Logout'
+import {
+  CalendarIcon,
+  DownIcon,
+  HomeIcon,
+  MessagesIcon,
+  OfficeIcon,
+  SignOutIcon,
+  SwitchIcon,
+  TeamIcon,
+} from '../icons'
 
 import { PHONE, workspaceText, ws } from '../theme/workspace'
 
 export type ShellSection = 'home' | 'chat' | 'team' | 'meetings' | 'office'
 
-const SECTIONS: { id: ShellSection; label: string; icon: ReactNode }[] = [
-  { id: 'home', label: 'Home', icon: <HomeOutlinedIcon /> },
-  { id: 'office', label: 'Office', icon: <MeetingRoomOutlinedIcon /> },
-  { id: 'chat', label: 'Chat', icon: <ChatOutlinedIcon /> },
-  { id: 'meetings', label: 'Meetings', icon: <CalendarMonthOutlinedIcon /> },
-  { id: 'team', label: 'Team', icon: <GroupsOutlinedIcon /> },
+const SECTIONS: { id: ShellSection; label: string; Icon: typeof HomeIcon }[] = [
+  { id: 'home', label: 'Home', Icon: HomeIcon },
+  { id: 'office', label: 'Office', Icon: OfficeIcon },
+  { id: 'chat', label: 'Chat', Icon: MessagesIcon },
+  { id: 'meetings', label: 'Meetings', Icon: CalendarIcon },
+  { id: 'team', label: 'Team', Icon: TeamIcon },
 ]
 
 const Root = styled.div`
@@ -290,7 +292,7 @@ export default function TeamShell({ section, onSectionChange, teamName, unread, 
           onClick={(e) => setTeamMenu(e.currentTarget)}
         >
           <img src="/logo-mark.svg" alt="" />
-          <ExpandMoreIcon />
+          <DownIcon />
         </button>
         {SECTIONS.map((s) => (
           <button
@@ -301,7 +303,7 @@ export default function TeamShell({ section, onSectionChange, teamName, unread, 
             onClick={() => onSectionChange(s.id)}
           >
             <span className="icon">
-              {s.icon}
+              <s.Icon weight={s.id === section ? 'fill' : 'regular'} />
               {s.id === 'chat' && unread > 0 && (
                 <span className="count">
                   {unread > 99 ? '99+' : unread}
@@ -325,13 +327,13 @@ export default function TeamShell({ section, onSectionChange, teamName, unread, 
         <Divider />
         <MenuItem onClick={pick(onSwitchTeam)}>
           <ListItemIcon>
-            <SwapHorizIcon fontSize="small" />
+            <SwitchIcon fontSize="small" />
           </ListItemIcon>
           Switch team
         </MenuItem>
         <MenuItem onClick={pick(onSignOut)}>
           <ListItemIcon>
-            <LogoutIcon fontSize="small" />
+            <SignOutIcon fontSize="small" />
           </ListItemIcon>
           Sign out
         </MenuItem>

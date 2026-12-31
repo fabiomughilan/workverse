@@ -2,9 +2,7 @@ import React from 'react'
 import styled, { keyframes } from 'styled-components'
 import IconButton from '@mui/material/IconButton'
 import Tooltip from '@mui/material/Tooltip'
-import GroupsIcon from '@mui/icons-material/Groups'
-import CloseIcon from '@mui/icons-material/Close'
-import WorkIcon from '@mui/icons-material/Work'
+import { CloseIcon, JobIcon, TeamIcon } from '../icons'
 
 import { useAppSelector } from '../hooks'
 import { STATUS_CONFIG, PlayerStatus } from '../../../types/PlayerStatus'
@@ -199,7 +197,7 @@ export default function TeamSidebar({ open, setOpen }: { open: boolean; setOpen:
     <>
       <Tooltip title="Team roster" placement="left">
         <ToggleBtn onClick={() => setOpen(!open)}>
-          <GroupsIcon sx={{ fontSize: 15 }} />
+          <TeamIcon weight="fill" sx={{ fontSize: 15 }} />
           <OnlineDot />
           {totalOnline}
         </ToggleBtn>
@@ -209,7 +207,7 @@ export default function TeamSidebar({ open, setOpen }: { open: boolean; setOpen:
         <Sidebar>
           <Header>
             <span className="title">
-              <GroupsIcon sx={{ fontSize: 15 }} />
+              <TeamIcon weight="fill" sx={{ fontSize: 15 }} />
               Team — {totalOnline} online
             </span>
             <IconButton size="small" onClick={() => setOpen(false)}>
@@ -236,7 +234,7 @@ export default function TeamSidebar({ open, setOpen }: { open: boolean; setOpen:
                         {noteLabel(p.note) && <PlayerJobTitle>{noteLabel(p.note)}</PlayerJobTitle>}
                         {p.jobTitle && (
                           <PlayerJobTitle>
-                            <WorkIcon sx={{ fontSize: 9 }} />
+                            <JobIcon weight="fill" sx={{ fontSize: 9 }} />
                             {p.jobTitle}
                           </PlayerJobTitle>
                         )}

@@ -1,8 +1,6 @@
 import React, { useEffect } from 'react'
 import styled from 'styled-components'
-import CloseIcon from '@mui/icons-material/Close'
-import ScreenShareIcon from '@mui/icons-material/ScreenShare'
-import StopScreenShareIcon from '@mui/icons-material/StopScreenShare'
+import { CloseIcon, ShareScreenIcon, StopSharingIcon } from '../icons'
 
 import { useAppSelector, useAppDispatch } from '../hooks'
 import { closeComputerDialog } from '../stores/ComputerStore'
@@ -297,12 +295,12 @@ export default function ComputerDialog() {
           <StatusChip $live={sharing}>{sharing ? 'Live' : 'Not sharing'}</StatusChip>
           {sharing ? (
             <ShareButton type="button" $stop onClick={() => shareScreenManager?.stopScreenShare()}>
-              <StopScreenShareIcon />
+              <StopSharingIcon />
               Stop sharing
             </ShareButton>
           ) : (
             <ShareButton type="button" onClick={() => shareScreenManager?.startScreenShare()}>
-              <ScreenShareIcon />
+              <ShareScreenIcon />
               Share screen
             </ShareButton>
           )}
@@ -326,7 +324,7 @@ export default function ComputerDialog() {
           ) : (
             <EmptyState>
               <EmptyIcon>
-                <ScreenShareIcon />
+                <ShareScreenIcon />
               </EmptyIcon>
               <EmptyTitle>Nobody is sharing yet</EmptyTitle>
               <EmptyText>When someone shares their screen, it appears here.</EmptyText>

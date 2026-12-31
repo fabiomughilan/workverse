@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import styled from 'styled-components'
-import AddIcon from '@mui/icons-material/AddCircle'
+import { ClaimDeskIcon } from '../icons'
 
 import phaserGame from '../PhaserGame'
 import { useAppSelector } from '../hooks'
@@ -120,7 +120,7 @@ export default function DeskPrompt() {
         <span>{isMine ? 'Your desk' : `${owner.name}’s desk`}</span>
       ) : (
         <button type="button" onClick={claim}>
-          <AddIcon fontSize="small" />
+          <ClaimDeskIcon fontSize="small" weight="fill" />
           {myDesk ? 'Move my desk here' : 'Claim desk'}
         </button>
       )}

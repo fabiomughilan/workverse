@@ -2,6 +2,7 @@
 // Token names match that file. `quiver` holds the exact oklch values for styled
 // components; `quiverHex` holds the same colours as hex for MUI, which cannot
 // read oklch. Keep the two in step when the design file changes.
+import { DownIcon } from '../icons'
 import { createTheme } from '@mui/material/styles'
 import '@fontsource-variable/geist'
 
@@ -88,6 +89,7 @@ export const quiverMuiTheme = createTheme({
   components: {
     // Aura buttons are pills.
     MuiButton: { styleOverrides: { root: { borderRadius: 999, paddingInline: 20 } } },
+    MuiSelect: { defaultProps: { IconComponent: DownIcon } },
   },
   typography: {
     fontFamily: '"Inter", system-ui, sans-serif',

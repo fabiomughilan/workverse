@@ -5,22 +5,24 @@ import DialogActions from '@mui/material/DialogActions'
 import DialogContent from '@mui/material/DialogContent'
 import DialogTitle from '@mui/material/DialogTitle'
 import Button from '@mui/material/Button'
-import AddIcon from '@mui/icons-material/Add'
-import BuildIcon from '@mui/icons-material/ConstructionOutlined'
-import CloseIcon from '@mui/icons-material/Close'
-import CopyIcon from '@mui/icons-material/ContentCopy'
-import DeleteIcon from '@mui/icons-material/DeleteOutlined'
-import DoorIcon from '@mui/icons-material/MeetingRoomOutlined'
-import DownIcon from '@mui/icons-material/KeyboardArrowDown'
-import EraserIcon from '@mui/icons-material/AutoFixNormal'
-import FitIcon from '@mui/icons-material/FitScreenOutlined'
-import HelpIcon from '@mui/icons-material/HelpOutlineOutlined'
-import MeetingIcon from '@mui/icons-material/GroupsOutlined'
-import MinusIcon from '@mui/icons-material/Remove'
-import PublishIcon from '@mui/icons-material/NearMe'
-import RedoIcon from '@mui/icons-material/Redo'
-import RotateIcon from '@mui/icons-material/RotateRight'
-import UndoIcon from '@mui/icons-material/Undo'
+import {
+  AddIcon,
+  BuildIcon,
+  CloseIcon,
+  CopyIcon,
+  DeleteIcon,
+  DoorIcon,
+  DownIcon,
+  EraserIcon,
+  FitIcon,
+  HelpIcon,
+  MinusIcon,
+  PublishIcon,
+  RedoIcon,
+  RotateIcon,
+  TeamIcon,
+  UndoIcon,
+} from '../../icons'
 
 import phaserGame from '../../PhaserGame'
 import Bootstrap from '../../scenes/Bootstrap'
@@ -936,7 +938,7 @@ function SelectionBar({ anchor, stage, layout, room, object, onChange, onRotate,
                 title="People inside show as in a meeting"
                 onClick={() => onChange(change(layout, 'rooms', room.id, { meeting: !room.meeting, ...(!room.meeting && !room.name ? { name: 'Meeting room' } : {}) }))}
               >
-                <MeetingIcon /> Meetings
+                <TeamIcon /> Meetings
               </BarButton>
             </>
           )}
