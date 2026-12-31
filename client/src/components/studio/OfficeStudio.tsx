@@ -1003,6 +1003,11 @@ const Rail = styled.nav`
   > span {
     flex: 1;
   }
+  /* A phone held sideways. */
+  @media (max-height: 340px) {
+    gap: 2px;
+    padding: 4px 0;
+  }
 `
 
 const RailButton = styled(IconButton)<{ $on: boolean }>`

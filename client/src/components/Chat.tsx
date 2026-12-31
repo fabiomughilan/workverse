@@ -12,6 +12,7 @@ import { MessageType, setFocused, setShowChat } from '../stores/ChatStore'
 import { setMessagesOpen } from '../stores/MessagesStore'
 import Composer from './chat/Composer'
 import MessageText from './chat/MessageText'
+import { SIDEWAYS } from '../theme/workspace'
 import { darkChat, formatted } from './chat/skin'
 
 // ─── Styled ────────────────────────────────────────────────────────────────
@@ -32,6 +33,13 @@ const Backdrop = styled.div`
   /* Phones: leaves room for a video tile above the chat. */
   @media (max-width: 760px) {
     max-height: 38vh;
+  }
+  /* A phone held sideways: from the top of the office down to the control bar. */
+  @media ${SIDEWAYS} {
+    top: 8px;
+    bottom: 84px;
+    height: auto;
+    max-height: none;
   }
   display: flex;
   flex-direction: column;

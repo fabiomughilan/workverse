@@ -17,7 +17,7 @@ import {
 } from '../icons'
 
 import { useAppSelector } from '../hooks'
-import { Face, PHONE, workspaceText, ws } from '../theme/workspace'
+import { Face, PHONE, SIDEWAYS, workspaceText, ws } from '../theme/workspace'
 
 export type ShellSection = 'home' | 'chat' | 'team' | 'meetings' | 'office'
 
@@ -39,6 +39,21 @@ const Root = styled.div`
 
   @media ${PHONE} {
     flex-direction: column;
+  }
+
+  @media ${SIDEWAYS} {
+    flex-direction: row;
+  }
+`
+
+// Still there for screen readers.
+const hiddenLabel = css`
+  .label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 `
 
@@ -73,13 +88,7 @@ const floating = css`
     right: calc(50% - 24px);
   }
 
-  .label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
+  ${hiddenLabel}
 `
 
 const Side = styled.nav<{ $wideOnly: boolean; $floating: boolean }>`
@@ -217,6 +226,39 @@ const Side = styled.nav<{ $wideOnly: boolean; $floating: boolean }>`
     ${(p) => p.$floating && floating}
   }
 
+  /* Beside the page, where there is room, with icons only so that all of them fit. */
+  @media ${SIDEWAYS} {
+    display: ${(p) => (p.$wideOnly ? 'none' : 'flex')};
+    order: 0;
+    flex-direction: column;
+    justify-content: space-evenly;
+    gap: 0;
+    width: 64px;
+    padding: 4px;
+    overflow-y: auto;
+
+    .brand {
+      display: block;
+      margin: 0;
+      padding: 2px;
+    }
+
+    .brand img {
+      width: 36px;
+      height: 36px;
+    }
+
+    .item {
+      flex: none;
+    }
+
+    .icon {
+      height: clamp(36px, 14.5vh, 44px);
+    }
+
+    ${hiddenLabel}
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .icon {
       transition: none;
@@ -257,6 +299,11 @@ const Sheet = styled.div<{ $toBottom: boolean }>`
   @media ${PHONE} {
     margin: 0;
     ${(p) => p.$toBottom && 'border-radius: 14px 14px 0 0;'}
+  }
+
+  @media ${SIDEWAYS} {
+    margin: 0;
+    border-radius: 14px 0 0 14px;
   }
 `
 
@@ -306,6 +353,15 @@ export const Page = styled.div<{ $width?: number }>`
       font-size: 32px;
     }
   }
+
+  @media ${SIDEWAYS} {
+    padding: 18px 20px 24px;
+
+    h1 {
+      margin-bottom: 14px;
+      font-size: 30px;
+    }
+  }
 `
 
 export const Unseen = styled.span`
@@ -334,7 +390,9 @@ export default function TeamShell({ section, onSectionChange, teamName, unread, 
   const inMeeting = useAppSelector((s) => s.meeting.room !== null)
   const meetingOnScreen = inMeeting && section === 'office'
   const myName = useAppSelector((s) => s.user.savedProfile?.name ?? '')
-  const phoneHome = useMediaQuery(PHONE) && section === 'home'
+  const phone = useMediaQuery(PHONE)
+  const sideways = useMediaQuery(SIDEWAYS)
+  const phoneHome = phone && !sideways && section === 'home'
   const [teamMenu, setTeamMenu] = useState<HTMLElement | null>(null)
   // Closes the menu, then does what was picked.
   const pick = (action: () => void) => () => {

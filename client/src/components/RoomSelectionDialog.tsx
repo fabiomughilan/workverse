@@ -8,7 +8,7 @@ import useMediaQuery from '@mui/material/useMediaQuery'
 import { ThemeProvider } from '@mui/material/styles'
 import { BackIcon } from '../icons'
 import { quiverMuiTheme } from '../theme/quiver'
-import { Panel, PHONE, workspaceMuiTheme, ws } from '../theme/workspace'
+import { Panel, PHONE, SIDEWAYS, workspaceMuiTheme, ws } from '../theme/workspace'
 
 import { CustomRoomTable } from './CustomRoomTable'
 import { CreateRoomForm } from './CreateRoomForm'
@@ -77,6 +77,23 @@ const OfficeCard = styled(Panel)`
     flex-wrap: wrap;
     gap: 12px;
     align-items: center;
+  }
+
+  /* The picture goes beside the button, so that both are on the screen. */
+  @media ${SIDEWAYS} {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(300px, 3fr);
+
+    img {
+      height: 0;
+      min-height: 100%;
+      object-fit: cover;
+    }
+
+    .inside {
+      align-content: center;
+      padding: 18px;
+    }
   }
 `
 

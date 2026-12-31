@@ -5,6 +5,28 @@
     <link rel="icon" type="image/svg+xml" href="/logo-mark.svg" />
     <link rel="alternate icon" href="/favicon.ico" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script>
+      // Chrome on Android can have its page zoom turned down for every site, which draws this one tiny.
+      // The page is then wider than the phone's screen, so scale it back up. Zooming in is left alone.
+      ;(function () {
+        var tag = document.querySelector('meta[name=viewport]')
+        var normal = tag.content
+        function fit() {
+          var short = Math.min(screen.width, screen.height)
+          if (tag.content !== normal || short > 600 || !matchMedia('(pointer: coarse)').matches) return
+          // An iPhone gives the same screen width when it is held sideways.
+          var screenWidth = innerWidth > innerHeight ? Math.max(screen.width, screen.height) : short
+          var tooWide = innerWidth / screenWidth
+          if (tooWide < 1.15) return
+          tag.content = 'initial-scale=' + tooWide.toFixed(3)
+          // "Desktop site" ignores the tag. Put it back if it did not help.
+          if (innerWidth > screenWidth * 1.15) tag.content = normal
+        }
+        fit()
+        addEventListener('load', fit)
+        addEventListener('resize', fit)
+      })()
+    </script>
     <meta name="theme-color" content="#0f1619" />
     <meta name="description" content="An online office for remote teams. See who’s in, walk over, and talk. It’s free and runs in your browser." />
     <meta property="og:type" content="website" />

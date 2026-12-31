@@ -142,7 +142,7 @@ export default function MeetingsDialog({ onClose, embedded = false, startWithFor
                 {formatWhen(m.startsAt)} · {m.durationMin} min · set up by {m.createdByName}
               </Typography>
               {m.description && <Typography variant="body2">{m.description}</Typography>}
-              <Stack direction="row" spacing={1} sx={{ flexWrap: "wrap", gap: 1 }}>
+              <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 1, '& .MuiButton-text': { px: 0.75 } }}>
                 <Button size="small" variant="outlined" color="secondary" onClick={() => join(m)}>
                   Join
                 </Button>
