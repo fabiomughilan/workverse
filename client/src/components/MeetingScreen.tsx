@@ -72,6 +72,7 @@ const Screen = styled.section`
   }
 
   .people.one {
+    width: 100%;
     max-width: 960px;
     max-height: 640px;
     margin: auto;
@@ -115,6 +116,7 @@ const Screen = styled.section`
   }
 
   @media (max-width: 760px) {
+    grid-template: 'stage' minmax(0, 1fr) 'bar' auto / minmax(0, 1fr);
     padding: 8px 8px max(8px, env(safe-area-inset-bottom));
     gap: 8px;
 
@@ -126,6 +128,10 @@ const Screen = styled.section`
     .people {
       gap: 8px;
       grid-template-columns: repeat(var(--across-phone), minmax(0, 1fr));
+    }
+
+    .people.one {
+      max-height: none;
     }
 
     .people.beside {
@@ -342,6 +348,17 @@ const Tool = styled.button`
   &:focus-visible {
     outline: 2px solid #fafafa;
     outline-offset: 2px;
+  }
+
+  /* All of them fit beside each other on a narrow phone. */
+  @media (max-width: 760px) {
+    min-width: 42px;
+    padding: 0 9px;
+
+    &.leave {
+      gap: 6px;
+      padding: 0 12px;
+    }
   }
 `
 
