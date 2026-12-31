@@ -9,6 +9,7 @@ import Bootstrap from '../scenes/Bootstrap'
 import type { OfficePerson, TeamMember } from '../services/Network'
 import { plainText } from '../utils/formatting'
 import { Conversation, STARTER_CHANNELS, ensureConversation, roomKey, setActiveConversation } from '../stores/MessagesStore'
+import { AddIcon } from '../icons'
 import { Face, Panel, PHONE, ws } from '../theme/workspace'
 import { Contact, conversationsOfTeam, directMessageInfo, rememberContact } from '../utils/directMessages'
 import type { MeetingItem } from '../utils/meetings'
@@ -66,11 +67,6 @@ const Desk = styled.div`
     overflow-wrap: anywhere;
   }
 
-  /* The sidebar shows the team and these buttons on wider screens. */
-  .phone {
-    display: none;
-  }
-
   .columns {
     display: grid;
     grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
@@ -94,27 +90,26 @@ const Desk = styled.div`
   }
 
   @media ${PHONE} {
-    padding: 22px 16px 20px;
+    /* Room at the end for the bar that floats over the page. */
+    padding: 20px 16px calc(100px + env(safe-area-inset-bottom));
 
+    /* Your face, which opens the team menu, sits on the right. */
     h1 {
-      font-size: 42px;
+      padding-right: 52px;
+      font-size: 32px;
+    }
+
+    h2 {
+      font-size: 19px;
     }
 
     .columns {
-      margin-top: 20px;
+      gap: 24px;
+      margin-top: 18px;
     }
 
-    .phone {
-      display: block;
-    }
-
-    .account {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px 20px;
-      margin-top: 24px;
-      padding-top: 12px;
-      border-top: 1px solid rgb(18 38 43 / 0.15);
+    .people {
+      margin-bottom: 24px;
     }
   }
 `
@@ -125,6 +120,18 @@ const Cards = styled.ul`
     grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
     gap: 12px;
     margin: 14px 0 6px;
+  }
+
+  /* A row of faces to swipe, up to the edges of the screen. */
+  @media ${PHONE} {
+    && {
+      display: flex;
+      gap: 8px;
+      margin: 10px -16px 0;
+      padding: 4px 16px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
   }
 `
 
@@ -151,6 +158,80 @@ const Card = styled(Panel).attrs({ as: 'li' })`
     width: 10px;
     height: 10px;
     border-radius: 50%;
+  }
+
+  /* The way to invite people, at the end of the row on a phone. */
+  &.invite {
+    display: none;
+  }
+
+  .plus {
+    display: grid;
+    place-items: center;
+    box-sizing: border-box;
+    width: 60px;
+    height: 60px;
+    border: 2px dashed ${ws.field};
+    border-radius: 50%;
+  }
+
+  @media ${PHONE} {
+    &,
+    &.invite {
+      display: flex;
+    }
+
+    position: relative;
+    flex: none;
+    align-items: center;
+    width: 76px;
+    min-height: 82px;
+    padding: 0;
+    border-radius: 10px;
+    background: none;
+    box-shadow: none;
+    font-size: 14px;
+    text-align: center;
+
+    .face {
+      margin-bottom: 6px;
+    }
+
+    .job {
+      display: none;
+    }
+
+    .strong,
+    .status {
+      display: block;
+      max-width: 100%;
+      margin: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .status {
+      color: ${ws.inkSoft};
+      font-size: 13px;
+    }
+
+    .dot {
+      position: absolute;
+      top: 43px;
+      left: 50px;
+      width: 13px;
+      height: 13px;
+      border: 3px solid ${ws.lawn};
+    }
+
+    /* The whole face is the button. */
+    && .message {
+      position: absolute;
+      inset: 0;
+      color: transparent;
+      background: none;
+    }
   }
 `
 
@@ -224,6 +305,17 @@ const Messages = styled(Panel).attrs({ as: 'ul' })`
     border-radius: 50%;
     background: ${ws.blue};
   }
+
+  @media ${PHONE} {
+    && {
+      margin-top: 12px;
+      padding: 2px 14px;
+    }
+
+    button {
+      padding: 12px 0;
+    }
+  }
 `
 
 const Office = styled(Panel)`
@@ -267,6 +359,49 @@ const Office = styled(Panel)`
 
   .words {
     display: grid;
+  }
+
+  @media ${PHONE} {
+    /* Closer in on the desks: the whole floor is too small to enjoy here. */
+    .picture {
+      aspect-ratio: 1.95;
+      overflow: hidden;
+    }
+
+    .picture img {
+      width: 190%;
+      margin: -13.5% 0 0 -48%;
+    }
+
+    .inside {
+      padding: 16px 16px 12px;
+    }
+
+    .today {
+      margin-top: 20px;
+    }
+
+    .day {
+      position: relative;
+    }
+
+    /* On the same line as "Today". */
+    && .schedule {
+      position: absolute;
+      top: -10px;
+      right: 0;
+    }
+  }
+
+  @media (min-width: 520px) and ${PHONE} {
+    .picture {
+      aspect-ratio: 2.9;
+    }
+
+    .picture img {
+      width: 130%;
+      margin: -8.5% 0 0 -15%;
+    }
   }
 `
 
@@ -324,11 +459,9 @@ interface Props {
   onJoinOffice: () => void
   onJoinMeeting: (id: string) => void
   joining: boolean
-  onSwitchTeam: () => void
-  onSignOut: () => void
 }
 
-export default function HomePanel({ onGo, onSchedule, onJoinOffice, onJoinMeeting, joining, onSwitchTeam, onSignOut }: Props) {
+export default function HomePanel({ onGo, onSchedule, onJoinOffice, onJoinMeeting, joining }: Props) {
   const dispatch = useAppDispatch()
   const team = useAppSelector((state) => state.account.currentTeam)
   const teamId = team?.id ?? ''
@@ -385,6 +518,7 @@ export default function HomePanel({ onGo, onSchedule, onJoinOffice, onJoinMeetin
   if (inside.length > 0) peopleTitle = whoIsIn(inside.map((p) => p.name))
   else if (!loading && office && teammates.length > 0) peopleTitle = inOffice ? 'You’re the only one in' : 'Nobody’s in yet'
 
+  const canInvite = team?.role === 'owner' || team?.role === 'admin'
   let people: ReactNode
   if (loading) {
     people = (
@@ -393,7 +527,6 @@ export default function HomePanel({ onGo, onSchedule, onJoinOffice, onJoinMeetin
       </Cards>
     )
   } else if (cards.length === 0) {
-    const canInvite = team?.role === 'owner' || team?.role === 'admin'
     people = (
       <Note>
         <p>It’s just you so far. {canInvite ? 'Share your invite code and your team can walk in.' : 'Your team shows up here when they join.'}</p>
@@ -410,19 +543,26 @@ export default function HomePanel({ onGo, onSchedule, onJoinOffice, onJoinMeetin
               <Card key={p.userId}>
                 <span className="face"><Face name={p.name} photo={p.photo} size={60} /></span>
                 <span className="strong">{p.name}</span>
-                {p.jobTitle && <span className="soft small">{p.jobTitle}</span>}
+                {p.jobTitle && <span className="soft small job">{p.jobTitle}</span>}
                 {status && (
                   <span className="status small">
                     <span className="dot" style={{ background: status.color }} />
                     {noteLabel(p.note, now) || status.label}
                   </span>
                 )}
-                <Button sx={{ px: 0, mt: 'auto', minWidth: 0 }} aria-label={`Message ${p.name}`} onClick={() => message({ userId: p.userId, name: p.name })}>
+                <Button className="message" sx={{ px: 0, mt: 'auto', minWidth: 0 }} aria-label={`Message ${p.name}`} onClick={() => message({ userId: p.userId, name: p.name })}>
                   Message
                 </Button>
               </Card>
             )
           })}
+          {canInvite && (
+            <Card className="invite">
+              <span className="face plus"><AddIcon /></span>
+              <span className="strong">Invite</span>
+              <Button className="message" onClick={() => onGo('team')}>Invite teammates</Button>
+            </Card>
+          )}
         </Cards>
         {cards.length > MAX_CARDS && <Button sx={{ px: 0 }} onClick={() => onGo('team')}>See the whole team</Button>}
       </>
@@ -446,7 +586,6 @@ export default function HomePanel({ onGo, onSchedule, onJoinOffice, onJoinMeetin
 
   return (
     <Desk>
-      <p className="phone soft">{team?.name}</p>
       <h1>{firstName ? `${greeting(now)}, ${firstName}.` : `${greeting(now)}.`}</h1>
       <div className="columns">
         <div>
@@ -488,42 +627,40 @@ export default function HomePanel({ onGo, onSchedule, onJoinOffice, onJoinMeetin
         </div>
 
         <Office aria-label="Office and meetings">
-          <img src={`/workspace/${inside.length > 0 || inOffice ? 'office-people' : 'office-empty'}.webp`} width={1880} height={908} alt="" />
+          <div className="picture"><img src={`/workspace/${inside.length > 0 || inOffice ? 'office-people' : 'office-empty'}.webp`} width={1880} height={908} alt="" /></div>
           <div className="inside">
             <Button variant="contained" size="large" fullWidth disabled={joining} onClick={inOffice ? () => onGo('office') : onJoinOffice}>
               {inOffice ? 'Back to the office' : joining ? 'Opening the office…' : 'Join the office'}
             </Button>
-            <h2 className="today">Today</h2>
-            {meetings === null && <p className="soft">Loading meetings…</p>}
-            {meetings !== null && today.length === 0 && (
-              <p className="soft">
-                {open.length > 0
-                  ? `Nothing today. Next is ${open[0].title}, ${new Date(open[0].startsAt).toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'short' })} at ${formatClock(open[0].startsAt)}.`
-                  : 'No meetings today.'}
-              </p>
-            )}
-            <ul>
-              {today.map((m, i) => (
-                <li className="meeting" key={m.id}>
-                  <span className="time">{formatClock(m.startsAt)}</span>
-                  <span className="words">
-                    <span className="strong">{m.title}</span>
-                    <span className="soft small">{m.durationMin} min, set up by {m.createdByName}</span>
-                  </span>
-                  {/* The next meeting, and any other that has started. You leave the office before joining one. */}
-                  {!inOffice && (i === 0 || m.startsAt <= now) && (
-                    <Button variant="outlined" disabled={joining} aria-label={`Join ${m.title}`} onClick={() => onJoinMeeting(m.id)}>Join</Button>
-                  )}
-                </li>
-              ))}
-            </ul>
-            <Button sx={{ px: 0 }} onClick={onSchedule}>Schedule a meeting</Button>
+            <div className="day">
+              <h2 className="today">Today</h2>
+              {meetings === null && <p className="soft">Loading meetings…</p>}
+              {meetings !== null && today.length === 0 && (
+                <p className="soft">
+                  {open.length > 0
+                    ? `Nothing today. Next is ${open[0].title}, ${new Date(open[0].startsAt).toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'short' })} at ${formatClock(open[0].startsAt)}.`
+                    : 'No meetings today.'}
+                </p>
+              )}
+              <ul>
+                {today.map((m, i) => (
+                  <li className="meeting" key={m.id}>
+                    <span className="time">{formatClock(m.startsAt)}</span>
+                    <span className="words">
+                      <span className="strong">{m.title}</span>
+                      <span className="soft small">{m.durationMin} min, set up by {m.createdByName}</span>
+                    </span>
+                    {/* The next meeting, and any other that has started. You leave the office before joining one. */}
+                    {!inOffice && (i === 0 || m.startsAt <= now) && (
+                      <Button variant="outlined" disabled={joining} aria-label={`Join ${m.title}`} onClick={() => onJoinMeeting(m.id)}>Join</Button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+              <Button className="schedule" sx={{ px: 0 }} onClick={onSchedule}>Schedule a meeting</Button>
+            </div>
           </div>
         </Office>
-      </div>
-      <div className="phone account">
-        <Button sx={{ px: 0 }} onClick={onSwitchTeam}>Switch team</Button>
-        <Button sx={{ px: 0 }} onClick={onSignOut}>Sign out</Button>
       </div>
     </Desk>
   )

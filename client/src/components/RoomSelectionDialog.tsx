@@ -228,8 +228,6 @@ function RoomSelectionInner({ officeContent }: { officeContent?: ReactNode }) {
           onJoinOffice={handleConnect}
           onJoinMeeting={(id) => enter(() => network().joinMeeting(id), 'Could not join the meeting.')}
           joining={joining}
-          onSwitchTeam={() => network().clearCurrentTeam()}
-          onSignOut={() => network().signOut()}
         />
       )
     } else if (section === 'chat') {
