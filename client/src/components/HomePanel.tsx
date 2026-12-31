@@ -91,7 +91,7 @@ const Desk = styled.div`
 
   @media ${PHONE} {
     /* Room at the end for the bar that floats over the page. */
-    padding: 20px 16px calc(100px + env(safe-area-inset-bottom));
+    padding: 20px 16px calc(26px + var(--bar-room, 0px));
 
     /* Your face, which opens the team menu, sits on the right. */
     h1 {

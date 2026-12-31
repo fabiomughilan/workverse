@@ -97,7 +97,7 @@ const Frame = styled.div`
     flex: 1;
     min-height: 0;
     overflow-y: auto;
-    padding: 0 12px 16px;
+    padding: 0 12px calc(16px + var(--under-bar, 0px));
   }
 
   ul {

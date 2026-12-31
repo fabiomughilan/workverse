@@ -38,7 +38,7 @@ const Layout = styled.form`
   @container (max-width: 760px) {
     grid-template-columns: minmax(0, 1fr);
     max-width: 480px;
-    padding: 16px;
+    padding: 16px 16px calc(16px + var(--bar-room, 0px));
     gap: 20px;
   }
 `

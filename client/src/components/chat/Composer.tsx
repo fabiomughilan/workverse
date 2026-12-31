@@ -39,7 +39,7 @@ const LINES = [
 const Bar = styled.div`
   position: relative;
   flex: none;
-  padding: 10px 16px 14px;
+  padding: 10px 16px calc(14px + var(--under-bar, 0px));
   background: var(--c-surface);
   border-top: 1px solid var(--c-line);
 

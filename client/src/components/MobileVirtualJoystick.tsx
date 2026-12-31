@@ -10,7 +10,7 @@ import { JoystickMovement } from './Joystick'
 
 const Backdrop = styled.div`
   position: fixed;
-  bottom: 100px;
+  bottom: calc(100px + var(--bar-room, 0px));
   right: 32px;
   max-height: 50%;
   max-width: 100%;

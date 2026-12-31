@@ -17,7 +17,7 @@ import {
 } from '../icons'
 
 import { useAppSelector } from '../hooks'
-import { Face, PHONE, SIDEWAYS, workspaceText, ws } from '../theme/workspace'
+import { Face, PHONE, SIDEWAYS, UPRIGHT, workspaceText, ws } from '../theme/workspace'
 
 export type ShellSection = 'home' | 'chat' | 'team' | 'meetings' | 'office'
 
@@ -29,7 +29,7 @@ const SECTIONS: { id: ShellSection; label: string; Icon: typeof HomeIcon }[] = [
   { id: 'team', label: 'Team', Icon: TeamIcon },
 ]
 
-const Root = styled.div`
+const Root = styled.div<{ $bar: boolean }>`
   ${workspaceText}
   position: absolute;
   inset: 0;
@@ -37,12 +37,8 @@ const Root = styled.div`
   display: flex;
   background: ${ws.frame};
 
-  @media ${PHONE} {
-    flex-direction: column;
-  }
-
-  @media ${SIDEWAYS} {
-    flex-direction: row;
+  @media ${UPRIGHT} {
+    --bar-room: ${(p) => (p.$bar ? 'calc(60px + max(14px, env(safe-area-inset-bottom)))' : '0px')};
   }
 `
 
@@ -57,41 +53,7 @@ const hiddenLabel = css`
   }
 `
 
-// On a phone's Home the bar floats over the page, with icons only.
-const floating = css`
-  position: absolute;
-  right: 16px;
-  bottom: max(14px, env(safe-area-inset-bottom));
-  left: 16px;
-  z-index: 1;
-  width: auto;
-  max-width: 440px;
-  margin: 0 auto;
-  padding: 6px;
-  border-radius: 999px;
-  background: ${ws.frame};
-  box-shadow: 0 6px 20px rgb(18 38 43 / 0.35);
-
-  .icon {
-    width: 100%;
-    height: 48px;
-    border-radius: 999px;
-  }
-
-  .icon > svg {
-    width: 26px;
-    height: 26px;
-  }
-
-  .count {
-    top: 3px;
-    right: calc(50% - 24px);
-  }
-
-  ${hiddenLabel}
-`
-
-const Side = styled.nav<{ $wideOnly: boolean; $floating: boolean }>`
+const Side = styled.nav<{ $wideOnly: boolean }>`
   flex: none;
   display: flex;
   flex-direction: column;
@@ -200,14 +162,24 @@ const Side = styled.nav<{ $wideOnly: boolean; $floating: boolean }>`
     line-height: 1;
   }
 
-  @media ${PHONE} {
+  /* Floats over the page, with icons only. */
+  @media ${UPRIGHT} {
     display: ${(p) => (p.$wideOnly ? 'none' : 'flex')};
-    order: 2;
+    position: absolute;
+    right: 16px;
+    bottom: max(14px, env(safe-area-inset-bottom));
+    left: 16px;
+    z-index: 1;
     flex-direction: row;
     gap: 2px;
-    width: 100%;
-    padding: 6px 6px max(6px, env(safe-area-inset-bottom));
+    width: auto;
+    max-width: 440px;
+    margin: 0 auto;
+    padding: 6px;
     overflow: visible;
+    border-radius: 999px;
+    background: ${ws.frame};
+    box-shadow: 0 6px 20px rgb(18 38 43 / 0.35);
 
     .brand {
       display: none;
@@ -216,21 +188,30 @@ const Side = styled.nav<{ $wideOnly: boolean; $floating: boolean }>`
     .item {
       flex: 1;
       min-width: 0;
-      gap: 1px;
     }
 
     .icon {
-      height: 34px;
+      width: 100%;
+      height: 48px;
+      border-radius: 999px;
     }
 
-    ${(p) => p.$floating && floating}
+    .icon > svg {
+      width: 26px;
+      height: 26px;
+    }
+
+    .count {
+      top: 3px;
+      right: calc(50% - 24px);
+    }
+
+    ${hiddenLabel}
   }
 
   /* Beside the page, where there is room, with icons only so that all of them fit. */
   @media ${SIDEWAYS} {
     display: ${(p) => (p.$wideOnly ? 'none' : 'flex')};
-    order: 0;
-    flex-direction: column;
     justify-content: space-evenly;
     gap: 0;
     width: 64px;
@@ -246,10 +227,6 @@ const Side = styled.nav<{ $wideOnly: boolean; $floating: boolean }>`
     .brand img {
       width: 36px;
       height: 36px;
-    }
-
-    .item {
-      flex: none;
     }
 
     .icon {
@@ -286,7 +263,7 @@ const TeamName = styled.li`
 `
 
 // The page you are on, as a sheet with round corners beside the sidebar.
-const Sheet = styled.div<{ $toBottom: boolean }>`
+const Sheet = styled.div`
   flex: 1;
   display: flex;
   min-width: 0;
@@ -296,9 +273,9 @@ const Sheet = styled.div<{ $toBottom: boolean }>`
   border-radius: 14px;
   background: ${ws.lawn};
 
-  @media ${PHONE} {
+  @media ${UPRIGHT} {
     margin: 0;
-    ${(p) => p.$toBottom && 'border-radius: 14px 14px 0 0;'}
+    border-radius: 14px 14px 0 0;
   }
 
   @media ${SIDEWAYS} {
@@ -346,7 +323,7 @@ export const Page = styled.div<{ $width?: number }>`
   }
 
   @media ${PHONE} {
-    padding: 22px 16px 28px;
+    padding: 22px 16px calc(28px + var(--bar-room, 0px));
 
     h1 {
       margin-bottom: 16px;
@@ -390,9 +367,8 @@ export default function TeamShell({ section, onSectionChange, teamName, unread, 
   const inMeeting = useAppSelector((s) => s.meeting.room !== null)
   const meetingOnScreen = inMeeting && section === 'office'
   const myName = useAppSelector((s) => s.user.savedProfile?.name ?? '')
-  const phone = useMediaQuery(PHONE)
-  const sideways = useMediaQuery(SIDEWAYS)
-  const phoneHome = phone && !sideways && section === 'home'
+  const upright = useMediaQuery(UPRIGHT)
+  const phoneHome = upright && section === 'home'
   const [teamMenu, setTeamMenu] = useState<HTMLElement | null>(null)
   // Closes the menu, then does what was picked.
   const pick = (action: () => void) => () => {
@@ -409,8 +385,8 @@ export default function TeamShell({ section, onSectionChange, teamName, unread, 
   } as const
 
   return (
-    <Root>
-      <Side aria-label="Workspace" $wideOnly={meetingOnScreen} $floating={phoneHome}>
+    <Root $bar={!meetingOnScreen}>
+      <Side aria-label="Workspace" $wideOnly={meetingOnScreen}>
         <button {...menuButton} className="brand" title={teamName}>
           <img src="/logo-mark.svg" alt="" />
           <DownIcon />
@@ -460,7 +436,7 @@ export default function TeamShell({ section, onSectionChange, teamName, unread, 
         </MenuItem>
       </Menu>
 
-      <Sheet $toBottom={phoneHome}>
+      <Sheet>
         {list !== undefined && <ListPane>{list}</ListPane>}
         <Main>
           {phoneHome && (

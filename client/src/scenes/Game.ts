@@ -23,6 +23,7 @@ import { PlayerBehavior } from '../../../types/PlayerBehavior'
 import { ItemType } from '../../../types/Items'
 
 import store from '../stores'
+import { UPRIGHT } from '../theme/workspace'
 import { setFocused, setShowChat } from '../stores/ChatStore'
 import { setKeyHints } from '../stores/HintStore'
 import { setNearbyPlayerId, setOfficeZoom, setWalkingToId } from '../stores/UserStore'
@@ -50,6 +51,8 @@ const WHEEL_PAUSE_MS = 200
 const PINCH_STEP = 1.3
 // Room on screen past the walls, so the bottom bar does not cover someone standing at the edge.
 const EDGE_ROOM = 110
+// On a phone the workspace's own bar is under the controls as well.
+const PHONE_BAR = 74
 const TILE = 32
 // A press that moves further than this is not a click.
 const CLICK_SLOP = 10
@@ -702,8 +705,9 @@ export default class Game extends Phaser.Scene {
     this.view = { zoom, w, h }
     // The view stops near the walls. An office smaller than the screen sits in the middle.
     const boundsW = Math.max(w, this.mapSize.w + (EDGE_ROOM * 2) / zoom)
-    const boundsH = Math.max(h, this.mapSize.h + (EDGE_ROOM * 2) / zoom)
-    camera.setBounds((this.mapSize.w - boundsW) / 2, (this.mapSize.h - boundsH) / 2, boundsW, boundsH)
+    const tall = this.mapSize.h + (window.matchMedia(UPRIGHT).matches ? PHONE_BAR / zoom : 0)
+    const boundsH = Math.max(h, tall + (EDGE_ROOM * 2) / zoom)
+    camera.setBounds((this.mapSize.w - boundsW) / 2, (tall - boundsH) / 2, boundsW, boundsH)
   }
 
   update(t: number, dt: number) {
