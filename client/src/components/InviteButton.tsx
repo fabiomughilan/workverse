@@ -1,8 +1,7 @@
 import React, { useState } from 'react'
 import styled from 'styled-components'
 import Tooltip from '@mui/material/Tooltip'
-import LinkIcon from '@mui/icons-material/Link'
-import CheckIcon from '@mui/icons-material/Check'
+import { CheckIcon, LinkIcon } from '../icons'
 
 import { useAppSelector } from '../hooks'
 

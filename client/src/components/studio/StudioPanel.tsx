@@ -1,20 +1,22 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import styled from 'styled-components'
-import ChairIcon from '@mui/icons-material/ChairOutlined'
-import DashboardIcon from '@mui/icons-material/DashboardOutlined'
-import DeskIcon from '@mui/icons-material/DeskOutlined'
-import DevicesIcon from '@mui/icons-material/LocalCafeOutlined'
-import FlowerIcon from '@mui/icons-material/LocalFloristOutlined'
-import GameIcon from '@mui/icons-material/SportsEsportsOutlined'
-import ImageIcon from '@mui/icons-material/ImageOutlined'
-import LeftIcon from '@mui/icons-material/ChevronLeft'
-import MenuOpenIcon from '@mui/icons-material/MenuOpen'
-import ParkIcon from '@mui/icons-material/ParkOutlined'
-import RightIcon from '@mui/icons-material/ChevronRight'
-import RugIcon from '@mui/icons-material/TextureOutlined'
-import SearchIcon from '@mui/icons-material/Search'
-import StorageIcon from '@mui/icons-material/Inventory2Outlined'
-import TableIcon from '@mui/icons-material/TableBarOutlined'
+import {
+  ClosePanelIcon,
+  CoffeeIcon,
+  DeskIcon,
+  GameIcon,
+  LeftIcon,
+  PictureIcon,
+  PlantIcon,
+  RightIcon,
+  RoomsIcon,
+  RugIcon,
+  SearchIcon,
+  SeatIcon,
+  StorageIcon,
+  TableIcon,
+  TreeIcon,
+} from '../../icons'
 
 import { Category, FRAMES, KINDS, Looks, partsOf, sizeOf } from '../../studio/catalog'
 import { TILE, buildOffice } from '../../studio/layout'
@@ -27,16 +29,16 @@ export type Picked = { preset: Preset } | { looks: Looks }
 
 type Tab = 'rooms' | Category
 const TABS: { id: Tab; name: string; icon: React.ReactNode }[] = [
-  { id: 'rooms', name: 'Rooms and areas', icon: <DashboardIcon /> },
+  { id: 'rooms', name: 'Rooms and areas', icon: <RoomsIcon /> },
   { id: 'desks', name: 'Desks', icon: <DeskIcon /> },
-  { id: 'seats', name: 'Seats', icon: <ChairIcon /> },
+  { id: 'seats', name: 'Seats', icon: <SeatIcon /> },
   { id: 'tables', name: 'Tables', icon: <TableIcon /> },
-  { id: 'plants', name: 'Plants', icon: <FlowerIcon /> },
-  { id: 'nature', name: 'Outdoors', icon: <ParkIcon /> },
-  { id: 'walls', name: 'On the wall', icon: <ImageIcon /> },
+  { id: 'plants', name: 'Plants', icon: <PlantIcon /> },
+  { id: 'nature', name: 'Outdoors', icon: <TreeIcon /> },
+  { id: 'walls', name: 'On the wall', icon: <PictureIcon /> },
   { id: 'rugs', name: 'Rugs', icon: <RugIcon /> },
   { id: 'storage', name: 'Storage', icon: <StorageIcon /> },
-  { id: 'tech', name: 'Kitchen and tech', icon: <DevicesIcon /> },
+  { id: 'tech', name: 'Kitchen and tech', icon: <CoffeeIcon /> },
   { id: 'decor', name: 'Fun and decor', icon: <GameIcon /> },
 ]
 
@@ -144,7 +146,7 @@ export default function StudioPanel({ atlas, picked, used, onPick, onCollapse }:
       <Head>
         <h2>Studio</h2>
         <IconButton type="button" onClick={onCollapse} aria-label="Hide the panel" title="Hide the panel">
-          <MenuOpenIcon />
+          <ClosePanelIcon />
         </IconButton>
       </Head>
       <Search>

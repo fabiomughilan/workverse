@@ -2,7 +2,7 @@ import React, { useState } from 'react'
 import styled from 'styled-components'
 import Popover from '@mui/material/Popover'
 import InputBase from '@mui/material/InputBase'
-import SearchIcon from '@mui/icons-material/Search'
+import { SearchIcon } from '../../icons'
 import { useTheme } from '@mui/material/styles'
 
 import { useAppDispatch } from '../../hooks'

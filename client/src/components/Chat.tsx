@@ -3,8 +3,7 @@ import styled from 'styled-components'
 import Tooltip from '@mui/material/Tooltip'
 import IconButton from '@mui/material/IconButton'
 import InputBase from '@mui/material/InputBase'
-import InsertEmoticonIcon from '@mui/icons-material/InsertEmoticon'
-import CloseIcon from '@mui/icons-material/Close'
+import { CloseIcon, SmileIcon } from '../icons'
 import data from '@emoji-mart/data'
 import Picker from '@emoji-mart/react'
 
@@ -301,7 +300,7 @@ export default function Chat() {
     <Backdrop>
       <Panel>
         <ChatHeader>
-          <span className="title">💬 Office Chat</span>
+          <span className="title">Office chat</span>
           <IconButton size="small" onClick={() => dispatch(setShowChat(false))}>
             <CloseIcon sx={{ fontSize: 16, color: '#737373' }} />
           </IconButton>
@@ -343,7 +342,7 @@ export default function Chat() {
             }}
           />
           <IconButton size="small" onClick={() => setShowEmojiPicker((v) => !v)}>
-            <InsertEmoticonIcon sx={{ fontSize: 18, color: showEmojiPicker ? '#fafafa' : '#737373' }} />
+            <SmileIcon sx={{ fontSize: 18, color: showEmojiPicker ? '#fafafa' : '#737373' }} />
           </IconButton>
         </InputWrapper>
       </Panel>

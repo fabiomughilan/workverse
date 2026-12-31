@@ -8,16 +8,17 @@ import DialogContent from '@mui/material/DialogContent'
 import DialogTitle from '@mui/material/DialogTitle'
 import IconButton from '@mui/material/IconButton'
 import Tooltip from '@mui/material/Tooltip'
-import ArrowBackIcon from '@mui/icons-material/ArrowBack'
-import ArrowDownIcon from '@mui/icons-material/ArrowDownward'
-import CloseIcon from '@mui/icons-material/Close'
-import DeleteIcon from '@mui/icons-material/DeleteOutlined'
-import EditIcon from '@mui/icons-material/EditOutlined'
-import AddReactionIcon from '@mui/icons-material/AddReactionOutlined'
-import PinIcon from '@mui/icons-material/PushPin'
-import PinOutlinedIcon from '@mui/icons-material/PushPinOutlined'
-import ReplyIcon from '@mui/icons-material/Reply'
-import TagIcon from '@mui/icons-material/Tag'
+import {
+  BackIcon,
+  ChannelIcon,
+  CloseIcon,
+  DeleteIcon,
+  EditIcon,
+  PinIcon,
+  ReactIcon,
+  ReplyIcon,
+  ToBottomIcon,
+} from '../../icons'
 
 import phaserGame from '../../PhaserGame'
 import Bootstrap from '../../scenes/Bootstrap'
@@ -505,18 +506,18 @@ export default function Thread({ conversation, onBack, backLabel = 'All chats', 
         {onBack && (
           <Tooltip title={backLabel}>
             <IconButton color="inherit" aria-label={backLabel} onClick={onBack} sx={{ width: 44, height: 44 }}>
-              <ArrowBackIcon />
+              <BackIcon />
             </IconButton>
           </Tooltip>
         )}
-        {kind === 'dm' ? <Person name={title} person={other} size={40} /> : <span className="tag"><TagIcon fontSize="small" /></span>}
+        {kind === 'dm' ? <Person name={title} person={other} size={40} /> : <span className="tag"><ChannelIcon fontSize="small" /></span>}
         <div className="who">
           <h2>{title}</h2>
           {about && <p>{about}</p>}
         </div>
         <Tooltip title={pinned ? 'Unpin from the top of your list' : 'Pin to the top of your list'}>
           <IconButton color="inherit" aria-label={pinned ? 'Unpin chat' : 'Pin chat'} onClick={() => dispatch(togglePinned(key))} sx={{ width: 44, height: 44 }}>
-            {pinned ? <PinIcon fontSize="small" /> : <PinOutlinedIcon fontSize="small" />}
+            {pinned ? <PinIcon weight="fill" fontSize="small" /> : <PinIcon fontSize="small" />}
           </IconButton>
         </Tooltip>
         {onClose && (
@@ -611,7 +612,7 @@ export default function Thread({ conversation, onBack, backLabel = 'All chats', 
                       </button>
                     ))}
                     <button type="button" title="More reactions" aria-label="More reactions" onClick={(e) => setPicker({ at: e.currentTarget, id: m.id })}>
-                      <AddReactionIcon fontSize="small" />
+                      <ReactIcon fontSize="small" />
                     </button>
                     <button type="button" title="Reply" aria-label="Reply" onClick={() => { setEditing(null); setReplying(m); setActing(null) }}>
                       <ReplyIcon fontSize="small" />
@@ -640,7 +641,7 @@ export default function Thread({ conversation, onBack, backLabel = 'All chats', 
             className="jump"
             variant="outlined"
             size="small"
-            startIcon={<ArrowDownIcon />}
+            startIcon={<ToBottomIcon />}
             onClick={() => { scroll.current!.scrollTop = scroll.current!.scrollHeight }}
             sx={{ backgroundColor: 'var(--c-surface)', color: 'var(--c-text)', '&&:hover': { backgroundColor: 'var(--c-surface)' } }}
           >

@@ -1,6 +1,6 @@
 import React from 'react'
 import styled, { keyframes, css } from 'styled-components'
-import VideocamIcon from '@mui/icons-material/Videocam'
+import { CameraIcon } from '../icons'
 
 import { useAppSelector } from '../hooks'
 
@@ -41,7 +41,7 @@ export default function ZoneBanner() {
 
   return (
     <Banner $visible={!!currentZone}>
-      <VideocamIcon sx={{ fontSize: 16, color: '#2563eb' }} />
+      <CameraIcon weight="fill" sx={{ fontSize: 16, color: '#2563eb' }} />
       {currentZone ? `You are in ${currentZone.label}` : ''}
     </Banner>
   )

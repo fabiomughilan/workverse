@@ -4,7 +4,7 @@ import Button from '@mui/material/Button'
 import TextField from '@mui/material/TextField'
 import MenuItem from '@mui/material/MenuItem'
 import Alert from '@mui/material/Alert'
-import ArrowForwardIcon from '@mui/icons-material/ArrowForward'
+import { ForwardIcon } from '../icons'
 
 import { Face, ws } from '../theme/workspace'
 import { useAppSelector } from '../hooks'
@@ -148,7 +148,7 @@ export default function TeamPickerPanel() {
                 <Face name={team.name} size={36} />
                 <span className="name">{team.name}</span>
                 {ROLE_LABEL[role] && <span className="role">{ROLE_LABEL[role]}</span>}
-                <ArrowForwardIcon fontSize="small" aria-hidden="true" />
+                <ForwardIcon fontSize="small" aria-hidden="true" />
               </TeamButton>
             </li>
           ))}

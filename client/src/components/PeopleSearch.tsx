@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import styled from 'styled-components'
-import SearchIcon from '@mui/icons-material/Search'
+import { SearchIcon } from '../icons'
 
 import { phaserEvents, Event } from '../events/EventCenter'
 import { placeName } from '../scenes/MeetingZones'

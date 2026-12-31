@@ -4,11 +4,7 @@ import Button from '@mui/material/Button'
 import IconButton from '@mui/material/IconButton'
 import InputBase from '@mui/material/InputBase'
 import Tooltip from '@mui/material/Tooltip'
-import AddIcon from '@mui/icons-material/Add'
-import CloseIcon from '@mui/icons-material/Close'
-import NewChatIcon from '@mui/icons-material/EditOutlined'
-import SearchIcon from '@mui/icons-material/Search'
-import TagIcon from '@mui/icons-material/Tag'
+import { AddIcon, ChannelIcon, CloseIcon, EditIcon, SearchIcon } from '../../icons'
 
 import phaserGame from '../../PhaserGame'
 import Bootstrap from '../../scenes/Bootstrap'
@@ -313,7 +309,7 @@ export default function ChatList({ onClose }: { onClose?: () => void }) {
     return (
       <li key={e.key}>
         <RowButton type="button" className={unread > 0 ? 'unread' : undefined} aria-current={e.key === activeKey ? 'true' : undefined} onClick={e.open}>
-          {e.kind === 'dm' ? <Person name={e.title} person={person} size={40} /> : <span className="tag"><TagIcon fontSize="small" /></span>}
+          {e.kind === 'dm' ? <Person name={e.title} person={person} size={40} /> : <span className="tag"><ChannelIcon fontSize="small" /></span>}
           <span style={{ minWidth: 0 }}>
             <span className="name">{e.title}</span>
             <span className="last">{last ? from + last.text : 'No messages yet'}</span>
@@ -396,7 +392,7 @@ export default function ChatList({ onClose }: { onClose?: () => void }) {
         {said.length > 0 && section('Messages', said.map(({ e, m }) => (
           <li key={m.id}>
             <RowButton type="button" onClick={() => { e.open(); dispatch(setJumpTo(m.id)) }}>
-              {e.kind === 'dm' ? <Person name={e.title} person={people.find((p) => `dm:${p.userId}` === e.key)} size={40} /> : <span className="tag"><TagIcon fontSize="small" /></span>}
+              {e.kind === 'dm' ? <Person name={e.title} person={people.find((p) => `dm:${p.userId}` === e.key)} size={40} /> : <span className="tag"><ChannelIcon fontSize="small" /></span>}
               <span style={{ minWidth: 0 }}>
                 <span className="name">{m.senderId === myUserId ? 'You' : m.name} in {e.title}</span>
                 <span className="last">{m.text}</span>
@@ -464,7 +460,7 @@ export default function ChatList({ onClose }: { onClose?: () => void }) {
         <h1>{choosing ? 'New chat' : 'Chat'}</h1>
         <Tooltip title={choosing ? 'Cancel' : 'New chat'}>
           <IconButton color="inherit" aria-label={choosing ? 'Cancel new chat' : 'New chat'} onClick={() => { setChoosing(!choosing); setQuery('') }} sx={{ width: 44, height: 44 }}>
-            {choosing ? <CloseIcon fontSize="small" /> : <NewChatIcon fontSize="small" />}
+            {choosing ? <CloseIcon fontSize="small" /> : <EditIcon fontSize="small" />}
           </IconButton>
         </Tooltip>
         {onClose && !choosing && (

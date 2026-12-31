@@ -4,8 +4,7 @@ import Button from '@mui/material/Button'
 import IconButton from '@mui/material/IconButton'
 import TextField from '@mui/material/TextField'
 import InputAdornment from '@mui/material/InputAdornment'
-import Visibility from '@mui/icons-material/Visibility'
-import VisibilityOff from '@mui/icons-material/VisibilityOff'
+import { HideIcon, ShowIcon } from '../icons'
 
 import { IRoomData } from '../../../types/Rooms'
 import { useAppSelector } from '../hooks'
@@ -96,7 +95,7 @@ export const CreateRoomForm = () => {
                   onClick={() => setShowPassword(!showPassword)}
                   edge="end"
                 >
-                  {showPassword ? <VisibilityOff /> : <Visibility />}
+                  {showPassword ? <HideIcon /> : <ShowIcon />}
                 </IconButton>
               </InputAdornment>
             ),

@@ -6,21 +6,23 @@ import ListItemIcon from '@mui/material/ListItemIcon'
 import Menu from '@mui/material/Menu'
 import MenuItem from '@mui/material/MenuItem'
 import Popover from '@mui/material/Popover'
-import CallEndIcon from '@mui/icons-material/CallEnd'
-import ChatIcon from '@mui/icons-material/ChatBubbleOutlineOutlined'
-import CloseIcon from '@mui/icons-material/Close'
-import DeskIcon from '@mui/icons-material/DeskOutlined'
-import GiveUpDeskIcon from '@mui/icons-material/RemoveCircleOutlined'
-import DarkModeIcon from '@mui/icons-material/DarkModeOutlined'
-import ForumIcon from '@mui/icons-material/ForumOutlined'
-import HelpIcon from '@mui/icons-material/HelpOutlineOutlined'
-import InfoIcon from '@mui/icons-material/InfoOutlined'
-import LightModeIcon from '@mui/icons-material/LightModeOutlined'
-import LinkIcon from '@mui/icons-material/Link'
-import MoreIcon from '@mui/icons-material/MoreHorizOutlined'
-import PersonSearchIcon from '@mui/icons-material/PersonSearchOutlined'
-import SmileIcon from '@mui/icons-material/SentimentSatisfiedAltOutlined'
-import VideogameAssetIcon from '@mui/icons-material/VideogameAssetOutlined'
+import {
+  CloseIcon,
+  DeskIcon,
+  EndCallIcon,
+  FindPeopleIcon,
+  GiveUpIcon,
+  HelpIcon,
+  InfoIcon,
+  JoystickIcon,
+  LinkIcon,
+  MessagesIcon,
+  MoonIcon,
+  MoreIcon,
+  OfficeChatIcon,
+  SmileIcon,
+  SunIcon,
+} from '../icons'
 
 import { BackgroundMode } from '../../../types/BackgroundMode'
 import { PlayerStatus, STATUS_CONFIG } from '../../../types/PlayerStatus'
@@ -399,7 +401,7 @@ export default function ControlBar({ callOnly = false }: { callOnly?: boolean })
   )
   const cut = user.inCall && (
     <Round type="button" className="cut" aria-label="Cut call" title="Cut call" onClick={() => webRTC?.hangUpAll()}>
-      <CallEndIcon />
+      <EndCallIcon weight="fill" />
     </Round>
   )
 
@@ -475,7 +477,7 @@ export default function ControlBar({ callOnly = false }: { callOnly?: boolean })
           </Round>
         )}
         <Round type="button" className="wide-only" aria-label="Find people" title="Find people (Ctrl+K)" onClick={findPeople}>
-          <PersonSearchIcon />
+          <FindPeopleIcon />
         </Round>
         <Round
           type="button"
@@ -485,7 +487,7 @@ export default function ControlBar({ callOnly = false }: { callOnly?: boolean })
           onClick={toggleChat}
         >
           <Badge badgeContent={chatUnread} color="error" max={99}>
-            <ChatIcon />
+            <OfficeChatIcon />
           </Badge>
         </Round>
         <Round
@@ -497,11 +499,11 @@ export default function ControlBar({ callOnly = false }: { callOnly?: boolean })
           onClick={toggleMessages}
         >
           <Badge badgeContent={messagesUnread} color="error" max={99}>
-            <ForumIcon />
+            <MessagesIcon />
           </Badge>
         </Round>
         <Round type="button" aria-label="More" title="More" {...opener('more')}>
-          <MoreIcon />
+          <MoreIcon weight="bold" />
         </Round>
         {cut}
       </Bar>
@@ -550,19 +552,19 @@ export default function ControlBar({ callOnly = false }: { callOnly?: boolean })
 
       <Menu anchorEl={anchorFor('more')} open={menu?.name === 'more'} onClose={() => setMenu(null)} {...ABOVE}>
         {hasDeskHere && moreItem(<DeskIcon fontSize="small" />, 'Go to my desk', goToDesk, true)}
-        {moreItem(<PersonSearchIcon fontSize="small" />, 'Find people', findPeople, true)}
-        {moreItem(<ForumIcon fontSize="small" />, messagesUnread ? `Messages (${messagesUnread})` : 'Messages', toggleMessages, true)}
-        {myDesk && moreItem(<GiveUpDeskIcon fontSize="small" />, 'Give up my desk', () => gameScene().network.claimDesk(null))}
+        {moreItem(<FindPeopleIcon fontSize="small" />, 'Find people', findPeople, true)}
+        {moreItem(<MessagesIcon fontSize="small" />, messagesUnread ? `Messages (${messagesUnread})` : 'Messages', toggleMessages, true)}
+        {myDesk && moreItem(<GiveUpIcon fontSize="small" />, 'Give up my desk', () => gameScene().network.claimDesk(null))}
         {moreItem(<LinkIcon fontSize="small" />, 'Copy invite link', copyInvite)}
         {moreItem(<InfoIcon fontSize="small" />, 'Room info', () => setPanel('room'))}
         {moreItem(<HelpIcon fontSize="small" />, 'Controls', () => setPanel('controls'))}
         {moreItem(
-          <VideogameAssetIcon fontSize="small" />,
+          <JoystickIcon fontSize="small" />,
           user.showJoystick ? 'Hide joystick' : 'Show joystick',
           () => dispatch(setShowJoystick(!user.showJoystick))
         )}
         {moreItem(
-          user.backgroundMode === BackgroundMode.DAY ? <DarkModeIcon fontSize="small" /> : <LightModeIcon fontSize="small" />,
+          user.backgroundMode === BackgroundMode.DAY ? <MoonIcon fontSize="small" /> : <SunIcon fontSize="small" />,
           user.backgroundMode === BackgroundMode.DAY ? 'Night background' : 'Day background',
           () => dispatch(toggleBackgroundMode())
         )}

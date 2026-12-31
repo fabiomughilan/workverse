@@ -5,6 +5,8 @@ import styled, { css } from 'styled-components'
 import { createTheme } from '@mui/material/styles'
 import '@fontsource-variable/geist'
 
+import { DownIcon } from '../icons'
+
 export const ws = {
   night: '#1b3240',
   nightDeep: '#17242c',
@@ -90,6 +92,7 @@ export const workspaceMuiTheme = createTheme({
         { props: { size: 'large' }, style: { minHeight: 52, fontSize: 17, fontWeight: 650, letterSpacing: '-0.015em' } },
       ],
     },
+    MuiSelect: { defaultProps: { IconComponent: DownIcon } },
     MuiToggleButton: {
       styleOverrides: {
         root: {

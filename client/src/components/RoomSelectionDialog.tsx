@@ -6,7 +6,7 @@ import Alert from '@mui/material/Alert'
 import Snackbar from '@mui/material/Snackbar'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import { ThemeProvider } from '@mui/material/styles'
-import ArrowBackIcon from '@mui/icons-material/ArrowBack'
+import { BackIcon } from '../icons'
 import { quiverMuiTheme } from '../theme/quiver'
 import { Panel, PHONE, workspaceMuiTheme, ws } from '../theme/workspace'
 
@@ -283,7 +283,7 @@ function RoomSelectionInner({ officeContent }: { officeContent?: ReactNode }) {
       const back = () => (showCreateRoomForm ? setShowCreateRoomForm(false) : setShowCustomRoom(false))
       body = (
         <Page>
-          <Button startIcon={<ArrowBackIcon />} onClick={back} sx={{ px: 0, mb: 1 }}>
+          <Button startIcon={<BackIcon />} onClick={back} sx={{ px: 0, mb: 1 }}>
             {showCreateRoomForm ? 'All rooms' : 'Office'}
           </Button>
           <h1>{showCreateRoomForm ? 'New room' : 'Rooms'}</h1>

@@ -1,7 +1,6 @@
 import React from 'react'
 import styled from 'styled-components'
-import AddIcon from '@mui/icons-material/Add'
-import RemoveIcon from '@mui/icons-material/Remove'
+import { AddIcon, MinusIcon } from '../icons'
 
 import { useAppSelector } from '../hooks'
 import { gameScene } from '../utils/people'
@@ -65,7 +64,7 @@ export default function ZoomButtons() {
         <AddIcon fontSize="small" />
       </button>
       <button type="button" aria-label="Zoom out" title="Zoom out (-)" disabled={zoom === ZOOM_LEVELS[0]} onClick={change(-1)}>
-        <RemoveIcon fontSize="small" />
+        <MinusIcon fontSize="small" />
       </button>
     </Buttons>
   )

@@ -1,9 +1,6 @@
 import React, { useEffect } from 'react'
 import styled, { keyframes } from 'styled-components'
-import PersonAddIcon from '@mui/icons-material/PersonAdd'
-import PersonRemoveIcon from '@mui/icons-material/PersonRemove'
-import MeetingRoomIcon from '@mui/icons-material/MeetingRoom'
-import InfoIcon from '@mui/icons-material/Info'
+import { DoorIcon, InfoIcon, PersonJoinedIcon, PersonLeftIcon } from '../icons'
 
 import { useAppSelector, useAppDispatch } from '../hooks'
 import { removeToast, ToastType } from '../stores/ToastStore'
@@ -53,10 +50,10 @@ const iconColor: Record<ToastType, string> = {
 function ToastIcon({ type }: { type: ToastType }) {
   const color = iconColor[type]
   const sx = { fontSize: 16, color, flexShrink: 0 }
-  if (type === 'join') return <PersonAddIcon sx={sx} />
-  if (type === 'leave') return <PersonRemoveIcon sx={sx} />
-  if (type === 'zone') return <MeetingRoomIcon sx={sx} />
-  return <InfoIcon sx={sx} />
+  if (type === 'join') return <PersonJoinedIcon weight="fill" sx={sx} />
+  if (type === 'leave') return <PersonLeftIcon weight="fill" sx={sx} />
+  if (type === 'zone') return <DoorIcon weight="fill" sx={sx} />
+  return <InfoIcon weight="fill" sx={sx} />
 }
 
 function ToastItem({ toast }: { toast: { id: string; type: ToastType; message: string } }) {
