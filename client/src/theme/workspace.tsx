@@ -36,6 +36,10 @@ export const ws = {
 // Below this width the sidebar becomes a bar along the bottom.
 export const PHONE = '(max-width: 760px)'
 
+// A phone held sideways: wide but very short. Goes after PHONE, because many of them match both.
+// The width leaves out an upright phone with its keyboard open.
+export const SIDEWAYS = '(max-height: 500px) and (min-width: 520px)'
+
 // The one yellow button on a screen.
 const lampButton = {
   backgroundColor: ws.lamp,

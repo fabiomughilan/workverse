@@ -10,7 +10,7 @@ import type { OfficePerson, TeamMember } from '../services/Network'
 import { plainText } from '../utils/formatting'
 import { Conversation, STARTER_CHANNELS, ensureConversation, roomKey, setActiveConversation } from '../stores/MessagesStore'
 import { AddIcon } from '../icons'
-import { Face, Panel, PHONE, ws } from '../theme/workspace'
+import { Face, Panel, PHONE, SIDEWAYS, ws } from '../theme/workspace'
 import { Contact, conversationsOfTeam, directMessageInfo, rememberContact } from '../utils/directMessages'
 import type { MeetingItem } from '../utils/meetings'
 import { formatClock, noteLabel } from '../utils/status'
@@ -110,6 +110,20 @@ const Desk = styled.div`
 
     .people {
       margin-bottom: 24px;
+    }
+  }
+
+  @media ${SIDEWAYS} {
+    padding: 18px 20px 24px;
+
+    h1 {
+      padding-right: 0;
+      font-size: 30px;
+    }
+
+    .columns {
+      gap: 20px;
+      margin-top: 14px;
     }
   }
 `
@@ -401,6 +415,35 @@ const Office = styled(Panel)`
     .picture img {
       width: 130%;
       margin: -8.5% 0 0 -15%;
+    }
+  }
+
+  /* The picture goes beside the button, so that both are on the screen. */
+  @media ${SIDEWAYS} {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(300px, 3fr);
+
+    .picture {
+      position: relative;
+      aspect-ratio: auto;
+      min-height: 200px;
+    }
+
+    .picture img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      object-fit: cover;
+    }
+
+    .inside {
+      padding: 16px 18px 10px;
+    }
+
+    .today {
+      margin-top: 18px;
     }
   }
 `

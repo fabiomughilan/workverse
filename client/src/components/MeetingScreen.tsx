@@ -18,7 +18,7 @@ import { setFocused, setShowChat } from '../stores/ChatStore'
 import { MeetingMember, setBoardOpen } from '../stores/MeetingStore'
 import { addToast } from '../stores/ToastStore'
 import { Event, phaserEvents } from '../events/EventCenter'
-import { avatarColor, initials } from '../theme/workspace'
+import { avatarColor, initials, SIDEWAYS } from '../theme/workspace'
 import { sanitizeId } from '../util'
 import { copyInvite, meetingTitle, react, REACTIONS } from '../utils/office'
 import { gameScene, usePeople } from '../utils/people'
@@ -148,6 +148,30 @@ const Screen = styled.section`
       grid-area: stage;
       z-index: 1;
       width: auto;
+    }
+  }
+
+  /* People sit side by side, and beside what is being shared. */
+  @media ${SIDEWAYS} {
+    padding: 8px;
+    gap: 8px;
+
+    > .stage {
+      flex-direction: row;
+      gap: 8px;
+    }
+
+    .people {
+      gap: 8px;
+      grid-template-columns: repeat(var(--across), minmax(0, 1fr));
+    }
+
+    .people.beside {
+      flex: 0 0 140px;
+      grid-template-columns: minmax(0, 1fr);
+      grid-auto-flow: row;
+      grid-auto-rows: 96px;
+      overflow: hidden auto;
     }
   }
 `
@@ -309,6 +333,16 @@ const Bar = styled.div`
     .divider,
     .choose-device {
       display: none !important;
+    }
+  }
+
+  /* One row, to leave the height for the people. */
+  @media ${SIDEWAYS} {
+    grid-template-columns: 1fr auto 1fr;
+
+    .tools {
+      grid-row: auto;
+      grid-column: auto;
     }
   }
 `

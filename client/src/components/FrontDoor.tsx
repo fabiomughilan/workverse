@@ -1,7 +1,10 @@
 import React, { ReactNode } from 'react'
 import styled from 'styled-components'
 
-import { workspaceText, ws } from '../theme/workspace'
+import { SIDEWAYS, workspaceText, ws } from '../theme/workspace'
+
+// The picture goes above the form, unless the screen is too short for that.
+const STACKED = '(max-width: 519px), (max-width: 900px) and (min-height: 501px)'
 
 // Signing in, choosing a team and connecting: a white panel, with the office in its garden beside it.
 const Screen = styled.main`
@@ -14,9 +17,13 @@ const Screen = styled.main`
   grid-template-columns: 42% 58%;
   background: ${ws.lawn};
 
-  @media (max-width: 900px) {
+  @media ${STACKED} {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto 1fr;
+  }
+
+  @media ${SIDEWAYS} {
+    grid-template-columns: minmax(300px, 54%) minmax(0, 1fr);
   }
 `
 
@@ -50,7 +57,7 @@ const Side = styled.div`
     color: ${ws.inkSoft};
   }
 
-  @media (max-width: 900px) {
+  @media ${STACKED} {
     /* A sheet over the picture, with the form in the middle of it. */
     z-index: 1;
     min-height: 0;
@@ -66,6 +73,18 @@ const Side = styled.div`
       max-width: none;
       margin: 0;
       padding: 20px 0 24px;
+    }
+  }
+
+  @media ${SIDEWAYS} {
+    padding: 12px 24px;
+
+    h1 {
+      font-size: 34px;
+    }
+
+    .middle {
+      padding: 10px 0 14px;
     }
   }
 
@@ -116,7 +135,7 @@ const View = styled.div`
     image-rendering: pixelated;
   }
 
-  @media (max-width: 900px) {
+  @media ${STACKED} {
     order: -1;
     position: static;
     height: clamp(150px, 30vh, 440px);
@@ -124,6 +143,14 @@ const View = styled.div`
     img {
       width: max(135%, 620px);
       margin-left: calc(50% - max(67.5%, 310px));
+    }
+  }
+
+  /* Fills the height, with the middle of the office in view. */
+  @media ${SIDEWAYS} {
+    img {
+      width: 240vh;
+      margin-left: calc(50% - 120vh);
     }
   }
 `
