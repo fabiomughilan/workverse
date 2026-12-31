@@ -66,13 +66,13 @@ const toPoint = (grid: WalkGrid, i: number): Point => ({
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
 
 // A person on a chair can be over a blocked point, so routes use the closest free one.
-function nearestFree(grid: WalkGrid, p: Point): number | null {
+function nearestFree(grid: WalkGrid, p: Point, steps = NEAREST_STEPS): number | null {
   let best: number | null = null
-  let bestDistance = STEP * NEAREST_STEPS
+  let bestDistance = STEP * steps
   const c0 = Math.round(p.x / STEP)
   const r0 = Math.round(p.y / STEP)
-  for (let r = Math.max(0, r0 - NEAREST_STEPS); r <= Math.min(grid.rows - 1, r0 + NEAREST_STEPS); r++) {
-    for (let c = Math.max(0, c0 - NEAREST_STEPS); c <= Math.min(grid.cols - 1, c0 + NEAREST_STEPS); c++) {
+  for (let r = Math.max(0, r0 - steps); r <= Math.min(grid.rows - 1, r0 + steps); r++) {
+    for (let c = Math.max(0, c0 - steps); c <= Math.min(grid.cols - 1, c0 + steps); c++) {
       const i = r * grid.cols + c
       if (grid.blocked[i]) continue
       const d = distance(toPoint(grid, i), p)
@@ -109,13 +109,29 @@ function stopsNear(grid: WalkGrid, goal: number, to: Point): Set<number> {
   return stops.size ? stops : new Set([goal])
 }
 
+// Where to stand for this floor tile, or null when something fills it.
+export function standingSpot(grid: WalkGrid, tile: Point): Point | null {
+  // The feet are below the middle of the picture, so standing at its top edge puts them in the middle.
+  const spot = nearestFree(grid, { x: tile.x + 16, y: tile.y }, 2)
+  return spot === null ? null : toPoint(grid, spot)
+}
+
+// The same as findPathBeside, for a route that ends on the spot itself.
+export function findPathTo(grid: WalkGrid, from: Point, to: Point): Point[] | null {
+  const goal = nearestFree(grid, to)
+  return goal === null ? null : findRoute(grid, from, new Set([goal]))
+}
+
 // Corner points of the shortest route to a spot beside `to`. Empty when already there,
 // null when there is no way through.
 export function findPathBeside(grid: WalkGrid, from: Point, to: Point): Point[] | null {
-  const start = nearestFree(grid, from)
   const goal = nearestFree(grid, to)
-  if (start === null || goal === null) return null
-  const stops = stopsNear(grid, goal, to)
+  return goal === null ? null : findRoute(grid, from, stopsNear(grid, goal, to))
+}
+
+function findRoute(grid: WalkGrid, from: Point, stops: Set<number>): Point[] | null {
+  const start = nearestFree(grid, from)
+  if (start === null) return null
   if (stops.has(start)) return []
 
   const cameFrom = new Map<number, number>([[start, -1]])

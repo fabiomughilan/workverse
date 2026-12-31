@@ -10,8 +10,8 @@ import { DEFAULT_MAP_ID, isMapId } from './maps'
 export const TEAM_COLLECTION = 'teams'
 export const TEAM_CODE_COLLECTION = 'team_codes'
 export const TEAM_MEMBER_COLLECTION = 'team_members'
-const PROFILE_COLLECTION = 'player_profiles'
-const PROFILE_KEY = 'profile'
+export const PROFILE_COLLECTION = 'player_profiles'
+export const PROFILE_KEY = 'profile'
 const MAX_PAGES = 20
 
 export type TeamRole = 'owner' | 'admin' | 'member'
@@ -53,7 +53,7 @@ function newCode(): string {
   return code
 }
 
-function memberKey(teamId: string, userId: string) {
+export function memberKey(teamId: string, userId: string) {
   return `${teamId}:${userId}`
 }
 

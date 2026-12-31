@@ -4,6 +4,8 @@ import { Rect } from '../utils/pathfinding'
 
 export default class Chair extends Item {
   itemDirection?: string
+  // Set when the seat is at a desk someone can claim. It stays the same as long as the desk is there.
+  deskId?: string
 
   constructor(scene: Phaser.Scene, x: number, y: number, texture: string, frame?: string | number) {
     super(scene, x, y, texture, frame)

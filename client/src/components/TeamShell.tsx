@@ -1,5 +1,10 @@
-import React, { ReactNode } from 'react'
-import styled, { css } from 'styled-components'
+import React, { ReactNode, useState } from 'react'
+import styled from 'styled-components'
+import Divider from '@mui/material/Divider'
+import ListItemIcon from '@mui/material/ListItemIcon'
+import Menu from '@mui/material/Menu'
+import MenuItem from '@mui/material/MenuItem'
+import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
 import HomeOutlinedIcon from '@mui/icons-material/HomeOutlined'
 import ChatOutlinedIcon from '@mui/icons-material/ChatOutlined'
 import GroupsOutlinedIcon from '@mui/icons-material/GroupsOutlined'
@@ -14,10 +19,10 @@ export type ShellSection = 'home' | 'chat' | 'team' | 'meetings' | 'office'
 
 const SECTIONS: { id: ShellSection; label: string; icon: ReactNode }[] = [
   { id: 'home', label: 'Home', icon: <HomeOutlinedIcon /> },
-  { id: 'chat', label: 'Chat', icon: <ChatOutlinedIcon /> },
-  { id: 'team', label: 'Team', icon: <GroupsOutlinedIcon /> },
-  { id: 'meetings', label: 'Meetings', icon: <CalendarMonthOutlinedIcon /> },
   { id: 'office', label: 'Office', icon: <MeetingRoomOutlinedIcon /> },
+  { id: 'chat', label: 'Chat', icon: <ChatOutlinedIcon /> },
+  { id: 'meetings', label: 'Meetings', icon: <CalendarMonthOutlinedIcon /> },
+  { id: 'team', label: 'Team', icon: <GroupsOutlinedIcon /> },
 ]
 
 const Root = styled.div`
@@ -26,137 +31,120 @@ const Root = styled.div`
   inset: 0;
   z-index: 10;
   display: flex;
-  background: ${ws.lawn};
+  background: ${ws.frame};
 
   @media ${PHONE} {
     flex-direction: column;
   }
 `
 
-// Icons with small labels: on medium screens, and while the office needs the room.
-const slim = css`
-  width: 5rem;
-  padding: 14px 6px 8px;
-
-  .brand span,
-  .team {
-    display: none;
-  }
-
-  .brand {
-    justify-content: center;
-    padding: 0;
-    margin-bottom: 12px;
-  }
-
-  .item {
-    flex-direction: column;
-    justify-content: center;
-    gap: 2px;
-    min-height: 56px;
-    padding: 4px 0;
-    font-size: 13px;
-    text-align: center;
-    line-height: 1.2;
-  }
-
-  .count {
-    position: absolute;
-    top: 2px;
-    left: 54%;
-    margin: 0;
-  }
-`
-
-const Side = styled.nav<{ $slim: boolean }>`
+const Side = styled.nav`
   flex: none;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  width: 248px;
-  padding: 22px 14px 14px;
+  align-items: center;
+  gap: 10px;
+  width: 84px;
+  padding: 12px 4px;
   overflow-y: auto;
-  background: ${ws.night};
-  color: ${ws.cream};
+  color: ${ws.creamSoft};
+
+  button {
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+  }
+
+  button:focus-visible {
+    outline-color: ${ws.lamp};
+    outline-offset: -2px;
+  }
 
   .brand {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 0 10px;
-    font-size: 18px;
-    font-weight: 700;
-    letter-spacing: -0.03em;
+    position: relative;
+    flex: none;
+    margin-bottom: 10px;
+    padding: 4px;
+    border-radius: 14px;
   }
 
   .brand img {
     display: block;
-    width: 34px;
-    height: 34px;
-    border-radius: 9px;
+    width: 44px;
+    height: 44px;
+    border-radius: 11px;
   }
 
-  .team {
-    margin: 0;
-    padding: 18px 10px 12px;
-    color: ${ws.creamSoft};
-    font-size: 15px;
-    overflow-wrap: anywhere;
+  .brand svg {
+    position: absolute;
+    right: -2px;
+    bottom: -2px;
+    width: 20px;
+    height: 20px;
+    border: 2px solid ${ws.frame};
+    border-radius: 50%;
+    background: ${ws.frameHigh};
+    color: ${ws.cream};
   }
 
   .item {
-    position: relative;
     flex: none;
     display: flex;
+    flex-direction: column;
     align-items: center;
-    gap: 12px;
+    gap: 4px;
     width: 100%;
-    min-height: 46px;
-    padding: 0 10px;
-    border: 0;
-    border-radius: 8px;
-    background: none;
-    color: ${ws.creamSoft};
-    font: inherit;
-    font-weight: 600;
-    text-align: left;
-    cursor: pointer;
+    padding: 0;
+    border-radius: 12px;
+    font-size: 13px;
+    font-weight: 550;
+    line-height: 1.2;
+  }
+
+  .icon {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 48px;
+    height: 44px;
+    border-radius: 12px;
+    transition: background 0.15s;
+  }
+
+  .item:hover .icon {
+    background: ${ws.frameHover};
+  }
+
+  .item[aria-current] .icon {
+    background: ${ws.frameHigh};
   }
 
   .item:hover,
   .item[aria-current] {
-    background: ${ws.nightDeep};
     color: ${ws.cream};
   }
 
-  .item:focus-visible {
-    outline-color: ${ws.lamp};
-    outline-offset: -3px;
+  .item[aria-current] {
+    font-weight: 700;
   }
 
   .count {
-    min-width: 22px;
-    height: 22px;
-    margin-left: auto;
-    padding: 0 6px;
-    display: inline-grid;
+    position: absolute;
+    top: -2px;
+    right: -4px;
+    display: grid;
     place-items: center;
-    border-radius: 11px;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 5px;
+    border-radius: 10px;
     background: ${ws.blue};
     color: #fff;
-    font-size: 13px;
+    font-size: 12px;
     font-weight: 650;
     line-height: 1;
-  }
-
-  .space {
-    flex: 1;
-  }
-
-  ${(p) => p.$slim && slim}
-
-  @media (max-width: 1000px) {
-    ${slim}
   }
 
   @media ${PHONE} {
@@ -167,17 +155,49 @@ const Side = styled.nav<{ $slim: boolean }>`
     padding: 6px 6px max(6px, env(safe-area-inset-bottom));
     overflow: visible;
 
-    .brand,
-    .space,
-    .account {
+    .brand {
       display: none;
     }
 
     .item {
       flex: 1;
       min-width: 0;
-      width: auto;
+      gap: 1px;
     }
+
+    .icon {
+      height: 34px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .icon {
+      transition: none;
+    }
+  }
+`
+
+const TeamName = styled.li`
+  max-width: 260px;
+  padding: 6px 16px 10px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+`
+
+// The page you are on, as a sheet with round corners beside the sidebar.
+const Sheet = styled.div`
+  flex: 1;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  margin: 8px 8px 8px 0;
+  overflow: hidden;
+  border-radius: 14px;
+  background: ${ws.lawn};
+
+  @media ${PHONE} {
+    margin: 0;
+    border-radius: 0 0 14px 14px;
   }
 `
 
@@ -242,8 +262,6 @@ interface Props {
   onSectionChange: (section: ShellSection) => void
   teamName: string
   unread: number
-  // Gives the office more room while you are in it.
-  slim?: boolean
   // Optional middle column (used by chat for the channel list).
   list?: ReactNode
   onSwitchTeam: () => void
@@ -251,15 +269,29 @@ interface Props {
   children: ReactNode
 }
 
-export default function TeamShell({ section, onSectionChange, teamName, unread, slim = false, list, onSwitchTeam, onSignOut, children }: Props) {
+export default function TeamShell({ section, onSectionChange, teamName, unread, list, onSwitchTeam, onSignOut, children }: Props) {
+  const [teamMenu, setTeamMenu] = useState<HTMLElement | null>(null)
+  // Closes the menu, then does what was picked.
+  const pick = (action: () => void) => () => {
+    setTeamMenu(null)
+    action()
+  }
+
   return (
     <Root>
-      <Side aria-label="Workspace" $slim={slim}>
-        <div className="brand">
+      <Side aria-label="Workspace">
+        <button
+          type="button"
+          className="brand"
+          aria-label={`Team menu, ${teamName}`}
+          title={teamName}
+          aria-haspopup="menu"
+          aria-expanded={!!teamMenu}
+          onClick={(e) => setTeamMenu(e.currentTarget)}
+        >
           <img src="/logo-mark.svg" alt="" />
-          <span>Workverse</span>
-        </div>
-        <p className="team">{teamName}</p>
+          <ExpandMoreIcon />
+        </button>
         {SECTIONS.map((s) => (
           <button
             key={s.id}
@@ -268,29 +300,47 @@ export default function TeamShell({ section, onSectionChange, teamName, unread, 
             aria-current={s.id === section ? 'page' : undefined}
             onClick={() => onSectionChange(s.id)}
           >
-            {s.icon}
-            <span>{s.label}</span>
-            {s.id === 'chat' && unread > 0 && (
-              <span className="count">
-                {unread > 99 ? '99+' : unread}
-                <Unseen> unread</Unseen>
-              </span>
-            )}
+            <span className="icon">
+              {s.icon}
+              {s.id === 'chat' && unread > 0 && (
+                <span className="count">
+                  {unread > 99 ? '99+' : unread}
+                  <Unseen> unread</Unseen>
+                </span>
+              )}
+            </span>
+            {s.label}
           </button>
         ))}
-        <span className="space" />
-        <button type="button" className="item account" onClick={onSwitchTeam}>
-          <SwapHorizIcon />
-          <span>Switch team</span>
-        </button>
-        <button type="button" className="item account" onClick={onSignOut}>
-          <LogoutIcon />
-          <span>Sign out</span>
-        </button>
       </Side>
 
-      {list !== undefined && <ListPane>{list}</ListPane>}
-      <Main>{children}</Main>
+      <Menu
+        anchorEl={teamMenu}
+        open={!!teamMenu}
+        onClose={() => setTeamMenu(null)}
+        anchorOrigin={{ vertical: 'top', horizontal: 'right' }}
+        transformOrigin={{ vertical: 'top', horizontal: -8 }}
+      >
+        <TeamName role="presentation">{teamName}</TeamName>
+        <Divider />
+        <MenuItem onClick={pick(onSwitchTeam)}>
+          <ListItemIcon>
+            <SwapHorizIcon fontSize="small" />
+          </ListItemIcon>
+          Switch team
+        </MenuItem>
+        <MenuItem onClick={pick(onSignOut)}>
+          <ListItemIcon>
+            <LogoutIcon fontSize="small" />
+          </ListItemIcon>
+          Sign out
+        </MenuItem>
+      </Menu>
+
+      <Sheet>
+        {list !== undefined && <ListPane>{list}</ListPane>}
+        <Main>{children}</Main>
+      </Sheet>
     </Root>
   )
 }
