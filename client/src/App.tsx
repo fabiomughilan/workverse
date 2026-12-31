@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useState } from 'react'
 import styled from 'styled-components'
 
 import { useAppSelector } from './hooks'
@@ -20,6 +20,7 @@ import PeopleSearch from './components/PeopleSearch'
 import WavePrompts from './components/WavePrompts'
 import ZoomButtons from './components/ZoomButtons'
 import DeskPrompt from './components/DeskPrompt'
+import KeyHints from './components/KeyHints'
 import TeamSidebar from './components/TeamSidebar'
 import MessagesPanel from './components/MessagesPanel'
 
@@ -35,6 +36,8 @@ function OfficeOverlays() {
   const loggedIn = useAppSelector((state) => state.user.loggedIn)
   const computerDialogOpen = useAppSelector((state) => state.computer.computerDialogOpen)
   const whiteboardDialogOpen = useAppSelector((state) => state.whiteboard.whiteboardDialogOpen)
+
+  const [peopleOpen, setPeopleOpen] = useState(false)
 
   let ui: React.ReactElement
   if (!loggedIn) {
@@ -60,7 +63,7 @@ function OfficeOverlays() {
       {!computerDialogOpen && !whiteboardDialogOpen && (
         <>
           <ZoneBanner />
-          <TeamSidebar />
+          <TeamSidebar open={peopleOpen} setOpen={setPeopleOpen} />
           <MessagesPanel />
           <NearbyTalk />
           <IncomingCall />
@@ -68,6 +71,7 @@ function OfficeOverlays() {
           <WavePrompts />
           {loggedIn && <ZoomButtons />}
           {loggedIn && <DeskPrompt />}
+          {loggedIn && <KeyHints besidePanel={peopleOpen} />}
           {loggedIn && <PeopleSearch />}
         </>
       )}

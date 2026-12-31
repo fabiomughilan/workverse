@@ -49,15 +49,13 @@ export default class PlayerSelector extends Phaser.GameObjects.Zone {
     }
 
     // while currently selecting an item,
-    // if the selector and selection item stop overlapping, clear the dialog box and selected item
+    // if the selector and selection item stop overlapping, clear the selected item
     if (this.selectedItem) {
       if (!this.scene.physics.overlap(this, this.selectedItem)) {
-        this.selectedItem.clearDialogBox()
         this.selectedItem = undefined
       }
     }
     if (this.selectedChair && !this.scene.physics.overlap(this, this.selectedChair)) {
-      this.selectedChair.clearDialogBox()
       this.selectedChair = undefined
     }
   }

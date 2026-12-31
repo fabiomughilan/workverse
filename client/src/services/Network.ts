@@ -27,7 +27,7 @@ import type { MeetingZone } from '../scenes/MeetingZones'
 import store from '../stores'
 import { setSessionId, setPlayerNameMap, removePlayerNameMap, setMyStatus, setMyJobTitle, setSavedProfile, setCurrentZone, setPlayerStatus, setPlayerStatusNote, setPlayerJobTitle, setPlayerUserId, removePlayerData, SavedProfile } from '../stores/UserStore'
 import { setLobbyJoined, setJoinedRoomData, setAvailableRooms } from '../stores/RoomStore'
-import { pushChatMessage, pushPlayerJoinedMessage, pushPlayerLeftMessage } from '../stores/ChatStore'
+import { loadChatMessages, pushChatMessage, pushPlayerJoinedMessage, pushPlayerLeftMessage } from '../stores/ChatStore'
 import { addToast } from '../stores/ToastStore'
 import { DeskOwners, setDeskOwners } from '../stores/DeskStore'
 import { sanitizeId } from '../util'
@@ -542,7 +542,7 @@ export default class Network {
           for (const userId of comp.connectedUser) phaserEvents.emit(Event.ITEM_USER_ADDED, userId, compId, ItemType.COMPUTER)
         }
 
-        for (const msg of state.chatMessages) store.dispatch(pushChatMessage(msg))
+        store.dispatch(loadChatMessages(state.chatMessages))
         this.setDesks(state.desks ?? null)
         break
       }

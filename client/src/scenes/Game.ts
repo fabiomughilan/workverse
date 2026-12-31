@@ -24,6 +24,7 @@ import { ItemType } from '../../../types/Items'
 
 import store from '../stores'
 import { setFocused, setShowChat } from '../stores/ChatStore'
+import { setKeyHints } from '../stores/HintStore'
 import { setNearbyPlayerId, setOfficeZoom, setWalkingToId } from '../stores/UserStore'
 import { addToast } from '../stores/ToastStore'
 import { setDeskSeat, setDesksHere } from '../stores/DeskStore'
@@ -158,7 +159,7 @@ export default class Game extends Phaser.Scene {
     this.playerSelector = new PlayerSelector(this, 0, 0, 16, 16)
 
     // The seat itself is solid, so you stop beside it. The chair's own body is larger: it is the
-    // area where "Press E to sit" shows.
+    // area where E sits down.
     this.seats = this.physics.add.staticGroup()
     this.physics.add.collider([this.myPlayer, this.myPlayer.playerContainer], this.seats)
     this.computerMap.clear()
@@ -373,13 +374,9 @@ export default class Game extends Phaser.Scene {
       if (currentItem === selectionItem || currentItem.depth >= selectionItem.depth) {
         return
       }
-      // if selection changes, clear pervious dialog
-      if (this.myPlayer.playerBehavior !== PlayerBehavior.SITTING) currentItem.clearDialogBox()
     }
 
-    // set selected item and set up new dialog
     playerSelector.selectedItem = selectionItem
-    selectionItem.onOverlapDialog()
   }
 
   // Chairs are chosen apart from computers and whiteboards, so E sits down even at a desk.
@@ -391,10 +388,8 @@ export default class Game extends Phaser.Scene {
     if (current) {
       const distance = Phaser.Math.Distance.BetweenPoints
       if (distance(selector, current) <= distance(selector, chair)) return
-      current.clearDialogBox()
     }
     selector.selectedChair = chair
-    chair.onOverlapDialog()
   }
 
   private addObjectFromTiled(
@@ -520,6 +515,17 @@ export default class Game extends Phaser.Scene {
     this.deskPlates.update(owners, myDesk, [this.myPlayer, ...this.otherPlayerMap.values()])
     const sitting = this.myPlayer.seat?.deskId ?? null
     if (sitting !== seat) store.dispatch(setDeskSeat(sitting))
+  }
+
+  // What E and R do here, for the hints in the corner.
+  private updateKeyHints() {
+    const { selectedChair, selectedItem } = this.playerSelector as PlayerSelector
+    const e = this.myPlayer.seat ? 'Stand up' : selectedChair ? 'Sit down' : null
+    let r: string | null = null
+    if (selectedItem instanceof Computer) r = selectedItem.currentUsers.size ? 'Join computer' : 'Use computer'
+    else if (selectedItem instanceof Whiteboard) r = selectedItem.currentUsers.size ? 'Join whiteboard' : 'Use whiteboard'
+    const shown = store.getState().hint
+    if (e !== shown.e || r !== shown.r) store.dispatch(setKeyHints({ e, r }))
   }
 
   // The square under the pointer, or where I am walking to. Fingers have no pointer to show.
@@ -695,6 +701,7 @@ export default class Game extends Phaser.Scene {
       this.updateHoverDetection()
       this.updateMarker()
       this.updateDesks()
+      this.updateKeyHints()
       this.updateNearbyPlayer()
       // A call starts within range and stays up until someone presses Cut call.
       for (const player of this.otherPlayerMap.values()) {
