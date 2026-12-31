@@ -41,16 +41,8 @@ import { gameScene, useGameKeysOff } from '../utils/people'
 import { NO_NOTE, noteLabel } from '../utils/status'
 import CharacterPicker, { characters } from './CharacterPicker'
 import DeviceButton from './DeviceButton'
+import { copyInvite, react, REACTIONS } from '../utils/office'
 import StatusDialog from './StatusDialog'
-
-const REACTIONS = [
-  { emoji: '👋', name: 'Wave' },
-  { emoji: '👍', name: 'Thumbs up' },
-  { emoji: '❤️', name: 'Heart' },
-  { emoji: '😂', name: 'Laugh' },
-  { emoji: '🎉', name: 'Celebrate' },
-  { emoji: '👏', name: 'Clap' },
-]
 
 const Dock = styled.div`
   position: fixed;
@@ -185,7 +177,7 @@ const Me = styled(Round)`
   }
 `
 
-const Reactions = styled.div`
+export const Reactions = styled.div`
   display: flex;
   gap: 2px;
   padding: 6px;
@@ -362,24 +354,9 @@ export default function ControlBar({ callOnly = false }: { callOnly?: boolean })
     game.network.saveProfile(name, key)
   }
 
-  const react = (emoji: string) => {
-    const game = gameScene()
-    game.network.addChatMessage(emoji)
-    game.myPlayer.updateDialogBubble(emoji)
-  }
-
   const toggleChat = () => {
     dispatch(setShowChat(!showChat))
     if (!showChat) dispatch(setFocused(true))
-  }
-
-  const copyInvite = async () => {
-    try {
-      await navigator.clipboard.writeText(`${window.location.origin}${window.location.pathname}?room=${room.roomId}`)
-      dispatch(addToast({ type: 'info', message: 'Invite link copied' }))
-    } catch {
-      dispatch(addToast({ type: 'info', message: 'Could not copy the link. Allow clipboard access and try again.' }))
-    }
   }
 
   const findPeople = () => phaserEvents.emit(Event.OPEN_PEOPLE_SEARCH)

@@ -2,11 +2,16 @@ import Peer, { MediaConnection } from 'peerjs'
 import Network from '../services/Network'
 import store from '../stores'
 import { setMicOn, setCameraOn, setInCall } from '../stores/UserStore'
+import { setCallStream, setSharing } from '../stores/MeetingStore'
 import { deviceError, silentAudioTrack, cameraOffTrack, MediaKind } from './media'
 import { Event, phaserEvents } from '../events/EventCenter'
 
 // How long we ring someone before we stop.
 const OUTGOING_CALL_TIMEOUT_MS = 30000
+// How often we look for people in our meeting we are not connected to, and how long a call to one may
+// take before we try again.
+const MEETING_CHECK_MS = 3000
+const MEETING_CALL_TIMEOUT_MS = 12000
 
 export default class WebRTC {
   private myPeer: Peer
@@ -27,11 +32,18 @@ export default class WebRTC {
   // Devices the browser is opening now, so a second click does not open them twice.
   private opening = new Set<MediaKind>()
   private announced = false
+  // While sharing: the screen, sent in place of the camera, and whether to turn that on again after.
+  private screen?: { track: MediaStreamTrack; cameraAfter: boolean }
+  // The other people in the meeting I am in. Null when I am in none.
+  private meeting: Set<string> | null = null
+  private meetingTimer?: number
+  private myPeerId: string
   private network: Network
 
   constructor(userId: string, network: Network) {
     const sanitizedId = this.replaceInvalidId(userId)
     this.myPeer = new Peer(sanitizedId)
+    this.myPeerId = sanitizedId
     this.network = network
     console.log('userId:', userId)
     console.log('sanitizedId:', sanitizedId)
@@ -57,14 +69,20 @@ export default class WebRTC {
 
   initialize() {
     this.myPeer.on('call', (call) => {
-      if (this.isCalling(call.peer)) {
+      // People in the same meeting are connected without ringing.
+      if (this.isCalling(call.peer) || this.meeting?.has(call.peer)) {
         this.answerCall(call)
         return
       }
       // Ring the player and wait for Accept or Decline.
       this.pendingCalls.set(call.peer, call)
       call.on('close', () => this.dropPendingCall(call.peer, call))
-      phaserEvents.emit(Event.INCOMING_CALL, call.peer)
+      if (call.metadata?.meeting) {
+        // They heard that we are both in the meeting before we did. Answered in setMeeting.
+        return
+      }
+      if (this.meeting) this.declineCall(call.peer)
+      else phaserEvents.emit(Event.INCOMING_CALL, call.peer)
     })
   }
 
@@ -135,6 +153,103 @@ export default class WebRTC {
     }
   }
 
+  // Sends a screen in place of the camera. Resolves to a message for the user when that failed.
+  async shareScreen(): Promise<string | null> {
+    let track: MediaStreamTrack
+    try {
+      track = (await navigator.mediaDevices.getDisplayMedia({ video: true })).getVideoTracks()[0]
+    } catch (error) {
+      // They closed the browser's list of screens.
+      if ((error as Error | undefined)?.name === 'NotAllowedError') return null
+      return 'Your screen could not be shared. Try again.'
+    }
+    if (!this.meeting) {
+      track.stop()
+      return null
+    }
+    // Text stays readable.
+    track.contentHint = 'detail'
+    // Stopped with the browser's own button.
+    track.addEventListener('ended', () => {
+      if (this.screen?.track === track) this.stopScreen()
+    })
+    const cameraAfter = this.screen?.cameraAfter ?? !!this.devices.camera
+    delete this.devices.camera
+    this.screen = { track, cameraAfter }
+    this.useTrack(track)
+    store.dispatch(setSharing(true))
+    this.deviceChanged('camera', false)
+    return null
+  }
+
+  async stopScreen() {
+    if (!this.screen) return
+    const { cameraAfter } = this.screen
+    this.useTrack(cameraOffTrack())
+    this.network.shareMeetingState()
+    if (cameraAfter) await this.setDevice('camera', true)
+  }
+
+  // Keeps us on a call with everyone in the meeting, and nobody else. Null when we left it.
+  setMeeting(userIds: string[] | null) {
+    const before = this.meeting
+    this.meeting = userIds && new Set(userIds.map((id) => this.replaceInvalidId(id)))
+    for (const id of before ?? []) {
+      if (this.meeting?.has(id)) continue
+      this.endCall(id)
+      // Sitting next to each other should not connect them again at once.
+      this.hungUp.add(id)
+    }
+    if (!this.meeting) {
+      window.clearInterval(this.meetingTimer)
+      this.meetingTimer = undefined
+      return
+    }
+    for (const id of [...this.pendingCalls.keys()]) {
+      if (this.meeting.has(id)) this.acceptCall(id)
+      else this.declineCall(id)
+    }
+    this.connectMeeting()
+    this.meetingTimer ??= window.setInterval(() => this.connectMeeting(), MEETING_CHECK_MS)
+  }
+
+  // Of every two people, the one with the lower id calls.
+  private connectMeeting() {
+    for (const id of this.meeting ?? []) if (this.myPeerId < id && !this.isCalling(id)) this.callFromMeeting(id)
+  }
+
+  private callFromMeeting(id: string) {
+    const call = this.myPeer.call(id, this.stream, { metadata: { meeting: true } })
+    // Not connected to the call service now. The next check tries again.
+    if (!call) return
+    this.keepCall(this.peers, call)
+    window.setTimeout(() => {
+      if (this.peers.get(id)?.call === call && !store.getState().meeting.streams[id]) this.endCall(id)
+    }, MEETING_CALL_TIMEOUT_MS)
+    call.on('close', () => {
+      if (this.peers.get(id)?.call === call) this.endCall(id)
+    })
+  }
+
+  // Remembers a call, and shows the other person once their picture and sound arrive.
+  private keepCall(calls: Map<string, { call: MediaConnection; video: HTMLVideoElement }>, call: MediaConnection) {
+    const video = document.createElement('video')
+    // They called again because the first call did not get through.
+    calls.get(call.peer)?.video.remove()
+    calls.set(call.peer, { call, video })
+    this.syncInCall()
+    call.on('stream', (stream) => {
+      if (calls.get(call.peer)?.call !== call) return
+      this.addVideoStream(video, stream)
+      store.dispatch(setCallStream({ id: call.peer, stream }))
+    })
+  }
+
+  private endCall(id: string) {
+    this.deleteVideoStream(id)
+    this.deleteOnCalledVideoStream(id)
+  }
+
   // The id of the device in use, to mark it in the device menu.
   deviceId(kind: MediaKind) {
     return this.devices[kind]?.getSettings().deviceId
@@ -147,6 +262,10 @@ export default class WebRTC {
 
   // Puts a track in our stream and in every call, in place of the one it had.
   private useTrack(track: MediaStreamTrack) {
+    if (track.kind === 'video' && this.screen && track !== this.screen.track) {
+      this.screen = undefined
+      store.dispatch(setSharing(false))
+    }
     for (const old of this.myStream.getTracks()) {
       if (old.kind !== track.kind) continue
       this.myStream.removeTrack(old)
@@ -161,6 +280,7 @@ export default class WebRTC {
 
   private deviceChanged(kind: MediaKind, on: boolean) {
     store.dispatch(kind === 'mic' ? setMicOn(on) : setCameraOn(on))
+    this.network.shareMeetingState()
     if (!on) return
     if (!this.myVideo.isConnected) this.addVideoStream(this.myVideo, this.stream)
     if (!this.announced) {
@@ -172,19 +292,16 @@ export default class WebRTC {
   // method to call a peer
   connectToNewUser(userId: string) {
     const sanitizedId = this.replaceInvalidId(userId)
-    if (this.peers.has(sanitizedId)) return
+    if (this.peers.has(sanitizedId) || this.meeting) return
     console.log('calling', sanitizedId)
     const call = this.myPeer.call(sanitizedId, this.stream)
-    const video = document.createElement('video')
-    this.peers.set(sanitizedId, { call, video })
-    this.syncInCall()
+    this.keepCall(this.peers, call)
     phaserEvents.emit(Event.OUTGOING_CALL, sanitizedId)
 
     let answered = false
-    call.on('stream', (userVideoStream) => {
+    call.on('stream', () => {
       answered = true
       phaserEvents.emit(Event.OUTGOING_CALL_ENDED, sanitizedId)
-      this.addVideoStream(video, userVideoStream)
     })
     call.on('close', () => {
       phaserEvents.emit(Event.OUTGOING_CALL_ENDED, sanitizedId)
@@ -234,6 +351,9 @@ export default class WebRTC {
 
   // Cut call only shows while there is a call.
   private syncInCall() {
+    for (const id of Object.keys(store.getState().meeting.streams)) {
+      if (!this.isCalling(id)) store.dispatch(setCallStream({ id, stream: null }))
+    }
     store.dispatch(setInCall(this.peers.size > 0 || this.onCalledPeers.size > 0))
   }
 
@@ -265,13 +385,7 @@ export default class WebRTC {
 
   private answerCall(call: MediaConnection) {
     call.answer(this.stream)
-    const video = document.createElement('video')
-    this.onCalledPeers.set(call.peer, { call, video })
-    this.syncInCall()
-
-    call.on('stream', (userVideoStream) => {
-      this.addVideoStream(video, userVideoStream)
-    })
+    this.keepCall(this.onCalledPeers, call)
     // on close is triggered manually with deleteOnCalledVideoStream()
   }
 

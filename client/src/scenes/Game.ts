@@ -95,6 +95,7 @@ export default class Game extends Phaser.Scene {
   private deskPlates!: DeskPlates
   private markSpot!: (at: Point | null) => void
   private clicking = false
+  private inMeeting = false
 
   constructor() {
     super('game')
@@ -133,7 +134,14 @@ export default class Game extends Phaser.Scene {
   }
 
   enableKeys() {
-    this.input.keyboard!.enabled = true
+    this.input.keyboard!.enabled = !this.inMeeting
+  }
+
+  // The meeting covers the office, so no text box in it may give the keys back.
+  setInMeeting(inMeeting: boolean) {
+    this.inMeeting = inMeeting
+    if (inMeeting) this.disableKeys()
+    else this.enableKeys()
   }
 
   create(data: { network: Network; mapId?: string; spawn?: { x: number; y: number }; office?: Office }) {

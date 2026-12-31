@@ -283,6 +283,33 @@ var rpcResetInviteCode = (ctx, _logger, nk, payload) => {
   return JSON.stringify(updated);
 };
 
+// src/roomMeetings.ts
+var ROOM_ID = /^[a-z][\w-]{0,39}$/i;
+function leaveMeeting(meetings, sessionId, except) {
+  for (const roomId of Object.keys(meetings)) {
+    if (roomId === except || !meetings[roomId].members[sessionId]) continue;
+    delete meetings[roomId].members[sessionId];
+    if (Object.keys(meetings[roomId].members).length === 0) delete meetings[roomId];
+    return true;
+  }
+  return false;
+}
+function updateMeeting(meetings, sessionId, data, newBoardId) {
+  if (data.roomId === null) return leaveMeeting(meetings, sessionId);
+  if (typeof data.roomId !== "string" || !ROOM_ID.test(data.roomId)) return false;
+  leaveMeeting(meetings, sessionId, data.roomId);
+  if (!Object.prototype.hasOwnProperty.call(meetings, data.roomId)) {
+    meetings[data.roomId] = { startedAt: Date.now(), boardId: newBoardId(), members: {} };
+  }
+  meetings[data.roomId].members[sessionId] = {
+    mic: data.mic === true,
+    camera: data.camera === true,
+    screen: data.screen === true,
+    board: data.board === true
+  };
+  return true;
+}
+
 // src/desks.ts
 var DESK_COLLECTION = "team_desks";
 var DESK_ID = /^[a-z_]{1,30}:\d{1,6}(,\d{1,6})?$/;
@@ -353,12 +380,17 @@ var OpCode = {
   WAVE: 14,
   // Client sends { deskId }, or null to give up the desk they have. The server answers with DESKS.
   CLAIM_DESK: 15,
+  // Client sends { roomId, mic, camera, screen, board } to join a meeting room's meeting or change what
+  // it shares there, or { roomId: null } to leave. The server answers everyone with MEETINGS.
+  MEETING: 16,
   // Server → Client only
   FULL_STATE: 50,
   // Positions of every player that moved since the last tick: { players: [{ sessionId, x, y, anim }] }
   SNAPSHOT: 60,
   // Who has which desk: { desks: { [deskId]: { userId, name } } }
   DESKS: 61,
+  // The meetings going on now: { now, meetings: { [roomId]: Meeting } }
+  MEETINGS: 62,
   PLAYER_ADDED: 51,
   PLAYER_REMOVED: 52,
   PLAYER_UPDATED: 53,
@@ -382,6 +414,9 @@ function generateRoomId() {
 function send(dispatcher, opCode, data, presences = null) {
   dispatcher.broadcastMessage(opCode, JSON.stringify(data), presences);
 }
+function sendMeetings(dispatcher, state) {
+  send(dispatcher, OpCode.MEETINGS, { now: Date.now(), meetings: state.meetings });
+}
 var matchInit = (_ctx, _logger, _nk, params) => {
   var _a, _b, _c, _d;
   const name = (_a = params["name"]) != null ? _a : "Public Lobby";
@@ -394,7 +429,7 @@ var matchInit = (_ctx, _logger, _nk, params) => {
   for (let i = 0; i < MAX_COMPUTERS; i++) computers[String(i)] = { connectedUser: [] };
   const whiteboards = {};
   for (let i = 0; i < MAX_WHITEBOARDS; i++) whiteboards[String(i)] = { roomId: generateRoomId(), connectedUser: [] };
-  const state = { teamId, players: {}, computers, whiteboards, chatMessages: [], name, description, password, isPublic, mapId, emptyTicks: 0, moved: {}, presences: {}, lastWaveTick: {}, desks: {}, lastDeskTick: {} };
+  const state = { teamId, players: {}, computers, whiteboards, chatMessages: [], name, description, password, isPublic, mapId, emptyTicks: 0, moved: {}, presences: {}, lastWaveTick: {}, desks: {}, lastDeskTick: {}, meetings: {} };
   const label = JSON.stringify({ name, description, hasPassword: !!password, public: isPublic, teamId, mapId });
   return { state, tickRate: MATCH_TICK_RATE, label };
 };
@@ -439,6 +474,8 @@ var matchJoin = (_ctx, logger, nk, dispatcher, _tick, state, presences) => {
       whiteboards: state.whiteboards,
       chatMessages: state.chatMessages,
       desks: state.desks,
+      meetings: state.meetings,
+      now: Date.now(),
       mySessionId: p.sessionId
     }, [p]);
     send(dispatcher, OpCode.PLAYER_ADDED, { sessionId: p.sessionId, player: state.players[p.sessionId] });
@@ -454,6 +491,7 @@ var matchLeave = (_ctx, _logger, _nk, dispatcher, _tick, state, presences) => {
     for (const comp of Object.values(state.computers)) comp.connectedUser = comp.connectedUser.filter((id) => id !== p.sessionId);
     for (const wb of Object.values(state.whiteboards)) wb.connectedUser = wb.connectedUser.filter((id) => id !== p.sessionId);
     send(dispatcher, OpCode.PLAYER_REMOVED, { sessionId: p.sessionId });
+    if (leaveMeeting(state.meetings, p.sessionId)) sendMeetings(dispatcher, state);
   }
   return { state };
 };
@@ -548,6 +586,10 @@ var matchLoop = (_ctx, logger, nk, dispatcher, tick, state, messages) => {
           logger.error(`Could not save a desk: ${e}`);
         }
         send(dispatcher, OpCode.DESKS, { desks: state.desks });
+        break;
+      }
+      case OpCode.MEETING: {
+        if (state.players[sid] && updateMeeting(state.meetings, sid, data, generateRoomId)) sendMeetings(dispatcher, state);
         break;
       }
       case OpCode.UPDATE_JOB_TITLE: {

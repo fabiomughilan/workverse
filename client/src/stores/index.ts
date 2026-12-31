@@ -10,6 +10,7 @@ import messagesReducer from './MessagesStore'
 import accountReducer from './AccountStore'
 import deskReducer from './DeskStore'
 import hintReducer from './HintStore'
+import meetingReducer from './MeetingStore'
 
 enableMapSet()
 
@@ -25,6 +26,7 @@ const store = configureStore({
     account: accountReducer,
     desk: deskReducer,
     hint: hintReducer,
+    meeting: meetingReducer,
   },
   // Temporary disable serialize check for redux as we store MediaStream in ComputerStore.
   // https://stackoverflow.com/a/63244831

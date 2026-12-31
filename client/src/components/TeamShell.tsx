@@ -15,6 +15,7 @@ import {
   TeamIcon,
 } from '../icons'
 
+import { useAppSelector } from '../hooks'
 import { PHONE, workspaceText, ws } from '../theme/workspace'
 
 export type ShellSection = 'home' | 'chat' | 'team' | 'meetings' | 'office'
@@ -40,7 +41,7 @@ const Root = styled.div`
   }
 `
 
-const Side = styled.nav`
+const Side = styled.nav<{ $wideOnly: boolean }>`
   flex: none;
   display: flex;
   flex-direction: column;
@@ -150,6 +151,7 @@ const Side = styled.nav`
   }
 
   @media ${PHONE} {
+    display: ${(p) => (p.$wideOnly ? 'none' : 'flex')};
     order: 2;
     flex-direction: row;
     gap: 2px;
@@ -272,6 +274,9 @@ interface Props {
 }
 
 export default function TeamShell({ section, onSectionChange, teamName, unread, list, onSwitchTeam, onSignOut, children }: Props) {
+  // A phone has no room for both this and the meeting's own buttons.
+  const inMeeting = useAppSelector((s) => s.meeting.room !== null)
+  const meetingOnScreen = inMeeting && section === 'office'
   const [teamMenu, setTeamMenu] = useState<HTMLElement | null>(null)
   // Closes the menu, then does what was picked.
   const pick = (action: () => void) => () => {
@@ -281,7 +286,7 @@ export default function TeamShell({ section, onSectionChange, teamName, unread, 
 
   return (
     <Root>
-      <Side aria-label="Workspace">
+      <Side aria-label="Workspace" $wideOnly={meetingOnScreen}>
         <button
           type="button"
           className="brand"

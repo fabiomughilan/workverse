@@ -9,11 +9,7 @@ import { useAppSelector } from '../hooks'
 import { sanitizeId } from '../util'
 
 const Prompt = styled.div`
-  position: fixed;
-  top: 76px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 950;
+  pointer-events: auto;
   display: flex;
   align-items: center;
   gap: 12px;
