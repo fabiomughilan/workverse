@@ -10,6 +10,7 @@ import IconButton from '@mui/material/IconButton'
 import Tooltip from '@mui/material/Tooltip'
 import {
   BackIcon,
+  CallIcon,
   ChannelIcon,
   CloseIcon,
   DeleteIcon,
@@ -22,10 +23,12 @@ import {
 
 import phaserGame from '../../PhaserGame'
 import Bootstrap from '../../scenes/Bootstrap'
+import { PlayerStatus } from '../../../../types/PlayerStatus'
 import { useAppDispatch, useAppSelector } from '../../hooks'
 import { ChatItem, Conversation, setJumpTo, togglePinned, viewConversation } from '../../stores/MessagesStore'
 import { QUICK_REACTIONS } from '../../utils/emoji'
 import { plainText } from '../../utils/formatting'
+import { clearAlert } from '../../utils/notify'
 import { formatClock } from '../../utils/status'
 import { statusOf, useTeamPeople } from '../../utils/teamPeople'
 import Composer from './Composer'
@@ -403,11 +406,16 @@ export default function Thread({ conversation, onBack, backLabel = 'All chats', 
   const personOf = (userId: string) => people.find((p) => p.userId === userId)
   const other = kind === 'dm' ? personOf(key.slice('dm:'.length)) : undefined
   const title = other?.name ?? conversation.title
+  const inMeeting = useAppSelector((state) => state.meeting.room !== null)
+  const resting = other?.status === PlayerStatus.DND
+  const busy = useAppSelector((state) => !!(state.call.ringing || state.call.joining || state.call.outgoing.length))
 
   // On screen means read. Coming back to the browser tab counts too.
   useEffect(() => {
     const seen = () => {
-      if (!document.hidden) dispatch(viewConversation(key))
+      if (document.hidden) return
+      dispatch(viewConversation(key))
+      clearAlert(key)
     }
     seen()
     document.addEventListener('visibilitychange', seen)
@@ -518,6 +526,15 @@ export default function Thread({ conversation, onBack, backLabel = 'All chats', 
           <h2>{title}</h2>
           {about && <p>{about}</p>}
         </div>
+        {kind === 'dm' && other && !inMeeting && (
+          <Tooltip title={resting ? `${title} has Do Not Disturb on` : `Call ${title}`}>
+            <span>
+              <IconButton color="inherit" aria-label={`Call ${title}`} disabled={resting || busy} onClick={() => network().calls.call({ userId: other.userId, name: title })} sx={{ width: 44, height: 44 }}>
+                <CallIcon fontSize="small" />
+              </IconButton>
+            </span>
+          </Tooltip>
+        )}
         <Tooltip title={pinned ? 'Unpin from the top of your list' : 'Pin to the top of your list'}>
           <IconButton color="inherit" aria-label={pinned ? 'Unpin chat' : 'Pin chat'} onClick={() => dispatch(togglePinned(key))} sx={{ width: 44, height: 44 }}>
             {pinned ? <PinIcon weight="fill" fontSize="small" /> : <PinIcon fontSize="small" />}

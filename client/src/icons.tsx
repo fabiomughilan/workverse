@@ -59,6 +59,7 @@ import { MoonIcon as Moon } from '@phosphor-icons/react/dist/csr/Moon'
 import { PaperPlaneRightIcon as PaperPlaneRight } from '@phosphor-icons/react/dist/csr/PaperPlaneRight'
 import { PaperPlaneTiltIcon as PaperPlaneTilt } from '@phosphor-icons/react/dist/csr/PaperPlaneTilt'
 import { PencilSimpleIcon as PencilSimple } from '@phosphor-icons/react/dist/csr/PencilSimple'
+import { PhoneIcon as Phone } from '@phosphor-icons/react/dist/csr/Phone'
 import { PhoneDisconnectIcon as PhoneDisconnect } from '@phosphor-icons/react/dist/csr/PhoneDisconnect'
 import { PicnicTableIcon as PicnicTable } from '@phosphor-icons/react/dist/csr/PicnicTable'
 import { PlusIcon as Plus } from '@phosphor-icons/react/dist/csr/Plus'
@@ -104,6 +105,7 @@ export const BoldIcon = icon(TextB)
 export const BuildIcon = icon(Hammer)
 export const BulletsIcon = icon(ListBullets)
 export const CalendarIcon = icon(CalendarDots)
+export const CallIcon = icon(Phone)
 export const CameraIcon = icon(VideoCamera)
 export const CameraOffIcon = icon(VideoCameraSlash)
 export const ChannelIcon = icon(Hash)

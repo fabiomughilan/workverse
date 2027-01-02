@@ -11,6 +11,8 @@ import accountReducer from './AccountStore'
 import deskReducer from './DeskStore'
 import hintReducer from './HintStore'
 import meetingReducer from './MeetingStore'
+import callReducer from './CallStore'
+import alertReducer from './AlertStore'
 
 enableMapSet()
 
@@ -27,6 +29,8 @@ const store = configureStore({
     desk: deskReducer,
     hint: hintReducer,
     meeting: meetingReducer,
+    call: callReducer,
+    alert: alertReducer,
   },
   // Temporary disable serialize check for redux as we store MediaStream in ComputerStore.
   // https://stackoverflow.com/a/63244831

@@ -27,6 +27,10 @@ import {
 } from '../stores/MessagesStore'
 
 import { conversationsOfTeam } from '../utils/directMessages'
+import { onOpenLink } from '../utils/notify'
+import { Event, phaserEvents } from '../events/EventCenter'
+import { addToast } from '../stores/ToastStore'
+import store from '../stores'
 import phaserGame from '../PhaserGame'
 import Bootstrap from '../scenes/Bootstrap'
 
@@ -200,13 +204,72 @@ function RoomSelectionInner({ officeContent }: { officeContent?: ReactNode }) {
     setJoining(true)
     join()
       .then(() => (phaserGame.scene.keys.bootstrap as Bootstrap).launchGame())
-      .catch((error: Error) => setJoinError(error?.message ?? failed))
+      .catch((error: Error) => {
+        setJoinError(error?.message ?? failed)
+        network().calls.officeFailed()
+      })
       .finally(() => setJoining(false))
   }
 
   const handleConnect = () => enter(() => network().joinOrCreatePublic(), 'Could not join the office.')
 
   const network = () => (phaserGame.scene.keys.bootstrap as Bootstrap).network
+
+  // Calls happen in the office. Making one or accepting one opens it.
+  const joiningCall = useAppSelector((state) => state.call.joining)
+  const calling = useAppSelector((state) => state.call.ringing?.stage === 'entering')
+  useEffect(() => {
+    if ((!joiningCall && !calling) || !currentTeamId) return
+    if (roomJoined) setSection('office')
+    else enter(() => (joiningCall ? network().joinById(joiningCall.roomId) : network().joinOrCreatePublic()), 'Could not join the office.')
+    // `enter` is new on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [joiningCall, calling, currentTeamId, roomJoined])
+  useEffect(() => {
+    const toOffice = () => setSection('office')
+    phaserEvents.on(Event.OUTGOING_CALL, toOffice)
+    phaserEvents.on(Event.CALL_CONNECTED, toOffice)
+    return () => {
+      phaserEvents.off(Event.OUTGOING_CALL, toOffice)
+      phaserEvents.off(Event.CALL_CONNECTED, toOffice)
+    }
+  }, [])
+
+  // The chat or call an alert is about: ?team=<id>&chat=<key> or ?team=<id>&call=<user id>.
+  // It is in the address when the alert opened Workverse, and comes as a message when it was open.
+  useEffect(() => {
+    if (!lobbyJoined) return
+    const open = async (address: string) => {
+      const { searchParams } = new URL(address, window.location.origin)
+      const [team, chat, call] = ['team', 'chat', 'call'].map((name) => searchParams.get(name))
+      if (call) {
+        network().calls.accept(call)
+        return
+      }
+      if (!chat) return
+      try {
+        const { account, room } = store.getState()
+        if (team && team !== account.currentTeam?.id) {
+          if (room.roomJoined) {
+            // Their office is another one, so start afresh there.
+            window.location.assign(address)
+            return
+          }
+          await network().selectTeam(team)
+        }
+        if (await network().showConversation(chat)) go('chat')
+      } catch (e) {
+        console.warn('Could not open the chat', e)
+        dispatch(addToast({ type: 'info', message: 'That chat could not be opened. Look for it in Chat.' }))
+      }
+    }
+    open(window.location.href)
+    const url = new URL(window.location.href)
+    for (const name of ['team', 'chat', 'call']) url.searchParams.delete(name)
+    window.history.replaceState({}, '', url.toString())
+    return onOpenLink(open)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lobbyJoined])
 
   // Opens the team's General channel from the empty chat view.
   const openGeneral = () => {

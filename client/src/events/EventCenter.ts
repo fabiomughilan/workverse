@@ -26,4 +26,6 @@ export enum Event {
   INCOMING_CALL_ENDED = 'incoming-call-ended',
   OUTGOING_CALL = 'outgoing-call',
   OUTGOING_CALL_ENDED = 'outgoing-call-ended',
+  // Someone picked up, or I did.
+  CALL_CONNECTED = 'call-connected',
 }
