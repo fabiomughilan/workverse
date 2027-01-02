@@ -8,8 +8,7 @@ import LoginDialog from './components/LoginDialog'
 import ComputerDialog from './components/ComputerDialog'
 import WhiteboardDialog from './components/WhiteboardDialog'
 import NearbyTalk from './components/NearbyTalk'
-import IncomingCall from './components/IncomingCall'
-import OutgoingCall from './components/OutgoingCall'
+import CallPrompts, { useCallPrompts } from './components/CallPrompts'
 import Chat from './components/Chat'
 import ControlBar from './components/ControlBar'
 import MobileVirtualJoystick from './components/MobileVirtualJoystick'
@@ -33,9 +32,9 @@ const Backdrop = styled.div`
 `
 
 // Everything that asks for attention, one under the other at the top of the office.
-const Prompts = styled.div`
+const Prompts = styled.div<{ $below: boolean }>`
   position: fixed;
-  top: 16px;
+  top: ${(p) => (p.$below ? 76 : 16)}px;
   left: 12px;
   right: 12px;
   z-index: 950;
@@ -54,6 +53,8 @@ function OfficeOverlays() {
   const whiteboardDialogOpen = useAppSelector((state) => state.whiteboard.whiteboardDialogOpen)
 
   const inMeeting = useAppSelector((state) => state.meeting.room !== null)
+  // These are at the top too.
+  const calls = useCallPrompts().any
 
   const [peopleOpen, setPeopleOpen] = useState(false)
 
@@ -84,11 +85,9 @@ function OfficeOverlays() {
         <>
           <TeamSidebar open={peopleOpen} setOpen={setPeopleOpen} />
           <MessagesPanel />
-          <Prompts>
+          <Prompts $below={calls}>
             {loggedIn && <MeetingCard />}
             <NearbyTalk />
-            <IncomingCall />
-            <OutgoingCall />
             <WavePrompts />
           </Prompts>
           {loggedIn && <ZoomButtons />}
@@ -107,6 +106,7 @@ function App() {
   return (
     <Backdrop>
       <RoomSelectionDialog officeContent={roomJoined ? <OfficeOverlays /> : undefined} />
+      <CallPrompts />
       <ToastNotifications />
       <ConnectionNotice />
     </Backdrop>

@@ -8,6 +8,9 @@ import {
   MentionIcon, MicIcon, NumbersIcon, QuoteIcon, SendIcon, ShiftKeyIcon, SmileIcon, StrikeIcon,
 } from '../../icons'
 
+import phaserGame from '../../PhaserGame'
+import Bootstrap from '../../scenes/Bootstrap'
+import store from '../../stores'
 import { useAppDispatch } from '../../hooks'
 import { setFocused } from '../../stores/ChatStore'
 import type { ChatItem } from '../../stores/MessagesStore'
@@ -400,7 +403,9 @@ export default function Composer({ conversationKey, placeholder, mentionable, re
     setFormatting(!formatting)
   }
   const allowNotify = async () => {
-    await Notification.requestPermission()
+    const { alert } = store.getState()
+    if (alert.state === 'off') await (phaserGame.scene.keys.bootstrap as Bootstrap).network.alerts.turnOn()
+    else await Notification.requestPermission()
     setAsking(false)
   }
 

@@ -39,6 +39,8 @@ export default class WebRTC {
   // The other people in the meeting I am in. Null when I am in none.
   private meeting: Set<string> | null = null
   private meetingTimer?: number
+  // People I am ringing elsewhere. When they come in, their call needs no Accept.
+  private expected = new Set<string>()
   private myPeerId: string
   private network: Network
 
@@ -78,7 +80,8 @@ export default class WebRTC {
   initialize() {
     this.myPeer.on('call', (call) => {
       // People in the same meeting are connected without ringing.
-      if (this.isCalling(call.peer) || this.meeting?.has(call.peer)) {
+      // So are people who come in because I rang them.
+      if (this.isCalling(call.peer) || this.meeting?.has(call.peer) || (this.expected.has(call.peer) && !this.meeting)) {
         this.answerCall(call)
         return
       }
@@ -248,8 +251,16 @@ export default class WebRTC {
     this.syncInCall()
     call.on('stream', (stream) => {
       if (calls.get(call.peer)?.call !== call) return
+      // We called each other at the same moment. One of the two is enough to see and hear.
+      const twin = (calls === this.peers ? this.onCalledPeers : this.peers).get(call.peer)
+      if (twin) {
+        twin.video.srcObject = null
+        twin.video.remove()
+      }
       this.addVideoStream(video, stream)
       store.dispatch(setCallStream({ id: call.peer, stream }))
+      // Either of us may have been the one to call, as standing close together also starts one.
+      if (this.expected.delete(call.peer)) this.network.calls.connected()
     })
   }
 
@@ -316,6 +327,8 @@ export default class WebRTC {
     if (this.peers.has(sanitizedId) || this.meeting) return
     console.log('calling', sanitizedId)
     const call = this.myPeer.call(sanitizedId, this.stream)
+    // Not connected to the call service now.
+    if (!call) return
     this.keepCall(this.peers, call)
     phaserEvents.emit(Event.OUTGOING_CALL, sanitizedId)
 
@@ -387,6 +400,19 @@ export default class WebRTC {
     this.answerCall(call)
   }
 
+  // Accepts the call this person is making to me, if there is one.
+  acceptFrom(userId: string): boolean {
+    const id = this.replaceInvalidId(userId)
+    if (!this.pendingCalls.has(id)) return false
+    this.acceptCall(id)
+    return true
+  }
+
+  expect(userId: string, on = true) {
+    if (on) this.expected.add(this.replaceInvalidId(userId))
+    else this.expected.delete(this.replaceInvalidId(userId))
+  }
+
   // Decline an incoming call. The caller's side ends too, and the pair stays apart until they step out of range.
   declineCall(peerId: string) {
     const call = this.pendingCalls.get(peerId)
@@ -416,6 +442,7 @@ export default class WebRTC {
 
   private answerCall(call: MediaConnection) {
     call.answer(this.stream)
+    if (!this.meeting) phaserEvents.emit(Event.CALL_CONNECTED, call.peer)
     this.keepCall(this.onCalledPeers, call)
     // on close is triggered manually with deleteOnCalledVideoStream()
   }
@@ -462,6 +489,8 @@ export default class WebRTC {
   // Start a call with a nearby user now (the T key). Works with the mic and camera off too.
   startCallWith(userId: string) {
     this.clearHungUp(userId)
+    // They are calling me already.
+    if (this.acceptFrom(userId)) return
     if (!this.isCalling(userId)) this.connectToNewUser(userId)
   }
 

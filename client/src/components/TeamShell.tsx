@@ -6,6 +6,7 @@ import Menu from '@mui/material/Menu'
 import MenuItem from '@mui/material/MenuItem'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import {
+  BellIcon,
   CalendarIcon,
   DownIcon,
   HomeIcon,
@@ -16,6 +17,8 @@ import {
   TeamIcon,
 } from '../icons'
 
+import phaserGame from '../PhaserGame'
+import Bootstrap from '../scenes/Bootstrap'
 import { useAppSelector } from '../hooks'
 import { Face, PHONE, SIDEWAYS, UPRIGHT, workspaceText, ws } from '../theme/workspace'
 
@@ -369,6 +372,14 @@ export default function TeamShell({ section, onSectionChange, teamName, unread, 
   const myName = useAppSelector((s) => s.user.savedProfile?.name ?? '')
   const upright = useMediaQuery(UPRIGHT)
   const phoneHome = upright && section === 'home'
+  const alertState = useAppSelector((s) => s.alert.state)
+  const changeAlerts = () => {
+    const { alerts } = (phaserGame.scene.keys.bootstrap as Bootstrap).network
+    if (alertState === 'on') alerts.turnOff()
+    else if (alertState === 'blocked') alerts.explainBlocked()
+    else if (alertState === 'home-screen') alerts.explainHomeScreen()
+    else alerts.turnOn()
+  }
   const [teamMenu, setTeamMenu] = useState<HTMLElement | null>(null)
   // Closes the menu, then does what was picked.
   const pick = (action: () => void) => () => {
@@ -422,6 +433,14 @@ export default function TeamShell({ section, onSectionChange, teamName, unread, 
       >
         <TeamName role="presentation">{teamName}</TeamName>
         <Divider />
+        {alertState !== 'none' && (
+          <MenuItem onClick={pick(changeAlerts)}>
+            <ListItemIcon>
+              <BellIcon weight={alertState === 'on' ? 'fill' : 'regular'} fontSize="small" />
+            </ListItemIcon>
+            {alertState === 'on' ? 'Turn off alerts here' : 'Turn on alerts here'}
+          </MenuItem>
+        )}
         <MenuItem onClick={pick(onSwitchTeam)}>
           <ListItemIcon>
             <SwitchIcon fontSize="small" />

@@ -11,6 +11,8 @@ import {
 } from './teams'
 import { rpcCreateChannel, rpcListChannels, rpcReactToMessage } from './chat'
 import { rpcGetTeamLayout, rpcSetTeamLayout } from './teamLayout'
+import { rpcAlertMessage, rpcAnswerRing, rpcRemoveAlertDevice, rpcRingPerson, rpcSaveAlertDevice, rpcStopRing } from './alerts'
+import { currentOffice, OFFICE_COLLECTION, peopleIn } from './office'
 
 const PROFILE_COLLECTION = 'player_profiles'
 const PROFILE_KEY = 'profile'
@@ -31,19 +33,7 @@ function matchesForTeam(nk: nkruntime.Nakama, teamId: string) {
   })
 }
 
-// The shared office each team is using: { matchId }. Nakama lists a new match up to a second late, so
-// two people who joined together each got an office of their own. This record is right at once.
-const OFFICE_COLLECTION = 'team_office'
 const OFFICE_TRIES = 3
-
-function currentOffice(nk: nkruntime.Nakama, teamId: string): { match: nkruntime.Match | null; version: string } {
-  const res = nk.storageRead([{ collection: OFFICE_COLLECTION, key: teamId, userId: SYSTEM_USER }])
-  // Version * saves only if there is no record yet.
-  if (!res || res.length === 0) return { match: null, version: '*' }
-  let match: nkruntime.Match | null = null
-  try { match = nk.matchGet(res[0].value.matchId) } catch { /* It has closed. */ }
-  return { match, version: res[0].version }
-}
 
 const rpcFindOrCreatePublic: nkruntime.RpcFunction = (ctx, logger, nk, payload) => {
   const teamId = teamIdFrom(payload)
@@ -120,7 +110,7 @@ const rpcListOfficePeople: nkruntime.RpcFunction = (ctx, logger, nk, payload) =>
   for (const m of matchesForTeam(nk, teamId)) {
     try {
       if (JSON.parse(m.label ?? '{}').public !== true) continue
-      for (const p of JSON.parse(nk.matchSignal(m.matchId, '') || '[]') as OfficePerson[]) {
+      for (const p of peopleIn(nk, m.matchId)) {
         if (!people.some((q) => q.userId === p.userId)) people.push(p)
       }
     } catch (e) {
@@ -214,6 +204,12 @@ function InitModule(
   initializer.registerRpc('react_to_message', rpcReactToMessage)
   initializer.registerRpc('get_team_layout', rpcGetTeamLayout)
   initializer.registerRpc('set_team_layout', rpcSetTeamLayout)
+  initializer.registerRpc('save_alert_device', rpcSaveAlertDevice)
+  initializer.registerRpc('remove_alert_device', rpcRemoveAlertDevice)
+  initializer.registerRpc('alert_message', rpcAlertMessage)
+  initializer.registerRpc('ring_person', rpcRingPerson)
+  initializer.registerRpc('stop_ring', rpcStopRing)
+  initializer.registerRpc('answer_ring', rpcAnswerRing)
 
   logger.info('Workverse Nakama module loaded')
 }

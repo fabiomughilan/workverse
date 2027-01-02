@@ -36,10 +36,12 @@ import { sanitizeId } from '../util'
 import { setWhiteboardUrls } from '../stores/WhiteboardStore'
 import type { MeetingItem } from '../utils/meetings'
 import { claimOffice, OFFICE_OPEN_ELSEWHERE } from './OfficeClaim'
+import Alerts from './Alerts'
+import Calls from './Calls'
 import { setAuthStatus, setMyTeams, setReconnecting, setCurrentTeam, MyTeam, TeamRole, TeamSummary } from '../stores/AccountStore'
 import {
   ChannelEntry, ChatItem, ConversationInfo, Quote, STARTER_CHANNELS, channelsStorageKey, ensureConversation, readChannelList,
-  receiveMessage, removeMessage, roomKey, roomTarget, setChannelId, setChatMemory, setHistory, setTeamChannels, toggleReaction, updateMessage,
+  receiveMessage, removeMessage, roomKey, roomTarget, setActiveConversation, setChannelId, setChatMemory, setHistory, setTeamChannels, toggleReaction, updateMessage,
 } from '../stores/MessagesStore'
 import { keepChatMemory, readChatMemory } from '../utils/chatMemory'
 import { directMessageInfo, readContacts, rememberContact } from '../utils/directMessages'
@@ -226,6 +228,8 @@ export default class Network {
   private lastPosition?: { x: number; y: number; anim: string }
 
   webRTC?: WebRTC
+  readonly calls = new Calls(this)
+  readonly alerts = new Alerts(this)
   mySessionId!: string
 
   constructor() {
@@ -294,7 +298,8 @@ export default class Network {
     await this.enterWorkspace()
   }
 
-  signOut() {
+  async signOut() {
+    await this.alerts.signOut()
     localStorage.removeItem(SESSION_KEY)
     localStorage.removeItem(LAST_TEAM_KEY)
     window.location.reload()
@@ -334,6 +339,7 @@ export default class Network {
 
     socket.onnotification = (notification) => {
       if (notification.code === DIRECT_MESSAGE_OPENED && notification.sender_id) this.answerDirectMessage(notification.sender_id)
+      else this.calls.told(notification.code, notification.content)
     }
 
     const lost = () => {
@@ -487,6 +493,43 @@ export default class Network {
     // Signed in only once the team step is settled, so the picker never flashes in.
     store.dispatch(setAuthStatus('signedIn'))
     store.dispatch(setLobbyJoined(true))
+    this.alerts.start()
+  }
+
+  // ─── Alerts, and calls to people who are elsewhere (server/nakama/src/alerts.ts) ───
+
+  async saveAlertDevice(device: { endpoint: string; p256dh: string; auth: string }) {
+    await this.nakamaClient.rpc(this.session, 'save_alert_device', device)
+  }
+
+  async removeAlertDevice(endpoint: string) {
+    await this.nakamaClient.rpc(this.session, 'remove_alert_device', { endpoint })
+  }
+
+  // Rings someone, or rings them again. quiet: they have Do Not Disturb on. reached: something rang.
+  async ringPerson(userId: string) {
+    const teamId = this.roomTeamId ?? this.requireTeamId()
+    const result = await this.nakamaClient.rpc(this.session, 'ring_person', { to: userId, teamId, roomId: this.matchId })
+    return parsePayload<{ quiet: boolean; reached: boolean }>(result.payload, { quiet: false, reached: false })
+  }
+
+  stopRinging(userId: string, connected: boolean) {
+    this.nakamaClient.rpc(this.session, 'stop_ring', { to: userId, connected }).catch((e) => console.warn('Could not stop ringing', e))
+  }
+
+  // Resolves to where the caller is. Nothing when they stopped waiting.
+  async answerRing(from: string, accept: boolean) {
+    const result = await this.nakamaClient.rpc(this.session, 'answer_ring', { from, accept })
+    return parsePayload<{ teamId?: string; roomId?: string; name?: string }>(result.payload, {})
+  }
+
+  isIn(matchId: string) {
+    return this.matchId === matchId
+  }
+
+  // Whether someone is in the office I am in.
+  isHere(userId: string) {
+    return [...this.roster.values()].some((p) => p.userId === userId)
   }
 
   // ─── Teams ────────────────────────────────────────────────────────────────
@@ -1153,6 +1196,26 @@ export default class Network {
     return entry
   }
 
+  // Opens a conversation by its key, as alerts name it. Resolves to false when it is not in this team.
+  async showConversation(key: string): Promise<boolean> {
+    const { messages, account } = store.getState()
+    const teamId = account.currentTeam?.id ?? ''
+    if (!messages.conversations[key]) {
+      const [kind, id, slug] = key.split(':')
+      if (kind === 'dm') {
+        const member = (await this.listTeamMembers(teamId)).find((m) => m.userId === id)
+        if (!member) return false
+        this.openConversation(directMessageInfo({ userId: id, name: member.name }))
+      } else {
+        if (id !== teamId || !slug) return false
+        const known = [...STARTER_CHANNELS, ...readChannelList(teamId)].find((c) => c.slug === slug)
+        this.openConversation(this.channelInfo(teamId, known ?? { slug, title: slug }))
+      }
+    }
+    store.dispatch(setActiveConversation(key))
+    return true
+  }
+
   // Somebody on the team wrote to you for the first time.
   private async answerDirectMessage(userId: string) {
     const teamId = store.getState().account.currentTeam?.id
@@ -1219,12 +1282,20 @@ export default class Network {
         myName,
       }))
       if (conv.kind === 'dm') rememberContact({ userId: key.slice('dm:'.length), name: conv.title })
+      if (conv.kind === 'dm' || trimmed.includes('@')) this.alertOthers(ack.message_id)
       return true
     } catch (e) {
       console.warn('Failed to send message', e)
       store.dispatch(addToast({ type: 'info', message: 'Message not sent. Check your connection.' }))
       return false
     }
+  }
+
+  // Lets the people a message is for know, where Workverse is closed. The server decides who that is.
+  private alertOthers(messageId: string) {
+    const teamId = store.getState().account.currentTeam?.id
+    if (!teamId) return
+    this.nakamaClient.rpc(this.session, 'alert_message', { messageId, teamId }).catch((e) => console.warn('Could not send an alert', e))
   }
 
   // People can edit and delete only their own messages. The server checks it.

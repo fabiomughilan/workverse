@@ -81,7 +81,7 @@ export function requireRole(nk: nkruntime.Nakama, teamId: string, userId: string
   return membership
 }
 
-function listMembers(nk: nkruntime.Nakama, teamId: string): MemberRecord[] {
+export function listMembers(nk: nkruntime.Nakama, teamId: string): MemberRecord[] {
   const out: MemberRecord[] = []
   let cursor: string | undefined = undefined
   for (let page = 0; page < MAX_PAGES; page++) {

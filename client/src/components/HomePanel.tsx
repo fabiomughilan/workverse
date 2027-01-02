@@ -15,6 +15,7 @@ import { Contact, conversationsOfTeam, directMessageInfo, rememberContact } from
 import type { MeetingItem } from '../utils/meetings'
 import { formatClock, noteLabel } from '../utils/status'
 import { OFFICE_STATUS } from '../utils/teamPeople'
+import AlertsCard from './AlertsCard'
 import { ShellSection, Unseen } from './TeamShell'
 
 const PEOPLE_EVERY = 15000
@@ -630,6 +631,7 @@ export default function HomePanel({ onGo, onSchedule, onJoinOffice, onJoinMeetin
   return (
     <Desk>
       <h1>{firstName ? `${greeting(now)}, ${firstName}.` : `${greeting(now)}.`}</h1>
+      <AlertsCard />
       <div className="columns">
         <div>
           <section className="people" aria-labelledby="home-people">

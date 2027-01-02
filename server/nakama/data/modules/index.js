@@ -1106,6 +1106,248 @@ var rpcSetTeamLayout = (ctx, _logger, nk, payload) => {
   return JSON.stringify({ success: true });
 };
 
+// src/office.ts
+var OFFICE_COLLECTION = "team_office";
+function currentOffice(nk, teamId) {
+  const res = nk.storageRead([{ collection: OFFICE_COLLECTION, key: teamId, userId: SYSTEM_USER }]);
+  if (!res || res.length === 0) return { match: null, version: "*" };
+  let match = null;
+  try {
+    match = nk.matchGet(res[0].value.matchId);
+  } catch (e) {
+  }
+  return { match, version: res[0].version };
+}
+function peopleIn(nk, matchId) {
+  return JSON.parse(nk.matchSignal(matchId, "") || "[]");
+}
+
+// src/alerts.ts
+var DEVICE_COLLECTION = "alert_devices";
+var DEVICE_KEY = "devices";
+var MAX_DEVICES = 10;
+var MAX_ENDPOINT = 1e3;
+var BROWSER_KEY = /^[A-Za-z0-9_-]{16,200}$/;
+var SAVE_TRIES2 = 3;
+var RING_COLLECTION = "rings";
+var RING_MS = 6e4;
+var JOIN_MS = 18e4;
+var RING_GAP_MS = 5e3;
+var SEND_TIMEOUT_MS = 6e3;
+var MESSAGE_TTL_S = 24 * 60 * 60;
+var RING_TTL_S = 40;
+var MAX_MENTIONED = 50;
+var MAX_BODY = 180;
+var DIRECT2 = 4;
+var ROOM2 = 2;
+var TEAM_ROOM2 = /^workverse-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})-(.+)$/;
+var UUID2 = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+var RINGING = 101;
+var RING_OVER = 102;
+var RING_ANSWERED = 103;
+function parse4(payload) {
+  if (!payload) throw new Error("Missing payload");
+  return JSON.parse(payload);
+}
+function readDevices(nk, userIds) {
+  if (userIds.length === 0) return [];
+  return nk.storageRead(userIds.map((userId) => ({ collection: DEVICE_COLLECTION, key: DEVICE_KEY, userId }))).map((o) => {
+    var _a;
+    return { userId: o.userId, version: o.version, devices: (_a = o.value.devices) != null ? _a : [] };
+  });
+}
+function changeDevices(nk, userId, change) {
+  var _a, _b;
+  for (let attempt = 1; ; attempt++) {
+    const found = readDevices(nk, [userId])[0];
+    const value = { devices: change((_a = found == null ? void 0 : found.devices) != null ? _a : []) };
+    try {
+      nk.storageWrite([{ collection: DEVICE_COLLECTION, key: DEVICE_KEY, userId, value, version: (_b = found == null ? void 0 : found.version) != null ? _b : "*", permissionRead: 0, permissionWrite: 0 }]);
+      return;
+    } catch (e) {
+      if (attempt === SAVE_TRIES2) throw e;
+    }
+  }
+}
+var rpcSaveAlertDevice = (ctx, _logger, nk, payload) => {
+  const { endpoint, p256dh, auth } = parse4(payload);
+  if (typeof endpoint !== "string" || !endpoint.startsWith("https://") || endpoint.length > MAX_ENDPOINT) throw new Error("This browser cannot get alerts");
+  if (!BROWSER_KEY.test(String(p256dh)) || !BROWSER_KEY.test(String(auth))) throw new Error("This browser cannot get alerts");
+  const device = { endpoint, p256dh, auth };
+  changeDevices(nk, ctx.userId, (devices) => [...devices.filter((d) => d.endpoint !== endpoint), device].slice(-MAX_DEVICES));
+  return JSON.stringify({ success: true });
+};
+var rpcRemoveAlertDevice = (ctx, _logger, nk, payload) => {
+  const { endpoint } = parse4(payload);
+  changeDevices(nk, ctx.userId, (devices) => devices.filter((d) => d.endpoint !== endpoint));
+  return JSON.stringify({ success: true });
+};
+function sendAlert(ctx, logger, nk, userIds, alert, ttl) {
+  var _a;
+  const { PUSH_URL: url, PUSH_SECRET: secret } = (_a = ctx.env) != null ? _a : {};
+  if (!url || !secret) return 0;
+  const owners = readDevices(nk, userIds);
+  const devices = owners.reduce((all, o) => all.concat(o.devices), []);
+  if (devices.length === 0) return 0;
+  try {
+    const res = nk.httpRequest(
+      url,
+      "post",
+      { "Content-Type": "application/json", Authorization: `Bearer ${secret}` },
+      JSON.stringify({ devices, alert, ttl }),
+      SEND_TIMEOUT_MS
+    );
+    if (res.code !== 200) {
+      logger.error(`Alerts were not sent: the sender answered ${res.code}`);
+      return 0;
+    }
+    const { sent, gone } = JSON.parse(res.body);
+    for (const o of owners) {
+      if (o.devices.some((d) => gone.includes(d.endpoint))) changeDevices(nk, o.userId, (list2) => list2.filter((d) => !gone.includes(d.endpoint)));
+    }
+    return sent;
+  } catch (e) {
+    logger.error(`Alerts were not sent: ${e}`);
+    return 0;
+  }
+}
+function namesOf(nk, userIds) {
+  const names = {};
+  if (userIds.length === 0) return names;
+  for (const o of nk.storageRead(userIds.map((userId) => ({ collection: PROFILE_COLLECTION, key: PROFILE_KEY, userId })))) {
+    if (o.value.name) names[o.userId] = o.value.name;
+  }
+  return names;
+}
+function undisturbed(nk, teamId) {
+  try {
+    const { match } = currentOffice(nk, teamId);
+    return match ? peopleIn(nk, match.matchId).filter((p) => p.status === "dnd").map((p) => p.userId) : [];
+  } catch (e) {
+    return [];
+  }
+}
+function plain(text) {
+  const words = text.replace(/\[([^\]\n]+)\]\(https?:\/\/[^\s)]+\)/g, "$1").replace(/\*\*|~~|`+/g, "").replace(/(^|\s)_([^_\n]+)_/g, "$1$2").trim();
+  const letters = Array.from(words);
+  return letters.length > MAX_BODY ? `${letters.slice(0, MAX_BODY).join("")}\u2026` : words;
+}
+var rpcAlertMessage = (ctx, logger, nk, payload) => {
+  var _a, _b;
+  const { messageId, teamId = "" } = parse4(payload);
+  if (!messageId || !UUID2.test(messageId)) throw new Error("Choose a message");
+  requireMember(nk, teamId, ctx.userId);
+  const rows = nk.sqlQuery(
+    `SELECT content::TEXT, stream_mode, stream_subject::TEXT, stream_descriptor::TEXT, stream_label
+     FROM message WHERE id = $1::UUID AND sender_id = $2::UUID AND create_time > now() - INTERVAL '2 minutes'`,
+    [messageId, ctx.userId]
+  );
+  if (rows.length === 0) return JSON.stringify({ sent: 0 });
+  const row = rows[0];
+  const text = String((_a = JSON.parse(row.content).text) != null ? _a : "");
+  const mode = Number(row.stream_mode);
+  const myName = (_b = namesOf(nk, [ctx.userId])[ctx.userId]) != null ? _b : "Someone";
+  let people = [];
+  let key = "";
+  let title = myName;
+  if (mode === DIRECT2) {
+    const other = row.stream_subject === ctx.userId ? row.stream_descriptor : row.stream_subject;
+    if (other !== ctx.userId && readMembership(nk, teamId, other)) people = [other];
+    key = `dm:${ctx.userId}`;
+  } else if (mode === ROOM2) {
+    const room = TEAM_ROOM2.exec(row.stream_label);
+    if (!room || room[1] !== teamId || !text.includes("@")) return JSON.stringify({ sent: 0 });
+    const others = listMembers(nk, teamId).map((m) => m.userId).filter((id) => id !== ctx.userId);
+    const names = namesOf(nk, others);
+    const said = text.toLowerCase();
+    people = others.filter((id) => names[id] && said.includes(`@${names[id].toLowerCase()}`)).slice(0, MAX_MENTIONED);
+    key = `room:${teamId}:${room[2]}`;
+    title = `${myName} in #${room[2]}`;
+  }
+  if (people.length > 0) {
+    const quiet = undisturbed(nk, teamId);
+    people = people.filter((id) => !quiet.includes(id));
+  }
+  const url = `/play?team=${teamId}&chat=${encodeURIComponent(key)}`;
+  return JSON.stringify({ sent: sendAlert(ctx, logger, nk, people, { title, body: plain(text), tag: key, url }, MESSAGE_TTL_S) });
+};
+var ringKey = (from, to) => `${from}:${to}`;
+function readRing(nk, from, to) {
+  const res = nk.storageRead([{ collection: RING_COLLECTION, key: ringKey(from, to), userId: SYSTEM_USER }]);
+  const ring = res && res.length > 0 ? res[0].value : null;
+  return ring && ring.until > Date.now() ? ring : null;
+}
+function writeRing(nk, from, to, ring) {
+  nk.storageWrite([{ collection: RING_COLLECTION, key: ringKey(from, to), userId: SYSTEM_USER, value: ring, permissionRead: 0, permissionWrite: 0 }]);
+}
+function tellApp(logger, nk, userId, code, content) {
+  try {
+    nk.notificationSend(userId, "call", content, code, null, false);
+  } catch (e) {
+    logger.warn(`Could not tell ${userId} about a call: ${e}`);
+  }
+}
+function hasAppOpen(nk, userId) {
+  return nk.streamUserList({ mode: 0, subject: userId }, true, true).length > 0;
+}
+var rpcRingPerson = (ctx, logger, nk, payload) => {
+  var _a, _b, _c, _d;
+  const { to = "", teamId = "", roomId = "" } = parse4(payload);
+  requireMember(nk, teamId, ctx.userId);
+  if (to === ctx.userId || !UUID2.test(to) || !readMembership(nk, teamId, to)) throw new Error("They are not in this team");
+  let room = null;
+  try {
+    room = nk.matchGet(roomId);
+  } catch (e) {
+  }
+  if (!room || JSON.parse((_a = room.label) != null ? _a : "{}").teamId !== teamId) throw new Error("Join the office first");
+  if (undisturbed(nk, teamId).includes(to)) return JSON.stringify({ quiet: true, reached: false });
+  const now = Date.now();
+  const before = readRing(nk, ctx.userId, to);
+  if (before && now - before.lastAt < RING_GAP_MS) return JSON.stringify({ quiet: false, reached: true });
+  writeRing(nk, ctx.userId, to, { teamId, roomId, until: Math.max(now + RING_MS, (_b = before == null ? void 0 : before.until) != null ? _b : 0), lastAt: now, answered: (_c = before == null ? void 0 : before.answered) != null ? _c : false });
+  const name = (_d = namesOf(nk, [ctx.userId])[ctx.userId]) != null ? _d : "Someone";
+  tellApp(logger, nk, to, RINGING, { from: ctx.userId, name });
+  const sent = sendAlert(ctx, logger, nk, [to], {
+    title: `${name} is calling`,
+    body: "Tap to join the call.",
+    tag: `call:${ctx.userId}`,
+    url: `/play?team=${teamId}&call=${ctx.userId}`,
+    ring: true
+  }, RING_TTL_S);
+  return JSON.stringify({ quiet: false, reached: sent > 0 || hasAppOpen(nk, to) });
+};
+var rpcStopRing = (ctx, logger, nk, payload) => {
+  var _a;
+  const { to = "", connected = false } = parse4(payload);
+  const ring = readRing(nk, ctx.userId, to);
+  if (!ring) return JSON.stringify({ success: true });
+  nk.storageDelete([{ collection: RING_COLLECTION, key: ringKey(ctx.userId, to), userId: SYSTEM_USER }]);
+  tellApp(logger, nk, to, RING_OVER, { from: ctx.userId });
+  if (!connected && !ring.answered) {
+    const name = (_a = namesOf(nk, [ctx.userId])[ctx.userId]) != null ? _a : "Someone";
+    sendAlert(ctx, logger, nk, [to], {
+      title: `Missed call from ${name}`,
+      body: "Tap to send a message.",
+      tag: `call:${ctx.userId}`,
+      url: `/play?team=${ring.teamId}&chat=${encodeURIComponent(`dm:${ctx.userId}`)}`
+    }, MESSAGE_TTL_S);
+  }
+  return JSON.stringify({ success: true });
+};
+var rpcAnswerRing = (ctx, logger, nk, payload) => {
+  var _a;
+  const { from = "", accept = false } = parse4(payload);
+  const ring = readRing(nk, from, ctx.userId);
+  if (!ring) return JSON.stringify({ over: true });
+  requireMember(nk, ring.teamId, ctx.userId);
+  if (accept) writeRing(nk, from, ctx.userId, __spreadProps(__spreadValues({}, ring), { until: Date.now() + JOIN_MS, answered: true }));
+  else nk.storageDelete([{ collection: RING_COLLECTION, key: ringKey(from, ctx.userId), userId: SYSTEM_USER }]);
+  tellApp(logger, nk, from, RING_ANSWERED, { from: ctx.userId, accept });
+  tellApp(logger, nk, ctx.userId, RING_OVER, { from });
+  return JSON.stringify(accept ? { teamId: ring.teamId, roomId: ring.roomId, name: (_a = namesOf(nk, [from])[from]) != null ? _a : "Someone" } : { over: true });
+};
+
 // src/index.ts
 var PROFILE_COLLECTION3 = "player_profiles";
 var PROFILE_KEY3 = "profile";
@@ -1126,18 +1368,7 @@ function matchesForTeam(nk, teamId) {
     }
   });
 }
-var OFFICE_COLLECTION = "team_office";
 var OFFICE_TRIES = 3;
-function currentOffice(nk, teamId) {
-  const res = nk.storageRead([{ collection: OFFICE_COLLECTION, key: teamId, userId: SYSTEM_USER }]);
-  if (!res || res.length === 0) return { match: null, version: "*" };
-  let match = null;
-  try {
-    match = nk.matchGet(res[0].value.matchId);
-  } catch (e) {
-  }
-  return { match, version: res[0].version };
-}
 var rpcFindOrCreatePublic = (ctx, logger, nk, payload) => {
   const teamId = teamIdFrom(payload);
   requireMember(nk, teamId, ctx.userId);
@@ -1219,7 +1450,7 @@ var rpcListOfficePeople = (ctx, logger, nk, payload) => {
   for (const m of matchesForTeam(nk, teamId)) {
     try {
       if (JSON.parse((_a = m.label) != null ? _a : "{}").public !== true) continue;
-      for (const p of JSON.parse(nk.matchSignal(m.matchId, "") || "[]")) {
+      for (const p of peopleIn(nk, m.matchId)) {
         if (!people.some((q) => q.userId === p.userId)) people.push(p);
       }
     } catch (e) {
@@ -1300,6 +1531,12 @@ function InitModule(_ctx, logger, _nk, initializer) {
   initializer.registerRpc("react_to_message", rpcReactToMessage);
   initializer.registerRpc("get_team_layout", rpcGetTeamLayout);
   initializer.registerRpc("set_team_layout", rpcSetTeamLayout);
+  initializer.registerRpc("save_alert_device", rpcSaveAlertDevice);
+  initializer.registerRpc("remove_alert_device", rpcRemoveAlertDevice);
+  initializer.registerRpc("alert_message", rpcAlertMessage);
+  initializer.registerRpc("ring_person", rpcRingPerson);
+  initializer.registerRpc("stop_ring", rpcStopRing);
+  initializer.registerRpc("answer_ring", rpcAnswerRing);
   logger.info("Workverse Nakama module loaded");
 }
 globalThis["InitModule"] = InitModule;

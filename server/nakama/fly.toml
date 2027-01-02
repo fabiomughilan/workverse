@@ -4,6 +4,10 @@ primary_region = "sin"
 [build]
   dockerfile = "Dockerfile"
 
+[env]
+  # Delivers alerts to phones and computers (client/api/push.mjs). Needs the secret PUSH_SECRET, the same as on Vercel.
+  PUSH_URL = "https://joinworkverse.vercel.app/api/push"
+
 [[vm]]
   size = "shared-cpu-1x"
   memory = "1gb"

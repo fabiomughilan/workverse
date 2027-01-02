@@ -188,6 +188,13 @@ declare namespace nkruntime {
     // Chat
     channelMessageUpdate(channelId: string, messageId: string, content?: object, senderId?: string, senderUsername?: string, persist?: boolean): object
 
+    // Notifications. One that is not persistent reaches only people who are connected now.
+    notificationSend(userId: string, subject: string, content: object, code: number, senderId?: string | null, persistent?: boolean): void
+    streamUserList(stream: { mode: number; subject?: string; subcontext?: string; label?: string }, includeHidden?: boolean, includeNotHidden?: boolean): Presence[]
+
+    // Throws when there is no answer in time.
+    httpRequest(url: string, method: string, headers?: { [key: string]: string }, body?: string, timeoutMs?: number): { code: number; headers: { [key: string]: string[] }; body: string }
+
     // Database
     sqlQuery(sql: string, args?: any[]): { [column: string]: any }[]
 
